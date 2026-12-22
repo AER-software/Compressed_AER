@@ -57,6 +57,6 @@ P9
   val         libdeflate-12   vs xz-9e         repo-snapshots    347.95% (3 files)
   dev-smoke   zopfli-i15      vs libdeflate-12 all                -0.29% (6 files)
 P10
-  dev-smoke   paq8px-5 vs zpaq-m5: incomplete
+  dev-smoke   paq8px-5        vs zpaq-m5       all               -25.02% (6 files)
   dev-smoke   lpaq8-7         vs zpaq-m4       all                -9.13% (6 files)
   dev-smoke   lpaq8-7         vs xz-lc4-d128m  all               -17.02% (6 files)
