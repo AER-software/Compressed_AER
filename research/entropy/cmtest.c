@@ -6,7 +6,6 @@
 #include <string.h>
 #include <time.h>
 #ifdef AER_CM_TUNE
-void aer_cm_tune(void);
 void aer_cm_report(aer_cm *z);
 #endif
 #ifndef AER_HAVE_LIB
@@ -36,9 +35,6 @@ int main(int argc, char **argv)
         else if (argv[a][1] == 'b') blog = (unsigned)atoi(argv[++a]);
         else if (argv[a][1] == 'e') enc_only = 1;
     }
-#ifdef AER_CM_TUNE
-    aer_cm_tune();
-#endif
     for (; a < argc; a++) {
         FILE *f = fopen(argv[a], "rb");
         if (!f) { perror(argv[a]); return 1; }

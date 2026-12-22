@@ -1,4 +1,73 @@
-T(B0, 40) T(B1, 24) T(B2, 9) T(B3, 6) T(B4, 5) T(B5, 5) T(DISC, 12) T(HBITS, 4)
-T(SMN0, 2) T(SMLIM, 255) T(W0A, 256) T(W0B, 32) T(W0M, 256) T(CSH, 6)
-T(LR1, 6) T(LR2, 2) T(LRF, 1) T(APR, 6) T(SETS, 31) T(CTX, 0xfff)
-T(ML1, 6) T(MSW, 16) T(FTH, 62000) T(RECOV, 8)
+/* Tunables; override with -DNAME=value. */
+#ifndef B0
+#define B0 40
+#endif
+#ifndef B1
+#define B1 24
+#endif
+#ifndef B2
+#define B2 9
+#endif
+#ifndef B3
+#define B3 6
+#endif
+#ifndef B4
+#define B4 5
+#endif
+#ifndef B5
+#define B5 5
+#endif
+#ifndef DISC
+#define DISC 12
+#endif
+#ifndef HBITS
+#define HBITS 4
+#endif
+#ifndef SMN0
+#define SMN0 2
+#endif
+#ifndef SMLIM
+#define SMLIM 255
+#endif
+#ifndef W0A
+#define W0A 256
+#endif
+#ifndef W0B
+#define W0B 32
+#endif
+#ifndef W0M
+#define W0M 256
+#endif
+#ifndef CSH
+#define CSH 6
+#endif
+#ifndef LR1
+#define LR1 7
+#endif
+#ifndef LR2
+#define LR2 2
+#endif
+#ifndef LRF
+#define LRF 1
+#endif
+#ifndef APR
+#define APR 6
+#endif
+#ifndef SETS
+#define SETS 31
+#endif
+#ifndef CTX
+#define CTX 0xfff
+#endif
+#ifndef ML1
+#define ML1 6
+#endif
+#ifndef MSW
+#define MSW 16
+#endif
+#ifndef FTH
+#define FTH 62000
+#endif
+#ifndef RECOV
+#define RECOV 8
+#endif
