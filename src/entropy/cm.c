@@ -1,12 +1,15 @@
 /* Context-mixing block codec. A predicted match byte costs one binary flag; every other byte is coded bit
    by bit from hashed bit histories, a two-layer logistic mixer and two adaptive probability maps.
-   Integer arithmetic only, so all platforms agree. The NEON kernels compute exactly what the scalar ones do. */
+   Integer arithmetic only, so all platforms agree. The NEON and SSE2 kernels compute exactly what the scalar ones do. */
 #include "entropy/cm.h"
 #include "lz/lz.h"                       /* lz_read64 */
 #include <string.h>
 #if defined(__ARM_NEON) && defined(__aarch64__) && !defined(AER_CM_SCALAR)
 #include <arm_neon.h>
 #define CM_NEON 1
+#elif defined(__SSE2__) && !defined(AER_CM_SCALAR)
+#include <emmintrin.h>
+#define CM_SSE 1
 #endif
 
 #if defined(__has_feature)
@@ -219,17 +222,11 @@ INL void rows_in(uint8_t *const *sl, uint64_t *row)
 {
     uint8x16_t a[8], b[8];
     UNROLL for (int i = 0; i < 8; i++) a[i] = vld1q_u8(sl[i]);
-    UNROLL for (int i = 0; i < 4; i++) { b[2 * i] = vzip1q_u8(a[i], a[i + 4]); b[2 * i + 1] = vzip2q_u8(a[i], a[i + 4]); }
-    /* b: pairs (i, i + 4); two more rounds interleave in steps of 2 */
-    UNROLL for (int i = 0; i < 2; i++) UNROLL for (int h = 0; h < 2; h++) {
-        a[4 * h + 2 * i] = vzip1q_u8(b[2 * i + h], b[2 * i + 4 + h]);
-        a[4 * h + 2 * i + 1] = vzip2q_u8(b[2 * i + h], b[2 * i + 4 + h]);
+    UNROLL for (int r = 0; r < 3; r++) {         /* each round interleaves by one more bit of the context number, highest first */
+        UNROLL for (int i = 0; i < 4; i++) { b[2 * i] = vzip1q_u8(a[i], a[i + 4]); b[2 * i + 1] = vzip2q_u8(a[i], a[i + 4]); }
+        UNROLL for (int i = 0; i < 8; i++) a[i] = b[i];
     }
-    UNROLL for (int q = 0; q < 4; q++) {
-        const uint8x16_t u = a[4 * (q >> 1) + (q & 1)], v = a[4 * (q >> 1) + 2 + (q & 1)];
-        vst1q_u64(row + 4 * q, vreinterpretq_u64_u8(vzip1q_u8(u, v)));
-        vst1q_u64(row + 4 * q + 2, vreinterpretq_u64_u8(vzip2q_u8(u, v)));
-    }
+    UNROLL for (int i = 0; i < 8; i++) vst1q_u64(row + 2 * i, vreinterpretq_u64_u8(a[i]));
 }
 INL void rows_out(uint8_t *const *sl, const uint64_t *row)
 {
@@ -260,6 +257,93 @@ INL int v_dot(vec8 x, vec8 w)
 {
     const int32x4_t a = vmlal_high_s16(vmull_s16(vget_low_s16(x), vget_low_s16(w)), x, w);
     return clampx(vaddvq_s32(a) >> 14);
+}
+#elif defined(CM_SSE)
+typedef __m128i vec8;
+INL vec8 v_join(uint64_t lo, uint64_t hi) { return _mm_set_epi64x((long long)hi, (long long)lo); }
+INL uint64_t v_low(vec8 v) { return (uint64_t)_mm_cvtsi128_si64(v); }
+INL uint64_t v_high(vec8 v) { return (uint64_t)_mm_cvtsi128_si64(_mm_unpackhi_epi64(v, v)); }
+INL vec8 v_load(const int16_t *p) { return _mm_loadu_si128((const __m128i *)(const void *)p); }
+INL void v_store(int16_t *p, vec8 v) { _mm_storeu_si128((__m128i *)(void *)p, v); }
+INL vec8 v_quad(uint32_t a, uint32_t b, uint32_t c, uint32_t d)
+{
+    return _mm_unpacklo_epi64(_mm_unpacklo_epi32(_mm_cvtsi32_si128((int)a), _mm_cvtsi32_si128((int)b)),
+                              _mm_unpacklo_epi32(_mm_cvtsi32_si128((int)c), _mm_cvtsi32_si128((int)d)));
+}
+INL vec8 v_odd(vec8 a, vec8 b) { return _mm_packs_epi32(_mm_srai_epi32(a, 16), _mm_srai_epi32(b, 16)); }
+INL vec8 v_even(vec8 a, vec8 b) { return v_odd(_mm_slli_epi32(a, 16), _mm_slli_epi32(b, 16)); }
+INL vec8 v_odd_join(vec8 a, uint64_t lo) { const vec8 t = _mm_srai_epi32(a, 16); return _mm_unpacklo_epi64(_mm_packs_epi32(t, t), v_join(lo, 0)); }
+/* (m - p) >> 1 = average of m and ~p, less 2^15 */
+INL vec8 v_shift7(vec8 p, uint32_t m)
+{
+    const vec8 one = _mm_set1_epi16(-1), d = _mm_avg_epu16(_mm_set1_epi16((int16_t)(uint16_t)m), _mm_xor_si128(p, one));
+    return _mm_add_epi16(p, _mm_srai_epi16(_mm_xor_si128(d, _mm_set1_epi16(-32768)), 6));
+}
+/* (x e + 2^14) >> 15 from the halves of the product; |e| < 2^15, so the result fits */
+INL vec8 v_train(vec8 w, vec8 x, vec8 e)
+{
+    const vec8 hi = _mm_mulhi_epi16(x, e), lo = _mm_srli_epi16(_mm_mullo_epi16(x, e), 14);
+    const vec8 r = _mm_srli_epi16(_mm_add_epi16(lo, _mm_set1_epi16(1)), 1);        /* 0, 1 or 2 */
+    return _mm_adds_epi16(w, _mm_add_epi16(_mm_add_epi16(hi, hi), r));
+}
+INL vec8 v_dup(int e) { return _mm_set1_epi16((int16_t)e); }
+INL vec8 v_errors(int target, uint32_t s0, uint32_t s1, uint32_t s2, uint32_t s3, int rate)
+{
+    const int e0 = ((target - (int)s0) * rate) >> 5, e1 = ((target - (int)s1) * rate) >> 5;
+    const int e2 = ((target - (int)s2) * rate) >> 5, e3 = ((target - (int)s3) * rate) >> 5;
+    return v_join(lane(e0, 0) | lane(e1, 1) | lane(e2, 2) | lane(e3, 3), 0);
+}
+INL vec8 v_lane(vec8 e, int k)
+{
+    const vec8 t = k == 0 ? _mm_shufflelo_epi16(e, 0) : k == 1 ? _mm_shufflelo_epi16(e, 0x55) : k == 2 ? _mm_shufflelo_epi16(e, 0xaa)
+                                                                                              : _mm_shufflelo_epi16(e, 0xff);
+    return _mm_unpacklo_epi64(t, t);
+}
+INL void rows_in(uint8_t *const *sl, uint64_t *row)
+{
+    vec8 a[8], b[8];
+    UNROLL for (int i = 0; i < 8; i++) a[i] = _mm_loadu_si128((const vec8 *)(const void *)sl[i]);
+    UNROLL for (int r = 0; r < 3; r++) {         /* each round interleaves by one more bit of the context number, highest first */
+        UNROLL for (int i = 0; i < 4; i++) { b[2 * i] = _mm_unpacklo_epi8(a[i], a[i + 4]); b[2 * i + 1] = _mm_unpackhi_epi8(a[i], a[i + 4]); }
+        UNROLL for (int i = 0; i < 8; i++) a[i] = b[i];
+    }
+    UNROLL for (int i = 0; i < 8; i++) _mm_storeu_si128((vec8 *)(void *)(row + 2 * i), a[i]);
+}
+INL void rows_out(uint8_t *const *sl, const uint64_t *row)
+{
+    const vec8 m = _mm_set1_epi16(255);
+    vec8 a[8], b[8];
+    UNROLL for (int i = 0; i < 8; i++) a[i] = _mm_loadu_si128((const vec8 *)(const void *)(row + 2 * i));
+    UNROLL for (int r = 0; r < 3; r++) {
+        UNROLL for (int i = 0; i < 4; i++) {
+            b[i] = _mm_packus_epi16(_mm_and_si128(a[2 * i], m), _mm_and_si128(a[2 * i + 1], m));
+            b[i + 4] = _mm_packus_epi16(_mm_srli_epi16(a[2 * i], 8), _mm_srli_epi16(a[2 * i + 1], 8));
+        }
+        UNROLL for (int i = 0; i < 8; i++) a[i] = b[i];
+    }
+    UNROLL for (int i = 0; i < 8; i++) _mm_storeu_si128((vec8 *)(void *)sl[i], a[i]);
+}
+/* pmaddwd sums neighbouring products, which cannot overflow because |x| <= 2816 */
+INL vec8 v_dot4(const vec8 *x, vec8 w[4][MAXIN / 8], int n)
+{
+    vec8 a[4];
+    UNROLL for (int k = 0; k < 4; k++) {
+        a[k] = _mm_madd_epi16(x[0], w[k][0]);
+        UNROLL for (int i = 8; i < n; i += 8) a[k] = _mm_add_epi32(a[k], _mm_madd_epi16(x[i / 8], w[k][i / 8]));
+    }
+    const vec8 p = _mm_unpacklo_epi32(a[0], a[1]), q = _mm_unpackhi_epi32(a[0], a[1]);
+    const vec8 r = _mm_unpacklo_epi32(a[2], a[3]), s = _mm_unpackhi_epi32(a[2], a[3]);
+    const vec8 t = _mm_add_epi32(_mm_add_epi32(_mm_unpacklo_epi64(p, r), _mm_unpackhi_epi64(p, r)),
+                                 _mm_add_epi32(_mm_unpacklo_epi64(q, s), _mm_unpackhi_epi64(q, s)));
+    const vec8 u = _mm_packs_epi32(_mm_srai_epi32(t, 14), _mm_setzero_si128());
+    return _mm_min_epi16(_mm_max_epi16(u, _mm_set1_epi16(-LIM)), _mm_set1_epi16(LIM - 1));
+}
+INL int v_dot(vec8 x, vec8 w)
+{
+    vec8 a = _mm_madd_epi16(x, w);
+    a = _mm_add_epi32(a, _mm_shuffle_epi32(a, 0x4e));
+    a = _mm_add_epi32(a, _mm_shuffle_epi32(a, 0xb1));
+    return clampx(_mm_cvtsi128_si32(a) >> 14);
 }
 #else
 typedef struct { int16_t e[8]; } vec8;
@@ -394,9 +478,11 @@ INL uint8_t *slot(uint8_t *ht, uint32_t mask, uint32_t h)
 {
     uint8_t *l = ht + (size_t)((h >> 10) & mask) * 64;
     const uint32_t chk = h & 255, first = (h >> 8) & 3;
-#ifdef CM_NEON
+#if defined(CM_NEON) || defined(CM_SSE)
     static const uint16_t order[4][4] = {{0x00, 0x50, 0xa0, 0xf0}, {0x40, 0x10, 0xe0, 0xb0},
                                          {0x80, 0xd0, 0x20, 0x70}, {0xc0, 0x90, 0x60, 0x30}};
+#endif
+#ifdef CM_NEON
     const uint16x8_t a = vzip1q_u16(vreinterpretq_u16_u8(vld1q_u8(l)), vreinterpretq_u16_u8(vld1q_u8(l + 16)));
     const uint16x8_t b = vzip1q_u16(vreinterpretq_u16_u8(vld1q_u8(l + 32)), vreinterpretq_u16_u8(vld1q_u8(l + 48)));
     const uint16x4_t v = veor_u16(vget_low_u16(vreinterpretq_u16_u32(vzip1q_u32(vreinterpretq_u32_u16(a), vreinterpretq_u32_u16(b)))),
@@ -406,6 +492,21 @@ INL uint8_t *slot(uint8_t *ht, uint32_t mask, uint32_t h)
     uint8_t *s = l + (best & 0x30);
     const uint8x16_t keep = vdupq_n_u8((uint8_t)(0 - (best < 256)));
     vst1q_u8(s, vsetq_lane_u8((uint8_t)chk, vandq_u8(vld1q_u8(s), keep), 0));
+#elif defined(CM_SSE)
+    const __m128i *const m = (const __m128i *)(const void *)l, low = _mm_set1_epi16(255), top = _mm_set1_epi16(-32768);
+    const __m128i a = _mm_unpacklo_epi16(_mm_loadu_si128(m), _mm_loadu_si128(m + 1));
+    const __m128i b = _mm_unpacklo_epi16(_mm_loadu_si128(m + 2), _mm_loadu_si128(m + 3));
+    const __m128i v = _mm_unpacklo_epi32(a, b);
+    const __m128i hit = _mm_cmpeq_epi16(_mm_and_si128(v, low), _mm_set1_epi16((int16_t)chk));
+    __m128i k = _mm_andnot_si128(hit, _mm_add_epi16(_mm_or_si128(v, low), _mm_set1_epi16(1)));
+    k = _mm_xor_si128(_mm_or_si128(k, _mm_loadl_epi64((const __m128i *)(const void *)order[first])), top);     /* for the signed minimum */
+    k = _mm_min_epi16(k, _mm_shufflelo_epi16(k, 0x4e));
+    k = _mm_min_epi16(k, _mm_shufflelo_epi16(k, 0xb1));
+    const uint32_t best = ((uint32_t)_mm_cvtsi128_si32(k) ^ 0x8000) & 0xffff;
+    uint8_t *s = l + (best & 0x30);
+    __m128i n = _mm_and_si128(_mm_loadu_si128((const __m128i *)(const void *)s), _mm_set1_epi8((char)(0 - (best < 256))));
+    n = _mm_or_si128(_mm_andnot_si128(_mm_cvtsi32_si128(255), n), _mm_cvtsi32_si128((int)chk));
+    _mm_storeu_si128((__m128i *)(void *)s, n);
 #else
     uint32_t best = 0xffffffffu;
     for (uint32_t i = 0; i < 4; i++) {
@@ -555,8 +656,9 @@ INL uint32_t code_byte(aer_cm *z, regs *r, coder *cd, const uint8_t *base, uint3
         vec8 x[MAXIN / 8], wv[NSET][MAXIN / 8];
         UNROLL for (int i = 0; i < nin; i += 8)
             x[i / 8] = i + 8 <= nc ? v_odd(g->e[i / 4], g->e[i / 4 + 1]) : i < nc ? v_odd_join(g->e[i / 4], tail) : v_join(tail, 0);
-        int16_t *const w[NSET] = {z->w1[0][c0], z->w1[1][(ms ? msel : 0) * 8] + b * MAXIN,
-                                  z->w1[2][c1 * 8] + b * MAXIN, z->w1[3][seen * 8] + b * MAXIN};
+        const size_t bz = (size_t)b;     /* size_t cannot wrap, so the bit becomes a constant offset */
+        int16_t *const w[NSET] = {z->w1[0][c0], z->w1[1][(size_t)(ms ? msel : 0) * 8 + bz],
+                                  z->w1[2][(size_t)c1 * 8 + bz], z->w1[3][(size_t)seen * 8 + bz]};
         UNROLL for (int k = 0; k < NSET; k++) UNROLL for (int i = 0; i < nin; i += 8) wv[k][i / 8] = v_load(w[k] + i);
         const vec8 o = v_dot4(x, wv, nin), wo = v_load(z->w2[c0]);
         const uint64_t ob = v_low(o);
