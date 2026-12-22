@@ -71,3 +71,30 @@
 #ifndef RECOV
 #define RECOV 8
 #endif
+#ifndef LONGM
+#define LONGM 1
+#endif
+#ifndef LSH
+#define LSH 2
+#endif
+#ifndef LSW
+#define LSW 32
+#endif
+#ifndef LTOL
+#define LTOL 2
+#endif
+#ifndef VMAX
+#define VMAX 64
+#endif
+#ifndef S4
+#define S4 0
+#endif
+#ifndef A2
+#define A2 1
+#endif
+#ifndef LRX
+#define LRX 8
+#endif
+#ifndef LRS
+#define LRS 12
+#endif
