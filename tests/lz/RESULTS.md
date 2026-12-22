@@ -29,7 +29,7 @@ Level 9 is 1.7% (dev-smoke) and 0.6% (train) smaller than zstd -19, and 5.5% and
 xz is smaller on every one of the 17 files. zstd is smaller than level 9 on 5 files (apache.log,
 ghe-a.jsonl, ghe-b.jsonl, linux.log, lua.tar). dev-smoke uses window 2^23; train uses 2^27 for level 9 and 2^24 for 6-8.
 
-Levels 6-9 need the frame layer to call `aer_lz_split` (`tests/lz/tools/frame-split.patch`). Without it
+The frame layer cuts blocks with `aer_lz_split` at levels 6-9. Without splitting
 level 9 gives 1,093,726 on dev-smoke. Levels 1, 3 and 5 through `aerc bench` with 256 KiB blocks give
 1,488,428, 1,276,658 and 1,169,938.
 
