@@ -1,0 +1,185 @@
+/* Public API: round trips under random chunking, limits, truncation, corruption, allocator failure. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "aer.h"
+
+#define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); exit(1); } } while (0)
+
+static uint32_t seed = 1;
+static uint32_t rnd(void) { seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5; return seed; }
+
+enum { MAXN = 300000 };
+static uint8_t x[MAXN], y[MAXN + 4096], w[MAXN + 1];
+static unsigned long checks;
+
+static void fill(int kind, size_t n) {
+    for (size_t i = 0; i < n; i++) switch (kind) {
+    case 0: x[i] = (uint8_t)rnd(); break;
+    case 1: x[i] = 0; break;
+    case 2: x[i] = (uint8_t)"line of log 0123456789\r\n"[i % 24]; break;
+    case 3: x[i] = i > 700 && rnd() % 50 ? x[i - 1 - rnd() % 3 * 233] : (uint8_t)rnd(); break;
+    default: x[i] = i / 5000 % 2 ? (uint8_t)rnd() : 'z';
+    }
+}
+
+static size_t stream_encode(size_t n, const aer_params *p, unsigned chunk) {
+    aer_enc *e;
+    size_t i = 0, o = 0, used, made;
+    CHECK(aer_enc_new(&e, p) == AER_OK);
+    aer_status s;
+    while (i < n) {
+        size_t a = rnd() % chunk, b = rnd() % chunk;
+        if (a > n - i) a = n - i;
+        if (b > sizeof y - o) b = sizeof y - o;
+        s = aer_enc_update(e, x + i, a, &used, y + o, b, &made);
+        CHECK(s >= 0 && used <= a && made <= b && (s == AER_MORE || used == a));
+        i += used; o += made;
+    }
+    do {
+        size_t b = rnd() % chunk;
+        s = aer_enc_finish(e, y + o, b, &made);
+        CHECK(s >= 0 && made <= b);
+        o += made;
+    } while (s == AER_MORE);
+    CHECK(aer_enc_finish(e, NULL, 0, &made) == AER_OK && !made);
+    aer_enc_free(e);
+    return o;
+}
+
+static void stream_decode(size_t z, size_t n, unsigned chunk) {
+    aer_dec *d;
+    aer_limits l;
+    size_t i = 0, o = 0, used, made;
+    aer_limits_init(&l);
+    CHECK(aer_dec_new(&d, &l) == AER_OK);
+    aer_status s;
+    do {
+        size_t a = rnd() % chunk, b = rnd() % chunk;
+        if (a > z - i) a = z - i;
+        if (b > n - o) b = n - o;
+        s = aer_dec_update(d, y + i, a, &used, w + o, b, &made);
+        CHECK(s >= 0 && used <= a && made <= b);
+        i += used; o += made;
+    } while (s == AER_MORE);
+    CHECK(aer_dec_finish(d) == AER_OK && i == z && o == n && !memcmp(x, w, n));
+    aer_dec_free(d);
+    checks++;
+}
+
+static void round_trips(void) {
+    static const size_t sizes[] = {0, 1, 2, 3, 255, 1023, 1024, 1025, 4096, 65537, MAXN};
+    static const int levels[] = {0, 1, 5, 9};
+    aer_limits l;
+    aer_limits_init(&l);
+    for (int kind = 0; kind < 5; kind++)
+        for (size_t s = 0; s < sizeof sizes / sizeof *sizes; s++)
+            for (int v = 0; v < 4; v++)
+                for (int shape = 0; shape < 4; shape++) {
+                    size_t n = sizes[s], z, m, used;
+                    aer_params p;
+                    aer_params_init(&p);
+                    fill(kind, n);
+                    p.level = levels[v];
+                    if (shape == 1) { p.window_log = 10; p.checksum = 0; }
+                    if (shape == 2) { p.window_log = 12; p.block_size = 1000; p.reset_blocks = 3; }
+                    if (shape == 3) { p.window_log = 16; p.block_size = 65536; }
+                    size_t cap = p.block_size == 1000 ? sizeof y : aer_compress_bound(n);
+                    CHECK(cap <= sizeof y && aer_encoder_memory(&p));
+                    CHECK(aer_encode(y, cap, &z, x, n, &p) == AER_OK);
+                    CHECK(aer_decode(w, n, &m, y, z, &used, &l) == AER_OK);
+                    CHECK(m == n && used == z && !memcmp(x, w, n));
+                    checks++;
+                    stream_decode(z, n, n < 100 ? 4 : 7000);
+                    z = stream_encode(n, &p, n < 100 ? 4 : 7000);
+                    stream_decode(z, n, 100000);
+                }
+}
+
+static void failures(void) {
+    size_t z, m, used;
+    aer_params p;
+    aer_limits l;
+    aer_params_init(&p);
+    aer_limits_init(&l);
+    p.block_size = 1024;
+    fill(2, 5000);
+    CHECK(aer_encode(y, sizeof y, &z, x, 5000, &p) == AER_OK && z < 1000);
+    for (size_t k = 0; k < z; k++) {
+        CHECK(aer_decode(w, 5000, &m, y, k, NULL, &l) == AER_E_TRUNCATED && !m);
+        checks++;
+    }
+    for (size_t k = 0; k < z; k++)          /* the checksum or an earlier check catches every flipped bit */
+        for (int b = 0; b < 8; b++) {
+            y[k] ^= (uint8_t)(1 << b);
+            aer_status s = aer_decode(w, 5000, &m, y, z, &used, &l);
+            CHECK(s < 0 || (s == AER_OK && m == 5000 && !memcmp(w, x, m)));
+            y[k] ^= (uint8_t)(1 << b);
+            checks++;
+        }
+    y[z - 1] ^= 1;
+    CHECK(aer_decode(w, 5000, &m, y, z, NULL, &l) == AER_E_CHECKSUM);
+    y[z - 1] ^= 1;
+    CHECK(aer_decode(w, 4999, &m, y, z, NULL, &l) == AER_E_OUTPUT_LIMIT);
+    l.max_output = 4999;
+    CHECK(aer_decode(w, 5000, &m, y, z, NULL, &l) == AER_E_OUTPUT_LIMIT);
+    aer_limits_init(&l);
+    l.max_memory = 4096;
+    CHECK(aer_decode(w, 5000, &m, y, z, NULL, &l) == AER_E_MEMORY_LIMIT);
+    CHECK(aer_encode(y, 100, &z, x, 5000, &p) == AER_E_OUTPUT_LIMIT && !z);
+
+    aer_params bad = p;
+    bad.level = 99;
+    CHECK(aer_encode(y, sizeof y, &z, x, 1, &bad) == AER_E_PARAM);
+    bad = p; bad.window_log = 9;
+    CHECK(aer_encode(y, sizeof y, &z, x, 1, &bad) == AER_E_PARAM && !aer_encoder_memory(&bad));
+    bad = p; bad.window_log = 10; bad.block_size = 2048;
+    CHECK(aer_encode(y, sizeof y, &z, x, 1, &bad) == AER_E_PARAM);
+    bad = p; bad.content_size = 7;
+    CHECK(aer_encode(y, sizeof y, &z, x, 6, &bad) == AER_E_PARAM);
+    CHECK(aer_encode(y, sizeof y, &z, x, 8, &bad) == AER_E_PARAM);
+}
+
+static int live, countdown;
+static void *t_alloc(void *o, size_t n) {
+    (void)o;
+    if (countdown-- == 0) return NULL;
+    live++;
+    return malloc(n);
+}
+static void t_free(void *o, void *q) { (void)o; live--; free(q); }
+
+static void allocators(void) {
+    size_t z = 0, m;
+    aer_params p;
+    aer_limits l;
+    aer_params_init(&p);
+    aer_limits_init(&l);
+    p.allocator = l.allocator = (aer_allocator){t_alloc, t_free, NULL};
+    fill(2, 5000);
+    aer_status s;
+    for (int k = 0;; k++) {
+        countdown = k;
+        s = aer_encode(y, sizeof y, &z, x, 5000, &p);
+        CHECK(!live);
+        if (s == AER_OK) break;
+        CHECK(s == AER_E_NOMEM && k < 100);
+    }
+    for (int k = 0;; k++) {
+        countdown = k;
+        s = aer_decode(w, 5000, &m, y, z, NULL, &l);
+        CHECK(!live);
+        if (s == AER_OK) break;
+        CHECK(s == AER_E_NOMEM && k < 100);
+    }
+    p.allocator.free = NULL;
+    CHECK(aer_encode(y, sizeof y, &z, x, 1, &p) == AER_E_PARAM);
+}
+
+int main(void) {
+    round_trips();
+    failures();
+    allocators();
+    printf("frame: %lu checks passed\n", checks);
+    return 0;
+}
