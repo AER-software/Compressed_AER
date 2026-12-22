@@ -1,5 +1,7 @@
 /* The optimal parser and the match finders against exhaustive search on short inputs. */
-#include "lz/opt.c"     /* for its static functions; replaces the copy in libaer.a */
+/* Included for their static functions; they replace the copies in libaer.a. */
+#include "lz/encode.c"
+#include "lz/opt.c"
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -97,7 +99,7 @@ static void test_parse(void) {
     CHECK(exact[3] >= exact[0] && exact[3] * 100 >= CASES * 99);
 }
 
-/* Share of positions where the tree reports the longest match, at its smallest distance. */
+/* Share of positions where a finder reports the longest match, at its smallest distance. */
 static void test_recall(void) {
     enum { N = 4000 };
     static const uint16_t depths[] = {4, 16, 64, 256};
@@ -107,8 +109,13 @@ static void test_recall(void) {
         for (uint32_t d = 1 + rnd(i), len = 1 + rnd(9); len-- && i < N; i++) s[i] = s[i - d];
     }
     for (int t = 0; t < 4; t++) {
-        lz_tuning u = {.hash_log = 13, .chain_log = 13, .depth = depths[t], .nice = 512,
-                       .arrivals = 1, .passes = 1};
+        /* The chain search returns the best estimated gain, which may prefer a shorter, nearer match. */
+        lz_tuning u = {.hash_log = 13, .chain_log = 13, .depth = depths[t], .nice = 512};
+        aer_lz *chain = lz_new_tuned(&heap, &u, 12);
+        const uint32_t far[LZ_REPS] = {N, N, N};
+        unsigned chain_length = 0;
+        CHECK(chain);
+        u.arrivals = u.passes = 1;
         aer_lz *z = lz_new_tuned(&heap, &u, 12);
         CHECK(z);
         search_region(z, s, 0, 0, N, N);
@@ -121,8 +128,11 @@ static void test_recall(void) {
                 uint32_t len = match_len(s + i - d, s + i, s + N);
                 if (len > best) best = len, dist = d;
             }
+            match h = search(chain, s, 0, i, N, far);
+            CHECK(h.len <= (dist ? best : LZ_MIN_MATCH));
             if (!dist) continue;
             have++;
+            chain_length += h.len == best;
             for (uint32_t m = w->first[i]; m < w->first[i + 1]; m++)
                 CHECK(pool[m].dist <= i &&
                       match_len(s + i - pool[m].dist, s + i, s + N) >= pool[m].len);
@@ -133,8 +143,10 @@ static void test_recall(void) {
         }
         printf("tree, depth %u: longest match %.2f%%, also nearest %.2f%% of %u positions\n", depths[t],
                100.0 * length / have, 100.0 * both / have, have);
+        printf("chain, depth %u: longest match %.2f%%\n", depths[t], 100.0 * chain_length / have);
         if (t == 3) CHECK(both == have);
         aer_lz_free(z);
+        aer_lz_free(chain);
     }
 }
 
