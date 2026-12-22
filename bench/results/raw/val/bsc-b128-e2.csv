@@ -1,0 +1,17 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+bsc-b128-e2,1,caddy.tar,caddyserver/caddy,repo-snapshots,val,21196800,940190,0.459,0.429,104726528,0,0.307,0.288,106348544,0,1,17.6
+bsc-b128-e2,1,clap.tar,clap-rs/clap,repo-snapshots,val,12400640,473186,0.235,0.224,55836672,0,0.163,0.150,56492032,0,1,17.6
+bsc-b128-e2,1,deb-bash.log,debian-buildd/bash,ci-log,val,544051,44654,0.024,0.018,5439488,0,0.018,0.015,5783552,0,1,17.6
+bsc-b128-e2,1,deb-coreutils.log,debian-buildd/coreutils,ci-log,val,803676,49776,0.022,0.015,4849664,0,0.016,0.014,4472832,0,1,17.6
+bsc-b128-e2,1,deb-nginx.log,debian-buildd/nginx,ci-log,val,384678,29056,0.016,0.010,4227072,0,0.018,0.014,4014080,0,1,17.6
+bsc-b128-e2,1,gtk-ci.log,GNOME/gtk,ci-log,val,1062271,94280,0.036,0.033,9551872,0,0.023,0.021,8306688,0,1,17.6
+bsc-b128-e2,1,hadoop.log,loghub/Hadoop,logs,val,239767,13634,0.013,0.008,4341760,0,0.006,0.005,3866624,0,1,17.6
+bsc-b128-e2,1,hermes.jsonl,lambda/hermes-agent-reasoning-traces,agent-transcripts,val,10260373,627246,0.173,0.167,43876352,0,0.149,0.136,43581440,0,1,17.6
+bsc-b128-e2,1,hono.tar,honojs/hono,repo-snapshots,val,22999040,1658588,0.599,0.527,110575616,0,0.502,0.445,111460352,0,1,17.6
+bsc-b128-e2,1,hpc.log,loghub/HPC,logs,val,7999989,516728,0.222,0.196,44351488,0,0.147,0.125,44908544,0,1,17.6
+bsc-b128-e2,1,leveldb.tar,google/leveldb,source-tree,val,1013760,155316,0.061,0.042,9437184,0,0.046,0.036,9175040,0,1,17.6
+bsc-b128-e2,1,libuv.log,libuv/libuv,patches,val,3722857,472370,0.112,0.099,24821760,0,0.128,0.111,24543232,0,1,17.6
+bsc-b128-e2,1,tornado.patch,tornadoweb/tornado,patches,val,1440255,225848,0.082,0.070,12271616,0,0.080,0.061,12107776,0,1,17.6
+bsc-b128-e2,1,wikimedia.jsonl,wikimedia/recentchange,jsonl-events,val,8998943,600636,0.238,0.183,35848192,0,0.198,0.140,35618816,0,1,17.6
+bsc-b128-e2,1,zlib.tar,madler/zlib,source-tree,val,3829760,1344442,0.269,0.226,25198592,0,0.305,0.249,26116096,0,1,17.6
+bsc-b128-e2,1,zookeeper.log,loghub/Zookeeper,logs,val,10426438,246618,0.120,0.114,39436288,0,0.085,0.079,39649280,0,1,17.6

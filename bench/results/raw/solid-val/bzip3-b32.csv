@@ -1,0 +1,2 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+bzip3-b32,1,val.solid,val,solid,solid-val,107323298,7883111,4.850,4.518,206389248,0,3.098,2.784,207454208,0,1,11.1

@@ -1,0 +1,5 @@
+# lpaq8 at several memory levels (3 + 3*2^N MB). Added after dev-smoke showed it beating zpaq-m5.
+lpaq8-4|1|{b}/lpaq8 4 {i} {o}|{b}/lpaq8 d {i} {o}
+lpaq8-5|1|{b}/lpaq8 5 {i} {o}|{b}/lpaq8 d {i} {o}
+lpaq8-6|1|{b}/lpaq8 6 {i} {o}|{b}/lpaq8 d {i} {o}
+lpaq8-7|1|{b}/lpaq8 7 {i} {o}|{b}/lpaq8 d {i} {o}

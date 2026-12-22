@@ -1,0 +1,57 @@
+# name|threads|encode|decode   — see bench/bench.c for the placeholders. Everything is forced to one thread.
+gzip-1|1|gzip -1nc < >|gzip -dc < >
+gzip-6|1|gzip -6nc < >|gzip -dc < >
+gzip-9|1|gzip -9nc < >|gzip -dc < >
+libdeflate-6|1|libdeflate-gzip -6 -c < >|libdeflate-gzip -dc < >
+libdeflate-12|1|libdeflate-gzip -12 -c < >|libdeflate-gzip -dc < >
+bzip2-1|1|bzip2 -1c < >|bzip2 -dc < >
+bzip2-9|1|bzip2 -9c < >|bzip2 -dc < >
+lz4-1|1|lz4 -T1 -1 -f -q {i} {o}|lz4 -d -f -q {i} {o}
+lz4-9|1|lz4 -T1 -9 -f -q {i} {o}|lz4 -d -f -q {i} {o}
+lz4-12|1|lz4 -T1 -12 -f -q {i} {o}|lz4 -d -f -q {i} {o}
+xz-3|1|xz -T1 -3c < >|xz -T1 -dc < >
+xz-6|1|xz -T1 -6c < >|xz -T1 -dc < >
+xz-9|1|xz -T1 -9c < >|xz -T1 -dc < >
+xz-9e|1|xz -T1 -9ec < >|xz -T1 -dc < >
+xz-lc4-d64m|1|xz -T1 -c --lzma2=preset=9e,lc=4,pb=0,dict=64MiB,nice=273 < >|xz -T1 -dc < >
+xz-lc4-d128m|1|xz -T1 -c --lzma2=preset=9e,lc=4,pb=0,dict=128MiB,nice=273 < >|xz -T1 -dc < >
+zstd-1|1|zstd --single-thread -1 -q -f {i} -o {o}|zstd -d -q -f {i} -o {o}
+zstd-3|1|zstd --single-thread -3 -q -f {i} -o {o}|zstd -d -q -f {i} -o {o}
+zstd-6|1|zstd --single-thread -6 -q -f {i} -o {o}|zstd -d -q -f {i} -o {o}
+zstd-9|1|zstd --single-thread -9 -q -f {i} -o {o}|zstd -d -q -f {i} -o {o}
+zstd-12|1|zstd --single-thread -12 -q -f {i} -o {o}|zstd -d -q -f {i} -o {o}
+zstd-15|1|zstd --single-thread -15 -q -f {i} -o {o}|zstd -d -q -f {i} -o {o}
+zstd-17|1|zstd --single-thread -17 -q -f {i} -o {o}|zstd -d -q -f {i} -o {o}
+zstd-19|1|zstd --single-thread -19 -q -f {i} -o {o}|zstd -d -q -f {i} -o {o}
+zstd-20|1|zstd --single-thread --ultra -20 -q -f {i} -o {o}|zstd -d -q -f {i} -o {o}
+zstd-21|1|zstd --single-thread --ultra -21 -q -f {i} -o {o}|zstd -d -q -f {i} -o {o}
+zstd-22|1|zstd --single-thread --ultra -22 -q -f {i} -o {o}|zstd -d -q -f {i} -o {o}
+zstd-22-long27|1|zstd --single-thread --ultra -22 --long=27 -q -f {i} -o {o}|zstd -d --long=27 -q -f {i} -o {o}
+zstd-22-long30|1|zstd --single-thread --ultra -22 --long=30 -q -f {i} -o {o}|zstd -d --long=30 -q -f {i} -o {o}
+brotli-4|1|brotli -q 4 -f -o {o} {i}|brotli -d -f -o {o} {i}
+brotli-6|1|brotli -q 6 -f -o {o} {i}|brotli -d -f -o {o} {i}
+brotli-9|1|brotli -q 9 -f -o {o} {i}|brotli -d -f -o {o} {i}
+brotli-11|1|brotli -q 11 -w 24 -f -o {o} {i}|brotli -d -f -o {o} {i}
+brotli-11-lw27|1|brotli -q 11 --large_window=27 -f -o {o} {i}|brotli -d --large_window=30 -f -o {o} {i}
+7z-lzma2-9|1|{b}/7zz a -t7z -m0=lzma2 -mx=9 -mmt=1 -mf=off -mhc=off -mtm=off -mtr=off -bd -y {o} {i}|{b}/7zz e -so -mmt=1 -bd {i} >
+7z-lzma2-ultra|1|{b}/7zz a -t7z -m0=lzma2:d=128m:fb=273:lc=4:pb=0:mc=1000 -mmt=1 -mf=off -mhc=off -mtm=off -mtr=off -bd -y {o} {i}|{b}/7zz e -so -mmt=1 -bd {i} >
+7z-ppmd-o8-m192|1|{b}/7zz a -t7z -m0=PPMd:o=8:mem=192m -mmt=1 -mf=off -mhc=off -mtm=off -mtr=off -bd -y {o} {i}|{b}/7zz e -so -mmt=1 -bd {i} >
+7z-ppmd-o16-m192|1|{b}/7zz a -t7z -m0=PPMd:o=16:mem=192m -mmt=1 -mf=off -mhc=off -mtm=off -mtr=off -bd -y {o} {i}|{b}/7zz e -so -mmt=1 -bd {i} >
+7z-ppmd-o32-m1g|1|{b}/7zz a -t7z -m0=PPMd:o=32:mem=1g -mmt=1 -mf=off -mhc=off -mtm=off -mtr=off -bd -y {o} {i}|{b}/7zz e -so -mmt=1 -bd {i} >
+bzip3-b16|1|{b}/bzip3 -e -f -b 16 {i} {o}|{b}/bzip3 -d -f {i} {o}
+bzip3-b32|1|{b}/bzip3 -e -f -b 32 {i} {o}|{b}/bzip3 -d -f {i} {o}
+bzip3-b48|1|{b}/bzip3 -e -f -b 48 {i} {o}|{b}/bzip3 -d -f {i} {o}
+bzip3-b128|1|{b}/bzip3 -e -f -b 128 {i} {o}|{b}/bzip3 -d -f {i} {o}
+bsc-b25|1|{b}/bsc e {i} {o} -b25|{b}/bsc d {i} {o}
+bsc-b48-e2|1|{b}/bsc e {i} {o} -b48 -e2|{b}/bsc d {i} {o}
+bsc-b128-e2|1|{b}/bsc e {i} {o} -b128 -e2|{b}/bsc d {i} {o}
+bsc-b48-e2-lzp|1|{b}/bsc e {i} {o} -b48 -e2 -H24 -M32|{b}/bsc d {i} {o}
+bsc-b128-e2-lzp|1|{b}/bsc e {i} {o} -b128 -e2 -H24 -M32|{b}/bsc d {i} {o}
+kanzi-l5|1|{b}/kanzi -c -i {i} -o {o} -f -j 1 -v 0 -l 5 -b 32m|{b}/kanzi -d -i {i} -o {o} -f -j 1 -v 0
+kanzi-l6|1|{b}/kanzi -c -i {i} -o {o} -f -j 1 -v 0 -l 6 -b 32m|{b}/kanzi -d -i {i} -o {o} -f -j 1 -v 0
+kanzi-l7|1|{b}/kanzi -c -i {i} -o {o} -f -j 1 -v 0 -l 7 -b 32m|{b}/kanzi -d -i {i} -o {o} -f -j 1 -v 0
+kanzi-l8|1|{b}/kanzi -c -i {i} -o {o} -f -j 1 -v 0 -l 8 -b 64m|{b}/kanzi -d -i {i} -o {o} -f -j 1 -v 0
+kanzi-l9|1|{b}/kanzi -c -i {i} -o {o} -f -j 1 -v 0 -l 9 -b 128m|{b}/kanzi -d -i {i} -o {o} -f -j 1 -v 0
+zpaq-m3|1|{b}/zpaq a {o} {i} -m3 -t1 -noattributes|{b}/zpaq x {i} {f} -to {o} -t1 -f
+zpaq-m4|1|{b}/zpaq a {o} {i} -m4 -t1 -noattributes|{b}/zpaq x {i} {f} -to {o} -t1 -f
+zpaq-m5|1|{b}/zpaq a {o} {i} -m5 -t1 -noattributes|{b}/zpaq x {i} {f} -to {o} -t1 -f

@@ -1,0 +1,17 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+zpaq-m3,1,caddy.tar,caddyserver/caddy,repo-snapshots,val,21196800,1207875,5.667,5.079,106938368,0,8.514,7.935,125353984,0,1,18.1
+zpaq-m3,1,clap.tar,clap-rs/clap,repo-snapshots,val,12400640,618334,2.930,2.758,63979520,0,4.210,4.105,74088448,0,1,18.1
+zpaq-m3,1,deb-bash.log,debian-buildd/bash,ci-log,val,544051,49290,0.114,0.110,6995968,0,0.177,0.174,5783552,0,1,18.1
+zpaq-m3,1,deb-coreutils.log,debian-buildd/coreutils,ci-log,val,803676,53514,0.144,0.142,8749056,0,0.245,0.243,7372800,0,1,18.1
+zpaq-m3,1,deb-nginx.log,debian-buildd/nginx,ci-log,val,384678,32118,0.072,0.070,6225920,0,0.119,0.118,4800512,0,1,18.1
+zpaq-m3,1,gtk-ci.log,GNOME/gtk,ci-log,val,1062271,97965,0.205,0.197,8617984,0,0.370,0.344,8962048,0,1,18.1
+zpaq-m3,1,hadoop.log,loghub/Hadoop,logs,val,239767,14978,0.049,0.045,5373952,0,0.083,0.080,4030464,0,1,18.1
+zpaq-m3,1,hermes.jsonl,lambda/hermes-agent-reasoning-traces,agent-transcripts,val,10260373,694134,2.008,1.989,58589184,0,3.843,3.714,66060288,0,1,17.9
+zpaq-m3,1,hono.tar,honojs/hono,repo-snapshots,val,22999040,1684847,2.403,2.286,155451392,0,1.902,1.865,76611584,0,1,17.9
+zpaq-m3,1,hpc.log,loghub/HPC,logs,val,7999989,548219,1.458,1.446,48005120,0,2.433,2.419,52674560,0,1,17.3
+zpaq-m3,1,leveldb.tar,google/leveldb,source-tree,val,1013760,161978,0.191,0.188,9863168,0,0.321,0.316,8617984,0,1,17.3
+zpaq-m3,1,libuv.log,libuv/libuv,patches,val,3722857,490066,0.924,0.795,24690688,0,1.476,1.319,27017216,0,1,18.8
+zpaq-m3,1,tornado.patch,tornadoweb/tornado,patches,val,1440255,234916,0.346,0.320,10665984,0,0.560,0.523,11157504,0,1,18.8
+zpaq-m3,1,wikimedia.jsonl,wikimedia/recentchange,jsonl-events,val,8998943,809227,1.379,1.300,78446592,0,1.133,0.988,39452672,0,1,18.8
+zpaq-m3,1,zlib.tar,madler/zlib,source-tree,val,3829760,1393286,0.950,0.894,26394624,0,1.596,1.532,27820032,0,1,18.7
+zpaq-m3,1,zookeeper.log,loghub/Zookeeper,logs,val,10426438,256808,2.421,2.313,58425344,0,3.649,3.497,67256320,0,1,18.7

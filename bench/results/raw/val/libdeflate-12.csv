@@ -1,0 +1,17 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+libdeflate-12,1,caddy.tar,caddyserver/caddy,repo-snapshots,val,21196800,4367139,5.356,4.425,33767424,0,0.042,0.023,27033600,0,1,35.1
+libdeflate-12,1,clap.tar,clap-rs/clap,repo-snapshots,val,12400640,1834506,4.110,3.133,22298624,0,0.028,0.013,15695872,0,1,44.7
+libdeflate-12,1,deb-bash.log,debian-buildd/bash,ci-log,val,544051,69707,0.132,0.110,6307840,0,0.008,0.003,2097152,0,1,44.7
+libdeflate-12,1,deb-coreutils.log,debian-buildd/coreutils,ci-log,val,803676,60167,0.166,0.150,4931584,0,0.013,0.005,2342912,0,1,44.7
+libdeflate-12,1,deb-nginx.log,debian-buildd/nginx,ci-log,val,384678,34623,0.107,0.090,4669440,0,0.010,0.003,1900544,0,1,44.7
+libdeflate-12,1,gtk-ci.log,GNOME/gtk,ci-log,val,1062271,133210,0.290,0.248,7651328,0,0.009,0.004,2654208,0,1,44.7
+libdeflate-12,1,hadoop.log,loghub/Hadoop,logs,val,239767,16947,0.110,0.105,3473408,0,0.017,0.004,1736704,0,1,44.7
+libdeflate-12,1,hermes.jsonl,lambda/hermes-agent-reasoning-traces,agent-transcripts,val,10260373,1775262,2.871,2.021,17072128,0,0.080,0.014,13516800,0,1,53.9
+libdeflate-12,1,hono.tar,honojs/hono,repo-snapshots,val,22999040,7073688,6.081,4.593,37388288,0,0.059,0.030,31539200,0,1,59.1
+libdeflate-12,1,hpc.log,loghub/HPC,logs,val,7999989,510775,2.471,2.119,18284544,0,0.012,0.007,9994240,0,1,65.9
+libdeflate-12,1,leveldb.tar,google/leveldb,source-tree,val,1013760,211676,0.213,0.203,6897664,0,0.008,0.005,2686976,0,1,65.9
+libdeflate-12,1,libuv.log,libuv/libuv,patches,val,3722857,819732,0.757,0.734,10076160,0,0.012,0.007,6029312,0,1,65.9
+libdeflate-12,1,tornado.patch,tornadoweb/tornado,patches,val,1440255,355517,0.268,0.256,6815744,0,0.012,0.006,3276800,0,1,65.9
+libdeflate-12,1,wikimedia.jsonl,wikimedia/recentchange,jsonl-events,val,8998943,1100396,2.373,2.280,18661376,0,0.014,0.009,11583488,0,1,65.9
+libdeflate-12,1,zlib.tar,madler/zlib,source-tree,val,3829760,1504619,0.642,0.616,12075008,0,0.013,0.010,6815744,0,1,67.6
+libdeflate-12,1,zookeeper.log,loghub/Zookeeper,logs,val,10426438,359835,4.371,4.039,20021248,0,0.015,0.007,12255232,0,1,67.6

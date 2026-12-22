@@ -1,0 +1,17 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+kanzi-l9,1,caddy.tar,caddyserver/caddy,repo-snapshots,val,21196800,780237,3.924,3.849,1480966144,0,4.732,4.480,1481277440,0,1,16.5
+kanzi-l9,1,clap.tar,clap-rs/clap,repo-snapshots,val,12400640,411353,2.451,2.329,1459372032,0,2.795,2.603,1460830208,0,1,15.8
+kanzi-l9,1,deb-bash.log,debian-buildd/bash,ci-log,val,544051,38064,0.358,0.306,1501511680,0,0.312,0.284,1501265920,0,1,16.7
+kanzi-l9,1,deb-coreutils.log,debian-buildd/coreutils,ci-log,val,803676,39232,0.334,0.323,1569046528,0,0.380,0.321,1568882688,0,1,16.7
+kanzi-l9,1,deb-nginx.log,debian-buildd/nginx,ci-log,val,384678,23632,0.239,0.225,1501134848,0,0.234,0.224,1500905472,0,1,16.7
+kanzi-l9,1,gtk-ci.log,GNOME/gtk,ci-log,val,1062271,63124,0.457,0.430,1569849344,0,0.562,0.435,1569374208,0,1,16.7
+kanzi-l9,1,hadoop.log,loghub/Hadoop,logs,val,239767,10135,0.247,0.199,1467514880,0,0.215,0.183,1466990592,0,1,16.7
+kanzi-l9,1,hermes.jsonl,lambda/hermes-agent-reasoning-traces,agent-transcripts,val,10260373,470229,4.252,3.681,1458782208,0,4.024,3.796,1458651136,0,1,17.9
+kanzi-l9,1,hono.tar,honojs/hono,repo-snapshots,val,22999040,1495350,9.242,8.378,1487667200,0,10.591,9.230,1461108736,0,1,16.9
+kanzi-l9,1,hpc.log,loghub/HPC,logs,val,7999989,242945,1.574,1.457,1452523520,0,1.848,1.517,1440661504,0,1,16.9
+kanzi-l9,1,leveldb.tar,google/leveldb,source-tree,val,1013760,134365,0.695,0.551,1569669120,0,0.493,0.413,1517371392,0,1,18.1
+kanzi-l9,1,libuv.log,libuv/libuv,patches,val,3722857,403493,1.261,1.185,1441710080,0,1.432,1.346,1441579008,0,1,18.1
+kanzi-l9,1,tornado.patch,tornadoweb/tornado,patches,val,1440255,198025,0.759,0.707,1436712960,0,0.760,0.726,1436680192,0,1,18.0
+kanzi-l9,1,wikimedia.jsonl,wikimedia/recentchange,jsonl-events,val,8998943,503981,3.047,2.870,1456422912,0,3.621,3.209,1439055872,0,1,18.1
+kanzi-l9,1,zlib.tar,madler/zlib,source-tree,val,3829760,1239181,1.753,1.675,1442168832,0,1.782,1.718,1442136064,0,1,18.1
+kanzi-l9,1,zookeeper.log,loghub/Zookeeper,logs,val,10426438,118537,1.469,1.375,1457668096,0,1.429,1.411,1456455680,0,1,18.1

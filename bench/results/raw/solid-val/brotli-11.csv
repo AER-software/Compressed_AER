@@ -1,0 +1,2 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+brotli-11,1,val.solid,val,solid,solid-val,107323298,7203591,111.829,100.033,248627200,0,0.147,0.113,20709376,0,1,10.2

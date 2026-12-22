@@ -1,0 +1,2 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+7z-ppmd-o8-m192,1,val.solid,val,solid,solid-val,107323298,11415323,6.986,6.304,207011840,0,7.480,6.653,205946880,0,1,11.1

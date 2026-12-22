@@ -1,0 +1,7 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+libdeflate-6,1,express.tar,expressjs/express,repo-snapshots,train,4648960,688353,0.062,0.043,7225344,0,0.030,0.008,6832128,0,1,144.3
+libdeflate-6,1,jq.patch,jqlang/jq,patches,train,2387396,747788,0.076,0.033,5013504,0,0.108,0.007,4603904,0,1,138.6
+libdeflate-6,1,linux.log,loghub/Linux,logs,train,2349686,210881,0.171,0.017,4390912,0,0.139,0.006,4030464,0,1,138.6
+libdeflate-6,1,ghe-a.jsonl,gharchive,jsonl-events,train,1499686,233112,0.071,0.016,3506176,0,0.105,0.005,3211264,0,1,138.6
+libdeflate-6,1,swesmith-a.jsonl,SWE-bench/SWE-smith-trajectories,agent-transcripts,train,1516364,232825,0.107,0.017,3522560,0,0.084,0.007,3211264,0,1,138.6
+libdeflate-6,1,ci-fd.log,sharkdp/fd,ci-log,train,166977,31256,0.035,0.005,1966080,0,0.025,0.005,1654784,0,1,138.6

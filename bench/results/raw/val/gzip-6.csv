@@ -1,0 +1,17 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+gzip-6,1,caddy.tar,caddyserver/caddy,repo-snapshots,val,21196800,4579852,0.642,0.488,1703936,0,0.035,0.025,1458176,0,1,28.1
+gzip-6,1,clap.tar,clap-rs/clap,repo-snapshots,val,12400640,1939043,0.199,0.176,1703936,0,0.031,0.015,1458176,0,1,28.1
+gzip-6,1,deb-bash.log,debian-buildd/bash,ci-log,val,544051,72987,0.017,0.009,1703936,0,0.007,0.003,1458176,0,1,28.1
+gzip-6,1,deb-coreutils.log,debian-buildd/coreutils,ci-log,val,803676,66242,0.016,0.009,1703936,0,0.023,0.005,1458176,0,1,28.1
+gzip-6,1,deb-nginx.log,debian-buildd/nginx,ci-log,val,384678,37484,0.024,0.010,1687552,0,0.003,0.002,1441792,0,1,28.1
+gzip-6,1,gtk-ci.log,GNOME/gtk,ci-log,val,1062271,152932,0.022,0.017,1703936,0,0.008,0.004,1458176,0,1,28.1
+gzip-6,1,hadoop.log,loghub/Hadoop,logs,val,239767,19609,0.022,0.004,1671168,0,0.017,0.004,1425408,0,1,28.1
+gzip-6,1,hermes.jsonl,lambda/hermes-agent-reasoning-traces,agent-transcripts,val,10260373,1893369,0.321,0.191,1703936,0,0.019,0.016,1458176,0,1,28.1
+gzip-6,1,hono.tar,honojs/hono,repo-snapshots,val,22999040,7251026,0.474,0.424,1703936,0,0.052,0.030,1441792,0,1,28.1
+gzip-6,1,hpc.log,loghub/HPC,logs,val,7999989,691311,0.089,0.085,1703936,0,0.018,0.009,1458176,0,1,28.1
+gzip-6,1,leveldb.tar,google/leveldb,source-tree,val,1013760,223275,0.045,0.030,1703936,0,0.020,0.004,1458176,0,1,28.1
+gzip-6,1,libuv.log,libuv/libuv,patches,val,3722857,855346,0.117,0.092,1703936,0,0.009,0.007,1458176,0,1,28.1
+gzip-6,1,tornado.patch,tornadoweb/tornado,patches,val,1440255,370724,0.038,0.037,1703936,0,0.006,0.005,1458176,0,1,28.1
+gzip-6,1,wikimedia.jsonl,wikimedia/recentchange,jsonl-events,val,8998943,1170425,0.161,0.106,1703936,0,0.018,0.010,1458176,0,1,28.1
+gzip-6,1,zlib.tar,madler/zlib,source-tree,val,3829760,1562121,0.110,0.095,1703936,0,0.029,0.010,1458176,0,1,28.1
+gzip-6,1,zookeeper.log,loghub/Zookeeper,logs,val,10426438,457898,0.097,0.068,1703936,0,0.038,0.011,1458176,0,1,28.1

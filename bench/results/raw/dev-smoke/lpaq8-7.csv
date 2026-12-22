@@ -1,0 +1,7 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+lpaq8-7,1,express.tar,expressjs/express,repo-snapshots,train,4648960,102887,2.098,1.626,346603520,0,1.941,1.933,348635136,0,1,11.3
+lpaq8-7,1,jq.patch,jqlang/jq,patches,train,2387396,415048,1.089,1.081,346390528,0,1.347,1.343,346374144,0,1,10.9
+lpaq8-7,1,linux.log,loghub/Linux,logs,train,2349686,68382,0.709,0.699,346292224,0,0.948,0.946,346308608,0,1,10.9
+lpaq8-7,1,ghe-a.jsonl,gharchive,jsonl-events,train,1499686,120611,0.542,0.538,345473024,0,0.761,0.744,345473024,0,1,10.9
+lpaq8-7,1,swesmith-a.jsonl,SWE-bench/SWE-smith-trajectories,agent-transcripts,train,1516364,112373,0.526,0.519,345456640,0,0.692,0.686,345473024,0,1,10.9
+lpaq8-7,1,ci-fd.log,sharkdp/fd,ci-log,train,166977,14558,0.104,0.095,343506944,0,0.118,0.116,343506944,0,1,10.9

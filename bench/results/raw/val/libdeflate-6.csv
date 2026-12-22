@@ -1,0 +1,17 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+libdeflate-6,1,caddy.tar,caddyserver/caddy,repo-snapshots,val,21196800,4576303,0.274,0.184,27738112,0,0.029,0.024,27246592,0,1,28.1
+libdeflate-6,1,clap.tar,clap-rs/clap,repo-snapshots,val,12400640,1934901,0.084,0.080,16220160,0,0.025,0.016,15826944,0,1,28.1
+libdeflate-6,1,deb-bash.log,debian-buildd/bash,ci-log,val,544051,72663,0.017,0.006,2392064,0,0.028,0.004,2097152,0,1,28.1
+libdeflate-6,1,deb-coreutils.log,debian-buildd/coreutils,ci-log,val,803676,64099,0.042,0.009,2637824,0,0.041,0.006,2342912,0,1,28.1
+libdeflate-6,1,deb-nginx.log,debian-buildd/nginx,ci-log,val,384678,36931,0.016,0.005,2179072,0,0.006,0.003,1884160,0,1,28.1
+libdeflate-6,1,gtk-ci.log,GNOME/gtk,ci-log,val,1062271,144297,0.012,0.011,2998272,0,0.004,0.003,2654208,0,1,28.1
+libdeflate-6,1,hadoop.log,loghub/Hadoop,logs,val,239767,19164,0.008,0.004,1998848,0,0.006,0.003,1720320,0,1,28.1
+libdeflate-6,1,hermes.jsonl,lambda/hermes-agent-reasoning-traces,agent-transcripts,val,10260373,1876476,0.088,0.074,14008320,0,0.023,0.013,13615104,0,1,28.1
+libdeflate-6,1,hono.tar,honojs/hono,repo-snapshots,val,22999040,7232459,0.188,0.169,32112640,0,0.030,0.028,31703040,0,1,28.1
+libdeflate-6,1,hpc.log,loghub/HPC,logs,val,7999989,592804,0.057,0.038,10485760,0,0.012,0.007,10076160,0,1,28.1
+libdeflate-6,1,leveldb.tar,google/leveldb,source-tree,val,1013760,222487,0.022,0.013,3112960,0,0.010,0.004,2686976,0,1,28.1
+libdeflate-6,1,libuv.log,libuv/libuv,patches,val,3722857,858894,0.049,0.034,6438912,0,0.055,0.011,6062080,0,1,28.1
+libdeflate-6,1,tornado.patch,tornadoweb/tornado,patches,val,1440255,371064,0.033,0.021,3702784,0,0.013,0.005,3260416,0,1,28.1
+libdeflate-6,1,wikimedia.jsonl,wikimedia/recentchange,jsonl-events,val,8998943,1167508,0.046,0.040,12025856,0,0.029,0.011,11681792,0,1,28.1
+libdeflate-6,1,zlib.tar,madler/zlib,source-tree,val,3829760,1541891,0.037,0.034,7274496,0,0.014,0.007,6848512,0,1,28.1
+libdeflate-6,1,zookeeper.log,loghub/Zookeeper,logs,val,10426438,454172,0.028,0.024,12681216,0,0.009,0.006,12353536,0,1,28.1

@@ -1,0 +1,17 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+kanzi-l6,1,caddy.tar,caddyserver/caddy,repo-snapshots,val,21196800,1180651,1.194,1.151,135249920,0,0.630,0.572,130891776,0,1,17.8
+kanzi-l6,1,clap.tar,clap-rs/clap,repo-snapshots,val,12400640,624813,0.643,0.604,79020032,0,0.362,0.328,78184448,0,1,17.8
+kanzi-l6,1,deb-bash.log,debian-buildd/bash,ci-log,val,544051,49664,0.044,0.031,39075840,0,0.033,0.023,43089920,0,1,17.8
+kanzi-l6,1,deb-coreutils.log,debian-buildd/coreutils,ci-log,val,803676,52204,0.047,0.036,40763392,0,0.034,0.024,44367872,0,1,17.8
+kanzi-l6,1,deb-nginx.log,debian-buildd/nginx,ci-log,val,384678,31167,0.028,0.018,38486016,0,0.032,0.018,42287104,0,1,17.8
+kanzi-l6,1,gtk-ci.log,GNOME/gtk,ci-log,val,1062271,98889,0.046,0.041,42139648,0,0.043,0.034,45907968,0,1,17.8
+kanzi-l6,1,hadoop.log,loghub/Hadoop,logs,val,239767,13774,0.023,0.015,37781504,0,0.025,0.016,41533440,0,1,17.8
+kanzi-l6,1,hermes.jsonl,lambda/hermes-agent-reasoning-traces,agent-transcripts,val,10260373,676885,0.436,0.400,88113152,0,0.267,0.239,93143040,0,1,17.8
+kanzi-l6,1,hono.tar,honojs/hono,repo-snapshots,val,22999040,2121675,1.468,1.406,145850368,0,0.590,0.576,142524416,0,1,17.2
+kanzi-l6,1,hpc.log,loghub/HPC,logs,val,7999989,552469,0.241,0.235,74088448,0,0.142,0.139,79544320,0,1,17.2
+kanzi-l6,1,leveldb.tar,google/leveldb,source-tree,val,1013760,161213,0.045,0.044,9273344,0,0.028,0.027,8798208,0,1,17.2
+kanzi-l6,1,libuv.log,libuv/libuv,patches,val,3722857,491093,0.148,0.146,55541760,0,0.094,0.092,60456960,0,1,17.2
+kanzi-l6,1,tornado.patch,tornadoweb/tornado,patches,val,1440255,234117,0.060,0.059,43859968,0,0.041,0.039,47644672,0,1,17.2
+kanzi-l6,1,wikimedia.jsonl,wikimedia/recentchange,jsonl-events,val,8998943,619453,0.393,0.380,58114048,0,0.192,0.191,58032128,0,1,17.2
+kanzi-l6,1,zlib.tar,madler/zlib,source-tree,val,3829760,1397493,0.230,0.218,28409856,0,0.151,0.149,27803648,0,1,17.2
+kanzi-l6,1,zookeeper.log,loghub/Zookeeper,logs,val,10426438,264029,0.239,0.237,85803008,0,0.135,0.132,92209152,0,1,17.2

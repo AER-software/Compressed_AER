@@ -1,0 +1,2 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+kanzi-l5,1,train.solid,train,solid,solid-train,79667908,8924351,3.441,3.059,296878080,0,1.557,1.460,306954240,0,1,14.1

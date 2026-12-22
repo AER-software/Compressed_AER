@@ -1,0 +1,2 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+bsc-b128-e2,1,train.solid,train,solid,solid-train,79667908,6355560,1.931,1.820,353419264,0,1.593,1.441,357629952,0,1,14.4

@@ -1,0 +1,2 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+7z-ppmd-o16-m192,1,train.solid,train,solid,solid-train,79667908,6276328,4.867,4.629,206962688,0,4.876,4.691,205930496,0,1,17.1

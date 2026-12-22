@@ -1,0 +1,2 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+7z-lzma2-ultra,1,train.solid,train,solid,solid-train,79667908,5312313,43.930,42.283,854687744,0,0.238,0.231,84312064,0,1,15.0

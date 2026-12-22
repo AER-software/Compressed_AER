@@ -1,0 +1,2 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+zpaq-m4,1,train.solid,train,solid,solid-train,79667908,4581011,92.735,70.208,495534080,0,87.711,72.100,464289792,0,1,22.9

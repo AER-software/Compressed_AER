@@ -1,0 +1,17 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+lz4-1,1,caddy.tar,caddyserver/caddy,repo-snapshots,val,21196800,7181205,0.047,0.044,11698176,0,0.019,0.025,22986752,0,1,65.9
+lz4-1,1,clap.tar,clap-rs/clap,repo-snapshots,val,12400640,2990461,0.027,0.021,11157504,0,0.016,0.016,17203200,0,1,65.9
+lz4-1,1,deb-bash.log,debian-buildd/bash,ci-log,val,544051,110039,0.006,0.005,2293760,0,0.006,0.005,2441216,0,1,65.9
+lz4-1,1,deb-coreutils.log,debian-buildd/coreutils,ci-log,val,803676,102642,0.006,0.003,2539520,0,0.006,0.004,2703360,0,1,65.9
+lz4-1,1,deb-nginx.log,debian-buildd/nginx,ci-log,val,384678,58493,0.005,0.004,2064384,0,0.007,0.004,2244608,0,1,65.9
+lz4-1,1,gtk-ci.log,GNOME/gtk,ci-log,val,1062271,236982,0.007,0.004,2916352,0,0.009,0.006,3112960,0,1,65.9
+lz4-1,1,hadoop.log,loghub/Hadoop,logs,val,239767,30156,0.004,0.003,1884160,0,0.004,0.003,2080768,0,1,65.9
+lz4-1,1,hermes.jsonl,lambda/hermes-agent-reasoning-traces,agent-transcripts,val,10260373,2896872,0.024,0.023,11993088,0,0.015,0.011,14974976,0,1,65.9
+lz4-1,1,hono.tar,honojs/hono,repo-snapshots,val,22999040,9028936,0.048,0.044,13942784,0,0.020,0.023,21151744,0,1,65.9
+lz4-1,1,hpc.log,loghub/HPC,logs,val,7999989,1212697,0.022,0.013,10518528,0,0.022,0.013,11059200,0,1,65.9
+lz4-1,1,leveldb.tar,google/leveldb,source-tree,val,1013760,354904,0.012,0.008,2981888,0,0.016,0.005,3178496,0,1,65.9
+lz4-1,1,libuv.log,libuv/libuv,patches,val,3722857,1350865,0.023,0.013,6733824,0,0.011,0.007,6897664,0,1,65.9
+lz4-1,1,tornado.patch,tornadoweb/tornado,patches,val,1440255,577750,0.010,0.007,3653632,0,0.011,0.008,3833856,0,1,65.9
+lz4-1,1,wikimedia.jsonl,wikimedia/recentchange,jsonl-events,val,8998943,1778832,0.026,0.016,11255808,0,0.015,0.010,12615680,0,1,65.9
+lz4-1,1,zlib.tar,madler/zlib,source-tree,val,3829760,1995723,0.018,0.011,7471104,0,0.016,0.007,7634944,0,1,65.9
+lz4-1,1,zookeeper.log,loghub/Zookeeper,logs,val,10426438,868411,0.021,0.011,10469376,0,0.016,0.011,13123584,0,1,65.9
