@@ -21,7 +21,7 @@
 #define DISC 12
 #endif
 #ifndef HBITS
-#define HBITS 4
+#define HBITS 0
 #endif
 #ifndef W0A
 #define W0A 256
@@ -97,7 +97,7 @@
 #endif
 /* Context sets per model. The count plus 4 is a multiple of 8. */
 #ifndef CTX0
-#define CTX0 0x846
+#define CTX0 0x84a
 #endif
 #ifndef CTX1
 #define CTX1 0x8fef
@@ -131,4 +131,13 @@
 #endif
 #ifndef FXI
 #define FXI 0xF000
+#endif
+#ifndef ABL_NOLONG
+#define ABL_NOLONG 0
+#endif
+#ifndef ABL_NOSSE
+#define ABL_NOSSE 0
+#endif
+#ifndef ABL_CTX
+#define ABL_CTX 99
 #endif

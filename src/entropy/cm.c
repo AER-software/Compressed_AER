@@ -387,6 +387,7 @@ INL void contexts(regs *z, uint32_t bias, const uint8_t *base, uint32_t lo, uint
         case 22: v = z->col < 255 ? z->col : 255; v2 = z->indent << 8 | c1; break;
         default: v = z->first; v2 = z->col << 8 | c1; break;
         }
+        if (i == ABL_CTX) v = v2 = 0;
         h[k++] = mix32(v * 0x2C1B3C6Du + (v2 + (uint32_t)i * 0x01000193u) * 0x297A2D39u);
     }
 }
@@ -495,6 +496,7 @@ INL int code_byte(aer_cm *z, regs *r, coder *cd, const uint8_t *base, uint32_t l
             case 2: v = c1 * 8 + (uint32_t)b; break;
             case 3: v = seen * 8 + (uint32_t)b; break;
             case 4: v = c2 * 8 + (uint32_t)b; break;
+            case 9: v = (uint32_t)b; break;
             case 5: v = (r->col < 255 ? r->col : 255) * 8 + (uint32_t)b; break;
             default: v = (ms ? 256u + (uint32_t)(expb >> (7 - b)) : c0); break;
             }
@@ -509,7 +511,7 @@ INL int code_byte(aer_cm *z, regs *r, coder *cd, const uint8_t *base, uint32_t l
         uint16_t *a1 = z->apm1[c0 | c1 << 8];
         uint16_t *a2 = z->apm2[A2 ? (ms ? (uint32_t)(expb + 1) << 8 & 0xff00 : 0) | c0 : (ha2 * 0x9E3779B1u + c0 * 0x2C1B3C6Du) >> 16];
         const uint32_t p1 = (uint32_t)apm_p(a1, sf, &i1), p2 = (uint32_t)apm_p(a2, sf, &i2);
-        const uint32_t p = (pf * 2 + p1 + p2 + 2) >> 2;     /* 1..65535 because its parts are */
+        const uint32_t p = ABL_NOSSE ? pf : (pf * 2 + p1 + p2 + 2) >> 2;     /* 1..65535 because its parts are */
 
         /* Fetch the likely successor before the bit is known; a wrong guess is rare and only costs time. */
         const int more = b != 3 && b != 7;
@@ -592,7 +594,7 @@ INL void run(aer_cm *z, coder *cd, const uint8_t *base, uint8_t *wbase, uint32_t
         }
         uint32_t *ps = &z->mm[r.hs >> msh], *pl = &z->mm2[r.hl >> msh];
         if (r.mlen < (uint32_t)MSW) {
-            try_match(&r, bias, base, lo, pos, *pl, 32 / LSH - LTOL);
+            if (!ABL_NOLONG) try_match(&r, bias, base, lo, pos, *pl, 32 / LSH - LTOL);
             if (r.mlen < (uint32_t)MSW) try_match(&r, bias, base, lo, pos, *ps, ML1);
         }
         *ps = *pl = ap;
