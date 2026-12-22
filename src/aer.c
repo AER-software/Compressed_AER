@@ -78,7 +78,7 @@ aer_status aer_read_frame_info(const void *src, size_t n, aer_frame_info *out) {
     if (p[4] & F_SIZE) {
         aer_status st = get_varint(p, n, &pos, &size);
         if (st) return st;
-        if (size == UNKNOWN) return AER_E_CORRUPT;
+        if (size >> 63) return AER_E_CORRUPT;
     }
     if (pos >= n) return AER_E_TRUNCATED;
     if (p[pos] != (uint8_t)XXH64(p, pos, 0)) return AER_E_CORRUPT;
