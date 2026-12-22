@@ -53,9 +53,6 @@
 #ifndef APR
 #define APR 6
 #endif
-#ifndef SETS
-#define SETS 31
-#endif
 #ifndef CTX
 #define CTX 0x8fef
 #endif
@@ -85,9 +82,6 @@
 #endif
 #ifndef VMAX
 #define VMAX 64
-#endif
-#ifndef S4
-#define S4 0
 #endif
 #ifndef A2
 #define A2 1
@@ -129,5 +123,21 @@
 #define FTB 18
 #endif
 #ifndef MF
-#define MF 0
+#define MF 7
+#endif
+#ifndef S0
+#define S0 0
+#endif
+#ifndef S1
+#define S1 1
+#endif
+#ifndef S2
+#define S2 2
+#endif
+#ifndef S3
+#define S3 3
+#endif
+/* NC must be even; 2 NC + 4 inputs are padded to a multiple of 8, so 6, 10 and 14 waste nothing */
+#ifndef CTX0
+#define CTX0 0xa4e
 #endif
