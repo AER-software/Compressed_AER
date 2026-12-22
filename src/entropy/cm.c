@@ -2,6 +2,7 @@
    by bit from hashed bit histories, a two-layer logistic mixer and two adaptive probability maps.
    Integer arithmetic only, so all platforms agree. The NEON kernels compute exactly what the scalar ones do. */
 #include "entropy/cm.h"
+#include "lz/lz.h"                       /* lz_read64 */
 #include <string.h>
 #if defined(__ARM_NEON) && defined(__aarch64__) && !defined(AER_CM_SCALAR)
 #include <arm_neon.h>
@@ -202,6 +203,45 @@ INL vec8 v_shift7(vec8 p, uint32_t m)
 }
 INL vec8 v_train(vec8 w, vec8 x, vec8 e) { return vqaddq_s16(w, vqrdmulhq_s16(x, e)); }
 INL vec8 v_dup(int e) { return vdupq_n_s16((int16_t)e); }
+/* ((target - sq[k]) * rate) >> 5 for the four 16-bit sq in s, target = 0 or 65536; then one lane for a whole row. */
+INL vec8 v_errors(int target, uint32_t s0, uint32_t s1, uint32_t s2, uint32_t s3, int rate)
+{
+    const uint32x4_t s = vreinterpretq_u32_s16(v_quad(s0, s1, s2, s3));
+    const int32x4_t e = vmlsq_n_s32(vdupq_n_s32(target * rate), vreinterpretq_s32_u32(s), rate);
+    return vcombine_s16(vshrn_n_s32(e, 5), vdup_n_s16(0));
+}
+INL vec8 v_lane(vec8 e, int k)
+{
+    return k == 0 ? vdupq_laneq_s16(e, 0) : k == 1 ? vdupq_laneq_s16(e, 1) : k == 2 ? vdupq_laneq_s16(e, 2) : vdupq_laneq_s16(e, 3);
+}
+/* 8 slots of 16 bytes <-> 16 rows of 8 bytes */
+INL void rows_in(uint8_t *const *sl, uint64_t *row)
+{
+    uint8x16_t a[8], b[8];
+    UNROLL for (int i = 0; i < 8; i++) a[i] = vld1q_u8(sl[i]);
+    UNROLL for (int i = 0; i < 4; i++) { b[2 * i] = vzip1q_u8(a[i], a[i + 4]); b[2 * i + 1] = vzip2q_u8(a[i], a[i + 4]); }
+    /* b: pairs (i, i + 4); two more rounds interleave in steps of 2 */
+    UNROLL for (int i = 0; i < 2; i++) UNROLL for (int h = 0; h < 2; h++) {
+        a[4 * h + 2 * i] = vzip1q_u8(b[2 * i + h], b[2 * i + 4 + h]);
+        a[4 * h + 2 * i + 1] = vzip2q_u8(b[2 * i + h], b[2 * i + 4 + h]);
+    }
+    UNROLL for (int q = 0; q < 4; q++) {
+        const uint8x16_t u = a[4 * (q >> 1) + (q & 1)], v = a[4 * (q >> 1) + 2 + (q & 1)];
+        vst1q_u64(row + 4 * q, vreinterpretq_u64_u8(vzip1q_u8(u, v)));
+        vst1q_u64(row + 4 * q + 2, vreinterpretq_u64_u8(vzip2q_u8(u, v)));
+    }
+}
+INL void rows_out(uint8_t *const *sl, const uint64_t *row)
+{
+    uint8x16_t a[8], b[8];
+    UNROLL for (int i = 0; i < 8; i++) a[i] = vreinterpretq_u8_u64(vld1q_u64(row + 2 * i));
+    UNROLL for (int r = 0; r < 3; r++) {
+        UNROLL for (int i = 0; i < 4; i++) { b[i] = vuzp1q_u8(a[2 * i], a[2 * i + 1]); b[i + 4] = vuzp2q_u8(a[2 * i], a[2 * i + 1]); }
+        UNROLL for (int i = 0; i < 8; i++) a[i] = b[i];
+    }
+    /* Each round sorts by one more bit of the context number, lowest first. */
+    UNROLL for (int i = 0; i < 8; i++) vst1q_u8(sl[i], a[i]);
+}
 /* Dot products of four rows of n inputs; clamped results in lanes 0..3, the rest 0. */
 INL vec8 v_dot4(const vec8 *x, vec8 w[4][MAXIN / 8], int n)
 {
@@ -237,6 +277,24 @@ INL vec8 v_shift7(vec8 p, uint32_t m) { EACH((uint16_t)p.e[i] + (((int)m - (uint
 INL int sat16(int v) { return v > 32767 ? 32767 : v < -32768 ? -32768 : v; }
 INL vec8 v_train(vec8 w, vec8 x, vec8 e) { EACH(sat16(w.e[i] + ((x.e[i] * e.e[i] + (1 << 14)) >> 15))); }
 INL vec8 v_dup(int e) { EACH(e); }
+INL vec8 v_errors(int target, uint32_t s0, uint32_t s1, uint32_t s2, uint32_t s3, int rate)
+{
+    const uint32_t s[4] = {s0, s1, s2, s3};
+    EACH(i < 4 ? ((target - (int)s[i]) * rate) >> 5 : 0);
+}
+INL vec8 v_lane(vec8 e, int k) { EACH(e.e[k]); }
+INL void rows_in(uint8_t *const *sl, uint64_t *row)
+{
+    for (int n = 0; n < 16; n++) {
+        uint64_t v = 0;
+        for (int i = 0; i < 8; i++) v |= (uint64_t)sl[i][n] << 8 * i;
+        row[n] = v;
+    }
+}
+INL void rows_out(uint8_t *const *sl, const uint64_t *row)
+{
+    for (int n = 0; n < 16; n++) for (int i = 0; i < 8; i++) sl[i][n] = (uint8_t)(row[n] >> 8 * i);
+}
 INL int v_dot(vec8 x, vec8 w)
 {
     int32_t s = 0;
@@ -363,10 +421,11 @@ INL uint8_t *slot(uint8_t *ht, uint32_t mask, uint32_t h)
 }
 
 /* ---- history registers and contexts ---- */
+INL uint32_t roll(uint32_t h, int s, uint32_t c) { return h * (0x2F0B4C47u << s) + c + 1; }
 INL void push(const tables *t, regs *r, uint32_t c, uint32_t apos)     /* apos = absolute position after c */
 {
-    r->hs = r->hs * (0x2F0B4C47u << 6) + c + 1;          /* bytes older than 6 and 16 shift out */
-    r->hl = r->hl * (0x2F0B4C47u << 2) + c + 1;
+    r->hs = roll(r->hs, 6, c);           /* bytes older than 6 and 16 shift out */
+    r->hl = roll(r->hl, 2, c);
     r->c8 = r->c8 << 8 | r->c4 >> 24;
     r->c4 = r->c4 << 8 | c;
     if (r->col < 4) r->first = r->first << 8 | c;
@@ -432,13 +491,14 @@ INL uint32_t apm_p(const uint16_t *a, int x, int *cell)
 /* ---- one byte through the mixer ----
    The inputs of a bit are read before the update for the bit above it, so that the likely successor can be
    fetched while that bit is still being decoded. */
-typedef struct { vec8 e[MAXC / 4]; uint8_t s[MAXC]; } fetch;     /* e: four sm entries each */
-INL void gather(const aer_cm *z, uint8_t *const *sl, uint32_t node, int nc, fetch *f)
+enum { MAXG = (MAXC + 7) / 8 };         /* groups of eight contexts */
+typedef struct { vec8 e[2 * MAXG]; uint64_t s[MAXG]; } fetch;     /* e: four sm entries each; s: eight states each */
+INL void gather(const aer_cm *z, uint64_t row[][16], uint32_t node, int nc, fetch *f)
 {
     UNROLL for (int i = 0; i < nc; i += 4) {
-        const uint32_t s0 = sl[i][node], s1 = sl[i + 1][node], s2 = sl[i + 2][node], s3 = sl[i + 3][node];
-        f->s[i] = (uint8_t)s0; f->s[i + 1] = (uint8_t)s1; f->s[i + 2] = (uint8_t)s2; f->s[i + 3] = (uint8_t)s3;
-        f->e[i / 4] = v_quad(z->sm[i][s0], z->sm[i + 1][s1], z->sm[i + 2][s2], z->sm[i + 3][s3]);
+        if (i % 8 == 0) f->s[i / 8] = row[i / 8][node];
+        const uint64_t s = f->s[i / 8] >> 8 * (i % 8);
+        f->e[i / 4] = v_quad(z->sm[i][s & 255], z->sm[i + 1][s >> 8 & 255], z->sm[i + 2][s >> 16 & 255], z->sm[i + 3][s >> 24 & 255]);
     }
 }
 /* y8 < 0 decodes. expb: predicted byte or -1. mrow: row of the match bit predictor and msel: weight row
@@ -450,14 +510,18 @@ INL uint32_t code_byte(aer_cm *z, regs *r, coder *cd, const uint8_t *base, uint3
     const int dec = y8 < 0, nc = __builtin_popcount(ctxs), nin = nc + 4;
     const uint32_t mask = (1u << (z->ht_bits - 6)) - 1, c1 = r->c4 & 255;
     const int rate = 7 + (r->mixed >> 12 < 8 ? 8 - (int)(r->mixed >> 12) : 0);
-    uint8_t *const ht = z->ht, *sl[MAXC];
+    uint8_t *const ht = z->ht, *sl[8 * MAXG];
     uint32_t h[MAXC], c0 = 1, seen = 0;
+    uint8_t spare[16] = {0};             /* fills the last group */
+    uint64_t row[MAXG][16];
     fetch f[2], *g = &f[0];
+    UNROLL for (int i = nc; i < 8 * MAXG; i++) sl[i] = spare;
     r->mixed += r->mixed < 1u << 30;
     contexts(r, z->bias, base, lo, pos, ctxs, h);
     UNROLL for (int i = 0; i < nc; i++) __builtin_prefetch(ht + (size_t)((h[i] >> 10) & mask) * 64);
     UNROLL for (int i = 0; i < nc; i++) { sl[i] = slot(ht, mask, h[i]); seen += sl[i][1] != 0; }
-    gather(z, sl, 1, nc, g);
+    UNROLL for (int i = 0; i < nc; i += 8) rows_in(sl + i, row[i / 8]);
+    gather(z, row, 1, nc, g);
     UNROLL for (int b = 0; b < 8; b++) {
         if (b == 4) {
             int i = 0;
@@ -469,10 +533,12 @@ INL uint32_t code_byte(aer_cm *z, regs *r, coder *cd, const uint8_t *base, uint3
                 if (k < 5) __builtin_prefetch(ht + (size_t)((m >> 10) & mask) * 64);
                 i++;
             }
+            UNROLL for (i = 0; i < nc; i += 8) rows_out(sl + i, row[i / 8]);
             seen = 0;
             UNROLL for (i = 0; i < nc; i++) { sl[i] = slot(ht, mask, h[i]); seen += sl[i][1] != 0; }
             g = &f[0];
-            gather(z, sl, 1, nc, g);
+            UNROLL for (i = 0; i < nc; i += 8) rows_in(sl + i, row[i / 8]);
+            gather(z, row, 1, nc, g);
         }
         const uint32_t node = b < 4 ? c0 : (c0 & ((1u << (b - 4)) - 1)) | 1u << (b - 4);
         uint32_t *ms = NULL;
@@ -489,8 +555,8 @@ INL uint32_t code_byte(aer_cm *z, regs *r, coder *cd, const uint8_t *base, uint3
         vec8 x[MAXIN / 8], wv[NSET][MAXIN / 8];
         UNROLL for (int i = 0; i < nin; i += 8)
             x[i / 8] = i + 8 <= nc ? v_odd(g->e[i / 4], g->e[i / 4 + 1]) : i < nc ? v_odd_join(g->e[i / 4], tail) : v_join(tail, 0);
-        int16_t *const w[NSET] = {z->w1[0][c0], z->w1[1][(ms ? msel : 0) * 8 + (uint32_t)b],
-                                  z->w1[2][c1 * 8 + (uint32_t)b], z->w1[3][seen * 8 + (uint32_t)b]};
+        int16_t *const w[NSET] = {z->w1[0][c0], z->w1[1][(ms ? msel : 0) * 8] + b * MAXIN,
+                                  z->w1[2][c1 * 8] + b * MAXIN, z->w1[3][seen * 8] + b * MAXIN};
         UNROLL for (int k = 0; k < NSET; k++) UNROLL for (int i = 0; i < nin; i += 8) wv[k][i / 8] = v_load(w[k] + i);
         const vec8 o = v_dot4(x, wv, nin), wo = v_load(z->w2[c0]);
         const uint64_t ob = v_low(o);
@@ -504,19 +570,25 @@ INL uint32_t code_byte(aer_cm *z, regs *r, coder *cd, const uint8_t *base, uint3
         /* Fetch the likely successor before the bit is known; a wrong guess only costs time. */
         const int more = b != 3 && b != 7;
         fetch *const next = &f[(b & 1) ^ 1];
-        uint32_t y = dec ? (uint32_t)(sf >= 0) : (uint32_t)y8 >> (7 - b) & 1;
-        if (more) gather(z, sl, 2 * node + y, nc, next);
+        uint32_t y = dec ? 0 : (uint32_t)y8 >> (7 - b) & 1;
+        if (dec && sf >= 0) {
+            y = 1;
+            __asm__ volatile("" : "+r"(y));              /* keep this a branch: the next bit then starts without waiting for sf */
+        }
+        if (more) gather(z, row, 2 * node + y, nc, next);
         if (dec) {
             if (__builtin_expect(dec_bit(cd, p) != y, 0)) {
                 y ^= 1;
                 __asm__ volatile("" : "+r"(y));          /* keep this a branch */
-                if (more) gather(z, sl, 2 * node + y, nc, next);
+                if (more) gather(z, row, 2 * node + y, nc, next);
             }
         } else enc_bit(cd, y, p);
 
         const int t16 = (int)y << 16;
+        const vec8 err = v_errors(t16, squash(t, (int16_t)ob), squash(t, (int16_t)(ob >> 16)), squash(t, (int16_t)(ob >> 32)),
+                                  squash(t, (int16_t)(ob >> 48)), rate);
         UNROLL for (int k = 0; k < NSET; k++) {
-            const vec8 e = v_dup(((t16 - (int)squash(t, (int16_t)(ob >> 16 * k))) * rate) >> 5);
+            const vec8 e = v_lane(err, k);
             UNROLL for (int i = 0; i < nin; i += 8) v_store(w[k] + i, v_train(wv[k][i / 8], x[i / 8], e));
         }
         v_store(z->w2[c0], v_train(wo, o, v_dup(((t16 - (int)pf) * 2) >> 5)));
@@ -525,17 +597,20 @@ INL uint32_t code_byte(aer_cm *z, regs *r, coder *cd, const uint8_t *base, uint3
         UNROLL for (int i = 0; i < nc; i += 8) {
             const vec8 p8 = v_shift7(v_even(g->e[i / 4], g->e[i + 8 <= nc ? i / 4 + 1 : i / 4]), -y & 65535);
             const uint64_t pv[2] = {v_low(p8), v_high(p8)};
+            uint64_t to = 0;
             UNROLL for (int k = i; k < i + 8 && k < nc; k++) {
-                const uint32_t s = g->s[k];
+                const uint32_t s = g->s[i / 8] >> 8 * (k % 8) & 255;
                 z->sm[k][s] = pair(t, pv[(k - i) / 4] >> 16 * (k % 4) & 65535);
-                sl[k][node] = t->nx[y][s];
+                to |= (uint64_t)t->nx[y][s] << 8 * (k % 8);
             }
+            row[i / 8][node] = to;
         }
         shift_up(o1, (int)y, 6);
         if (ms) counter_up(t, ms, (int)y == eb);
         if (more) g = next;
         c0 = c0 << 1 | y;
     }
+    UNROLL for (int i = 0; i < nc; i += 8) rows_out(sl + i, row[i / 8]);
     return c0 & 255;
 }
 
@@ -547,10 +622,25 @@ INL void try_match(regs *r, uint32_t bias, const uint8_t *base, uint32_t lo, uin
     const uint8_t *p = base + pos - 1, *q = p - d;
     const uint32_t room = pos - lo - d, maxl = room < 64 ? room : 64;
     uint32_t n = 0;
-    while (n < maxl && *p == *q) {
-        if (++n < maxl) { p--; q--; }
+    while (n + 8 <= room && n < 64) {            /* eight bytes at a time while they are inside the window */
+        const uint64_t x = lz_read64(p - n - 7) ^ lz_read64(q - n - 7);
+        if (x) { n += (uint32_t)__builtin_clzll(x) >> 3; goto found; }
+        n += 8;
     }
+    while (n < maxl && p[-(ptrdiff_t)n] == q[-(ptrdiff_t)n]) n++;
+found:
     if (n >= minl && n > r->mlen) { r->mptr = cand; r->mlen = n; r->miss = 0; }
+}
+/* Fetches what the match stage of the next byte needs if this one is q, as predicted, and the next prediction is qn. */
+INL void prefetch_next(const aer_cm *z, const regs *r, uint32_t qn, uint32_t q)
+{
+    const unsigned msh = 32 - z->mm_bits;
+    const uint32_t e = qn * 0x297A2D39u, c4 = r->c4 << 8 | q;
+    __builtin_prefetch(&z->ms[roll(r->hs, 6, q) >> msh], 1);
+    __builtin_prefetch(&z->ml[roll(r->hl, 2, q) >> msh], 1);
+    __builtin_prefetch(&z->fx[0][((c4 << 16) * 0x2C1B3C6Du + e) >> (32 - FXBITS)], 1);
+    __builtin_prefetch(&z->fx[2][(c4 * 0x2C1B3C6Du + e) >> (32 - FXBITS)], 1);
+    __builtin_prefetch(&z->fx[4][((c4 << 8) * 0x2C1B3C6Du + e) >> (32 - FXBITS)], 1);
 }
 enum { ENC, DEC, PROBE };
 INL void run(aer_cm *z, coder *cd, const uint8_t *base, uint8_t *out, uint32_t lo, uint32_t start, uint32_t end,
@@ -609,6 +699,7 @@ INL void run(aer_cm *z, coder *cd, const uint8_t *base, uint8_t *out, uint32_t l
         }
         if (c < 0) {
             nfull++;
+            if (mode != PROBE && q >= 0) prefetch_next(z, &r, r.mptr - bias + 1 < pos ? base[r.mptr - bias + 1] : 0, (uint32_t)q);
             c = mode == PROBE ? y8 : (int)code_byte(z, &r, &k, base, lo, pos, y8, q, mrow, msel, sf, ctxs);
         }
         if (q >= 0) {
