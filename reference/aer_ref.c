@@ -299,6 +299,549 @@ static err decode_lz(input *payload, uint32_t raw_len, size_t lo, bytes *out)
     return e == TRUNCATED ? CORRUPT : e;     /* the payload is complete, so running out is a defect */
 }
 
+/* ---------- section 6: context mixing ---------- */
+
+/* Values a revision of the draft may change are gathered here and in cm_contexts. */
+enum { CM_CONTEXTS = 20, CM_FLAGS = 7, CM_MAX_S = 11, CM_ROW = 45, CM_STATES = 171, CM_DEEP = 512 };
+static const uint8_t cm_model[4][1 + CM_CONTEXTS] = {     /* N, then the contexts in order */
+    { 4,  1, 5, 7, 9 },
+    { 8,  1, 2, 5, 7, 8, 9, 10, 11 },
+    { 12, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 },
+    { 20, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19 },
+};
+static const uint8_t cm_run_limit[6] = { 40, 24, 9, 6, 5, 5 };
+static const uint32_t G = 0x2F0B4C47u, H1 = 0x2C1B3C6Du, H2 = 0x297A2D39u, H3 = 0x9E3779B1u;
+
+/* 6.2 fixed tables */
+static uint16_t sq_table[2816 + 2816];       /* sq(x) at x + 2816 */
+static int16_t st_table[4096];               /* st(p) at p >> 4 */
+static uint8_t nx[256][2];
+static uint16_t ip[256];
+
+static int32_t clamp(int64_t x) { return x < -2816 ? -2816 : x > 2815 ? 2815 : (int32_t)x; }
+static int32_t sq(int32_t x) { return sq_table[x + 2816]; }
+static int32_t st(uint32_t p) { return st_table[p >> 4]; }
+
+/* Builds the tables. Returns 1 if they match the check values of 6.10. */
+static int cm_tables(void)
+{
+    uint64_t e = (uint64_t)1 << 30;
+    const uint64_t one = (uint64_t)1 << 30;
+    for (int i = 0; i <= 2816; i++) {
+        uint32_t p = (uint32_t)((e * 65536 + (one + e) / 2) / (one + e));
+        sq_table[2816 - i] = (uint16_t)p;
+        if (i >= 1 && i <= 2815) sq_table[2816 + i] = (uint16_t)(65536 - p);
+        e = (e * 4278222862u + ((uint64_t)1 << 31)) >> 32;
+    }
+    for (int32_t i = 0, x = -2816; i < 4096; i++) {
+        while (x < 2815 && sq(x) < 16 * i + 8) x++;
+        st_table[i] = (int16_t)x;
+    }
+
+    struct { unsigned n[2], last; } state[256] = { { { 0, 0 }, 0 } };
+    unsigned known = 1;
+    for (unsigned i = 0; i < known; i++) {
+        ip[i] = (uint16_t)((2 * state[i].n[1] + 1) * 65536 / (2 * (state[i].n[0] + state[i].n[1]) + 2));
+        for (unsigned y = 0; y < 2; y++) {
+            unsigned c = state[i].n[y] + 1, o = state[i].n[1 - y];
+            if (o > 2) o = 2 + (o > 3) + (o > 7) + (o > 12) + (o > 15) + (o > 31);
+            unsigned m = c < o ? c : o;
+            unsigned h = cm_run_limit[m < 5 ? m : 5];
+            if (c > h) c = h;
+            if (o > h) o = h;
+            unsigned n0 = y ? o : c, n1 = y ? c : o, last = c && o ? y : 0, k = 0;
+            while (k < known && (state[k].n[0] != n0 || state[k].n[1] != n1 || state[k].last != last)) k++;
+            if (k == known) {
+                if (known == 256) return 0;
+                state[known].n[0] = n0;
+                state[known].n[1] = n1;
+                state[known++].last = last;
+            }
+            nx[i][y] = (uint8_t)k;
+        }
+    }
+
+    uint64_t sum_sq = 0, sum_st = 0;
+    for (int i = 0; i < 5632; i++) sum_sq += sq_table[i];
+    for (int i = 0; i < 4096; i++) sum_st += (uint64_t)abs(st_table[i]);
+    return sum_sq == 184516609 && sum_st == 1453477 && known == CM_STATES
+        && ref_xxh64(&nx[0][0], 2 * CM_STATES, 0) == 0xbb9b299da12a9742u;
+}
+
+typedef struct cm cm;
+struct cm {
+    unsigned cfg, slot_bits, match_bits, n;  /* H, K, N */
+    const uint8_t *contexts;
+
+    /* Decides one binary event whose probability of 1 is p. Decoding is cm_decode; a test tool that knows
+       the content can put an encoder here. It may look at bit, q, x1 and x2. */
+    unsigned (*decide)(cm *, uint32_t p);
+    void *user;
+    int bit;                                 /* 0..7 in a mixed byte, -1 for the flag */
+    uint32_t x1, x2, x;                      /* 6.3 */
+    input code;
+    unsigned missing;                        /* V */
+
+    /* Positions. out is the content, `at` indexes it. */
+    const uint8_t *out;
+    size_t at, start, lo;                    /* current byte, byte of position 1, lo of section 2 */
+
+    /* 6.5 */
+    uint32_t hs, hl, c4, c8, first, indent, col, word, word1, word2, punct, lprev, lstart;
+
+    /* 6.6 */
+    uint32_t mp, ml, ms, cool, *ts, *tl;
+    uint32_t fd[65536];
+    uint16_t f0[256], f1[8192], fx[5][1 << 18];
+    int32_t fw[32][CM_FLAGS];
+
+    /* 6.7 and 6.8 */
+    int q;                                   /* expected byte, -1 for none */
+    uint32_t t;
+    uint8_t (*slots)[16];
+    uint16_t sm[CM_CONTEXTS][256];
+    int32_t w0[256][CM_CONTEXTS + 4], w1[64 * 8][CM_CONTEXTS + 4], w2[2048][CM_CONTEXTS + 4],
+            w3[(CM_CONTEXTS + 1) * 8][CM_CONTEXTS + 4], v[256][4];
+    uint16_t a1[65536][CM_ROW], a2[65536][CM_ROW], o1[65536];
+    uint32_t mb[4096];
+};
+
+/* 6.3 */
+static uint32_t cm_code_byte(cm *m)
+{
+    if (m->code.pos < m->code.n) return m->code.p[m->code.pos++];
+    m->missing++;
+    return 0;
+}
+
+static unsigned cm_decode(cm *m, uint32_t p)
+{
+    uint32_t mid = m->x1 + (uint32_t)(((uint64_t)(m->x2 - m->x1) * p) >> 16);
+    unsigned y = m->x <= mid;
+    if (y) m->x2 = mid;
+    else m->x1 = mid + 1;
+    while (m->x1 >> 24 == m->x2 >> 24) {
+        m->x1 <<= 8;
+        m->x2 = m->x2 << 8 | 255;
+        m->x = m->x << 8 | cm_code_byte(m);
+    }
+    return y;
+}
+
+/* The smallest k and t that end a block's code. */
+static unsigned cm_final(const cm *m, uint32_t *t)
+{
+    for (unsigned k = 0;; k++) {
+        uint64_t unit = (uint64_t)1 << (32 - 8 * k);
+        uint64_t v = (m->x1 + unit - 1) / unit * unit;
+        if (v <= m->x2) {                    /* always true for k = 4 */
+            *t = (uint32_t)v;
+            return k;
+        }
+    }
+}
+
+/* 6.4 */
+static void shift(uint16_t *s, unsigned y, int r) { *s = (uint16_t)(*s + (((y ? 65535 : 0) - *s) >> r)); }
+
+static void count(uint32_t *v, unsigned y)
+{
+    int64_t p = *v >> 10;
+    uint32_t n = *v & 1023;
+    p += ((((int64_t)y << 22) - p) * (int64_t)((1u << 17) / (2 * n + 3))) >> 16;
+    *v = (uint32_t)p << 10 | (n < 1023 ? n + 1 : 1023);
+}
+
+static int32_t dot(const int32_t *x, const int32_t *w, unsigned n)
+{
+    int64_t sum = 0;
+    for (unsigned i = 0; i < n; i++) sum += (int64_t)x[i] * w[i];
+    return clamp(sum >> 14);
+}
+
+static void train(const int32_t *x, int32_t *w, unsigned n, int32_t e)
+{
+    for (unsigned i = 0; i < n; i++) {
+        int64_t v = w[i] + (((int64_t)x[i] * e + (1 << 14)) >> 15);
+        w[i] = v < -32768 ? -32768 : v > 32767 ? 32767 : (int32_t)v;
+    }
+}
+
+/* 6.1 positions, modulo 2^32. A position before the state's first byte is reachable if lo is. */
+static uint32_t cm_position(const cm *m) { return (uint32_t)(m->at - m->start) + 1; }
+
+static int visible(const cm *m, uint32_t p)
+{
+    uint32_t back = cm_position(m) - p;
+    return back >= 1 && back <= m->at - m->lo;
+}
+static uint8_t cm_at(const cm *m, uint32_t p) { return m->out[m->at - (uint32_t)(cm_position(m) - p)]; }
+
+/* 6.5 */
+static void cm_history(cm *m, uint8_t c)
+{
+    int is_word = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_'
+               || c >= 128;
+    m->hs = m->hs * (G << 6) + c + 1;
+    m->hl = m->hl * (G << 2) + c + 1;
+    m->c8 = m->c8 << 8 | m->c4 >> 24;
+    m->c4 = m->c4 << 8 | c;
+    if (m->col < 4) m->first = m->first << 8 | c;
+    if ((c == ' ' || c == '\t') && m->indent == m->col) m->indent++;
+    m->col++;
+    if (is_word) {
+        m->word = (m->word + c + 1) * G;
+    } else {
+        if (m->word != 0) {
+            m->word2 = m->word1;
+            m->word1 = m->word;
+            m->word = 0;
+        }
+        m->punct = (m->punct + c + 1) * 0x3D4D51CBu;
+        if (c == 10) {
+            m->lprev = m->lstart;
+            m->lstart = cm_position(m) + 1;
+            m->col = m->punct = m->indent = m->first = 0;
+        }
+    }
+}
+
+/* 6.6 step 2 */
+static void cm_try(cm *m, uint32_t p, unsigned least)
+{
+    uint32_t a = cm_position(m), n = 0;
+    if (p == 0 || p == m->mp || !visible(m, p)) return;
+    while (n < 64 && visible(m, p - n - 1) && cm_at(m, a - n - 1) == cm_at(m, p - n - 1)) n++;
+    if (n >= least && n > m->ml) {
+        m->mp = p;
+        m->ml = n;
+        m->ms = 0;
+    }
+}
+
+static uint32_t cm_bucket(uint32_t n)
+{
+    if (n < 16) return n;
+    if (n < 32) return 16 + ((n - 16) >> 2);
+    unsigned l = 5;
+    while (n >> (l + 1)) l++;
+    uint32_t b = 10 + 2 * l + ((n >> (l - 1)) & 1);
+    return b < 31 ? b : 31;
+}
+
+/* 6.7 */
+static uint32_t cm_mix(uint32_t h)
+{
+    h ^= h >> 15;
+    h *= H3;
+    return h ^ (h >> 13);
+}
+
+static void cm_contexts(const cm *m, uint32_t v[CM_CONTEXTS], uint32_t u[CM_CONTEXTS])
+{
+    const uint32_t c4 = m->c4, c8 = m->c8, c1 = c4 & 255, word = m->word, word1 = m->word1, first = m->first;
+    const uint32_t up = m->lprev + m->col, col = m->col < 255 ? m->col : 255;
+    uint32_t above = 0, above1 = 0;
+    if (m->lprev != 0 && m->lstart - m->lprev > m->col && visible(m, up)) above = cm_at(m, up);
+    if (above != 0 && visible(m, up + 1)) above1 = cm_at(m, up + 1);
+
+    const uint32_t pair[CM_CONTEXTS][2] = {
+        { c1, 0 },
+        { c4 & 0xffff, 0 },
+        { c4 & 0xffffff, 0 },
+        { above << 8 | c1, above1 },
+        { above << 16 | col, 0 },
+        { c4, 0 },
+        { c4, c8 & 0xffff },
+        { word, c1 },
+        { word * 3 + word1, c1 },
+        { m->punct, c1 | above << 8 },
+        { first, word * 3 + c1 },
+        { 0, 0 },
+        { c4, c8 & 255 },
+        { c4, c8 },
+        { m->indent << 8 | c1, word },
+        { word + first * 5, c1 },
+        { word * 3 + word1, m->word2 * 5 + c1 },
+        { c4 & 0xff00ff00u, 0 },
+        { above << 24 | (c4 & 0xffff), above1 },
+        { m->punct, word },
+    };
+    for (int i = 0; i < CM_CONTEXTS; i++) {
+        v[i] = pair[i][0];
+        u[i] = pair[i][1];
+    }
+}
+
+static uint8_t *cm_find(cm *m, uint32_t h)
+{
+    uint8_t (*line)[16] = m->slots + 4 * (size_t)((h >> 10) & ((1u << (m->slot_bits - 6)) - 1));
+    const uint8_t check = h & 255;
+    const unsigned f = (h >> 8) & 3;
+    unsigned best = f;
+    for (unsigned i = 0; i < 4; i++)
+        if (line[f ^ i][0] == check) return line[f ^ i];
+    for (unsigned i = 1; i < 4; i++)
+        if (line[f ^ i][1] < line[best][1]) best = f ^ i;
+    memset(line[best], 0, 16);
+    line[best][0] = check;
+    return line[best];
+}
+
+/* 6.7 and 6.8: decodes one byte with the mixer. */
+static uint8_t cm_mixed_byte(cm *m, uint32_t R, uint32_t Q, int32_t X)
+{
+    const unsigned N = m->n;
+    const int q = m->q;
+    const uint32_t c1 = m->c4 & 255;
+    const int32_t late = 8 - (int32_t)(m->t >> 12), rate = 7 + (late > 0 ? late : 0);
+    if (m->t < 1u << 30) m->t++;
+
+    uint32_t v[CM_CONTEXTS], u[CM_CONTEXTS], hash[CM_CONTEXTS], P[CM_CONTEXTS], c0 = 1, node = 1, seen = 0;
+    uint8_t *slot[CM_CONTEXTS], s[CM_CONTEXTS];
+    cm_contexts(m, v, u);
+    for (unsigned j = 0; j < N; j++) {
+        uint32_t i = m->contexts[j];
+        hash[j] = cm_mix(v[i] * H1 + (u[i] + i * 0x01000193u) * H2);
+    }
+
+    for (int b = 0; b < 8; b++) {
+        if (b == 0 || b == 4) {
+            seen = 0;
+            node = 1;
+            for (unsigned j = 0; j < N; j++) {
+                uint32_t h = hash[j];
+                if (b == 4) {
+                    uint32_t h2 = cm_mix(h + c0 * H3);
+                    h = m->contexts[j] < 5 ? h2 : ((h ^ 1024) & ~1023u) | (h2 & 1023);
+                }
+                slot[j] = cm_find(m, h);
+                seen += slot[j][1] != 0;
+            }
+            for (unsigned j = 0; j < N; j++) {
+                s[j] = slot[j][1];
+                P[j] = m->sm[j][s[j]];
+            }
+        }
+
+        /* 1 */
+        const int expected = q >= 0 && ((uint32_t)q | 256) >> (8 - b) == c0;
+        const unsigned eb = expected ? ((unsigned)q >> (7 - b)) & 1 : 0;
+        uint32_t *Z = &m->mb[8 * R + (unsigned)b];
+        const int32_t a = st(*Z >> 16);
+        int32_t x[CM_CONTEXTS + 4], o[4];
+        for (unsigned j = 0; j < N; j++) x[j] = st(P[j]);
+        x[N] = !expected ? 0 : eb ? a : -a;
+        x[N + 1] = !expected ? 0 : eb ? X : -X;
+        uint16_t *order1 = &m->o1[c1 << 8 | c0];
+        x[N + 2] = st(*order1);
+        x[N + 3] = 256;
+
+        /* 2 */
+        int32_t *row[4] = { m->w0[c0], m->w1[8 * (expected ? Q : 0) + (unsigned)b],
+                            m->w2[8 * c1 + (unsigned)b], m->w3[8 * seen + (unsigned)b] };
+        for (int k = 0; k < 4; k++) o[k] = dot(x, row[k], N + 4);
+        const int32_t g = dot(o, m->v[c0], 4), pf = sq(g);
+
+        /* 3 */
+        const uint32_t E = expected ? ((uint32_t)q + 1) & 255 : 0;
+        const uint32_t pos = (uint32_t)(g + 2816), i = pos >> 7, f = pos & 127;
+        uint16_t *map[2] = { m->a1[c1 << 8 | c0], m->a2[E << 8 | c0] };
+        uint32_t p = 2 * (uint32_t)pf + 2;
+        for (int k = 0; k < 2; k++) p += (map[k][i] * (128 - f) + map[k][i + 1] * f) >> 7;
+
+        /* 4 */
+        m->bit = b;
+        const unsigned y = m->decide(m, p >> 2);
+
+        /* 5, after reading ahead: contexts may share slots, so the order matters */
+        uint8_t s_next[CM_CONTEXTS] = { 0 };
+        uint32_t P_next[CM_CONTEXTS] = { 0 };
+        const uint32_t node_next = node * 2 + y;
+        if (b != 3 && b != 7)
+            for (unsigned j = 0; j < N; j++) {
+                s_next[j] = slot[j][node_next];
+                P_next[j] = m->sm[j][s_next[j]];
+            }
+        for (int k = 0; k < 4; k++) train(x, row[k], N + 4, (((int32_t)(y << 16) - sq(o[k])) * rate) >> 5);
+        train(o, m->v[c0], 4, (((int32_t)(y << 16) - pf) * 2) >> 5);
+        for (int k = 0; k < 2; k++) shift(&map[k][i + (f >> 6)], y, 6);
+        for (unsigned j = 0; j < N; j++) {
+            uint16_t updated = (uint16_t)P[j];
+            shift(&updated, y, 7);
+            m->sm[j][s[j]] = updated;
+            slot[j][node] = nx[s[j]][y];
+        }
+        shift(order1, y, 6);
+        if (expected) count(Z, y == eb);
+
+        memcpy(s, s_next, sizeof s);
+        memcpy(P, P_next, sizeof P);
+        node = node_next;
+        c0 = c0 * 2 + y;
+    }
+    return (uint8_t)c0;
+}
+
+/* 6.6: one byte of content. */
+static uint8_t cm_byte(cm *m, uint32_t thr)
+{
+    const uint32_t A = cm_position(m), c1 = m->c4 & 255;
+    const int deep = m->ml >= CM_DEEP;                           /* 1 */
+
+    uint32_t *ts = &m->ts[m->hs >> (32 - m->match_bits)], *tl = &m->tl[m->hl >> (32 - m->match_bits)];
+    if (m->ml < 16) cm_try(m, *tl, 14);                          /* 2 */
+    if (m->ml < 16) cm_try(m, *ts, 6);
+    *ts = *tl = A;
+
+    uint8_t c;
+    if (m->mp == 0) {                                            /* 3 */
+        m->q = -1;
+        c = cm_mixed_byte(m, 0, 0, 0);
+    } else {
+        const uint8_t q = cm_at(m, m->mp);
+        const uint32_t B = cm_bucket(m->ml), miss = 256 | m->ms << 5 | B;
+        uint16_t *F[CM_FLAGS] = { 0 };
+        int32_t x[CM_FLAGS] = { 0 }, p = 0;
+        unsigned hit;
+        m->q = q;
+        m->bit = -1;
+        if (deep) {                                              /* 4a */
+            uint32_t *f = &m->fd[(uint32_t)q << 8 | c1];
+            p = (int32_t)(*f >> 16);
+            if (p < 65535) p++;
+            hit = m->decide(m, (uint32_t)p);
+            count(f, hit);
+            c = hit ? q : cm_mixed_byte(m, miss, 1, 0);
+        } else {                                                 /* 4b */
+            const uint32_t v[5] = { m->c4 << 16, m->word, m->c4, m->punct, m->c4 << 8 };
+            F[0] = &m->f0[m->ms << 5 | B];
+            F[1] = &m->f1[B << 8 | q];
+            for (int i = 0; i < 5; i++) F[2 + i] = &m->fx[i][(v[i] * H1 + q * H2) >> 14];
+            for (int i = 0; i < CM_FLAGS; i++) x[i] = st(*F[i]);
+            const int32_t sf = dot(x, m->fw[B], CM_FLAGS);
+            p = sq(sf);
+            if ((uint32_t)p >= 256 * thr) {
+                hit = m->decide(m, (uint32_t)p);
+                c = hit ? q : cm_mixed_byte(m, miss, 1, 0);
+            } else {
+                const uint32_t level = (uint32_t)(sf + 2816);
+                c = cm_mixed_byte(m, level >> 5, 2 + (level >> 7), sf);
+            }
+        }
+
+        hit = c == q;                                            /* 5 */
+        if (!deep) {
+            for (int i = 0; i < CM_FLAGS; i++) shift(F[i], hit, i < 2 ? 6 : 4);
+            train(x, m->fw[B], CM_FLAGS, (((int32_t)(hit << 16) - p) * 6) >> 5);
+        }
+        m->mp++;
+        if (hit) {
+            if (m->ml < 65535) m->ml++;
+            if (m->cool > 0) {
+                m->cool--;
+            } else if (m->ms > 0) {
+                m->ms--;
+                m->cool = 16;
+            }
+        } else {
+            m->ml = 0;
+            m->cool = 16;
+            if (m->ms < 7) m->ms++;
+        }
+        if (m->mp == 0) m->ml = 0;
+    }
+    cm_history(m, c);                                            /* 6 */
+    return c;
+}
+
+static void cm_free(cm *m)
+{
+    if (!m) return;
+    free(m->slots);
+    free(m->ts);
+    free(m->tl);
+    free(m);
+}
+
+/* 6.9. The model starts at content byte `start`. Returns NULL if memory runs out. */
+static cm *cm_new(unsigned cfg, size_t start)
+{
+    cm *m = calloc(1, sizeof *m);
+    if (!m) return NULL;
+    m->cfg = cfg;
+    m->start = start;
+    m->contexts = &cm_model[cfg >> 4][1];
+    m->n = cm_model[cfg >> 4][0];
+    m->slot_bits = 16 + (cfg & 15);
+    m->match_bits = m->slot_bits <= 24 ? m->slot_bits - 2 : 22;
+    m->decide = cm_decode;
+    m->slots = calloc((size_t)1 << (m->slot_bits - 4), 16);
+    m->ts = calloc((size_t)1 << m->match_bits, 4);
+    m->tl = calloc((size_t)1 << m->match_bits, 4);
+    if (!m->slots || !m->ts || !m->tl) {
+        cm_free(m);
+        return NULL;
+    }
+#define FILL(array, value) \
+    for (size_t i_ = 0; i_ < sizeof(array) / sizeof *(array); i_++) (array)[i_] = (value)
+    for (int j = 0; j < CM_CONTEXTS; j++) memcpy(m->sm[j], ip, sizeof ip);
+    for (int i = 0; i < CM_CONTEXTS + 4; i++) {
+        for (size_t r = 0; r < sizeof m->w0 / sizeof *m->w0; r++) m->w0[r][i] = 4096;
+        for (size_t r = 0; r < sizeof m->w1 / sizeof *m->w1; r++) m->w1[r][i] = 4096;
+        for (size_t r = 0; r < sizeof m->w2 / sizeof *m->w2; r++) m->w2[r][i] = 4096;
+        for (size_t r = 0; r < sizeof m->w3 / sizeof *m->w3; r++) m->w3[r][i] = 4096;
+    }
+    for (int r = 0; r < 256; r++) FILL(m->v[r], 4096);
+    for (int r = 0; r < 65536; r++)
+        for (int j = 0; j < CM_ROW; j++) m->a1[r][j] = m->a2[r][j] = (uint16_t)sq(j < 44 ? 128 * (j - 22) : 2815);
+    FILL(m->mb, 0x80000000u);
+    FILL(m->o1, 0x8000);
+    FILL(m->fd, 0xff000000u);
+    FILL(m->f0, 0xc000);
+    FILL(m->f1, 0xf000);
+    for (int i = 0; i < 5; i++) FILL(m->fx[i], 0xf000);
+    for (int r = 0; r < 32; r++)
+        for (int i = 0; i < CM_FLAGS; i++) m->fw[r][i] = i == 0 ? 8192 : 2340;
+#undef FILL
+    return m;
+}
+
+/* Makes the model ready for a block whose first byte is content byte `at`. */
+static void cm_start_block(cm *m, const uint8_t *content, size_t at, size_t lo)
+{
+    m->out = content;
+    m->at = at;
+    m->lo = lo;
+    m->x1 = 0;
+    m->x2 = 0xFFFFFFFFu;
+    if (m->mp != 0 && !visible(m, m->mp)) m->mp = m->ml = 0;
+}
+
+static err decode_cm(input *payload, uint32_t raw_len, size_t lo, bytes *out, cm **state)
+{
+    REQUIRE(payload->n >= 2, CORRUPT);
+    const unsigned cfg = payload->p[0], thr = payload->p[1];
+    REQUIRE((cfg & 15) <= CM_MAX_S && cfg >> 6 == 0, CORRUPT);
+    REQUIRE(!*state || (*state)->cfg == cfg, CORRUPT);
+    if (!*state) *state = cm_new(cfg, out->n);
+    REQUIRE(*state, NOMEM);
+
+    cm *m = *state;
+    cm_start_block(m, out->p, out->n, lo);
+    m->code = (input){ payload->p, payload->n, 2 };
+    m->missing = 0;
+    for (int i = 0; i < 4; i++) m->x = m->x << 8 | cm_code_byte(m);
+    for (uint32_t i = 0; i < raw_len; i++, m->at++) {
+        out->p[out->n++] = cm_byte(m, thr);
+        REQUIRE(m->missing <= 4, CORRUPT);   /* V only grows, and V = 4 - k is needed */
+    }
+    uint32_t t;
+    unsigned k = cm_final(m, &t);
+    REQUIRE(m->code.pos == m->code.n && m->missing == 4 - k && m->x == t, CORRUPT);
+    return OK;
+}
+
 /* ---------- sections 1 and 2: frame and blocks ---------- */
 
 typedef struct {
@@ -335,8 +878,7 @@ static err get_header(input *in, uint64_t max_output, header *h)
     return OK;
 }
 
-/* Decodes one frame and appends its content to out. in->pos ends just after the frame. */
-static err decode_frame(input *in, uint64_t max_output, bytes *out)
+static err decode_blocks(input *in, uint64_t max_output, bytes *out, cm **model)
 {
     header h;
     TRY(get_header(in, max_output, &h));
@@ -353,7 +895,7 @@ static err decode_frame(input *in, uint64_t max_output, bytes *out)
         unsigned type = tag & 7;
         int reset = (tag >> 3) & 1;
         last = tag >> 7;
-        REQUIRE(type <= 2, UNSUPPORTED);     /* type 3 is reserved until section 6 is written */
+        REQUIRE(type <= 3, UNSUPPORTED);
         REQUIRE(reset || !first, CORRUPT);
         REQUIRE((tag & 0x70) == 0, CORRUPT);
 
@@ -367,7 +909,11 @@ static err decode_frame(input *in, uint64_t max_output, bytes *out)
         REQUIRE(raw_len <= max_output - out->n, OUTPUT_LIMIT);
 
         /* The limits of the block's history: section 2. */
-        if (reset) reset_at = out->n;
+        if (reset) {
+            reset_at = out->n;
+            cm_free(*model);
+            *model = NULL;
+        }
         size_t lo = out->n - reset_at > window ? out->n - window : reset_at;
 
         switch (type) {
@@ -383,12 +929,13 @@ static err decode_frame(input *in, uint64_t max_output, bytes *out)
             memset(out->p + out->n, value, (size_t)raw_len);
             out->n += (size_t)raw_len;
             break;
-        default:                             /* 2; a CM block (3) shares this framing */
+        default:                             /* 2 or 3 */
             TRY(get_varint(in, &comp_len));
             REQUIRE(comp_len >= 1 && comp_len < raw_len, CORRUPT);
             TRY(get_span(in, comp_len, &payload));
             TRY(reserve(out, raw_len));
-            TRY(decode_lz(&payload, (uint32_t)raw_len, lo, out));
+            if (type == 2) TRY(decode_lz(&payload, (uint32_t)raw_len, lo, out));
+            else TRY(decode_cm(&payload, (uint32_t)raw_len, lo, out, model));
             break;
         }
     }
@@ -401,6 +948,18 @@ static err decode_frame(input *in, uint64_t max_output, bytes *out)
     }
     return OK;
 }
+
+/* Decodes one frame and appends its content to out. in->pos ends just after the frame. */
+static err decode_frame(input *in, uint64_t max_output, bytes *out)
+{
+    cm *model = NULL;
+    err e = decode_blocks(in, max_output, out, &model);
+    cm_free(model);
+    return e;
+}
+
+/* Must succeed before anything is decoded. */
+static int self_check(void) { return ref_xxh64_ok() && cm_tables(); }
 
 /* ---------- command line ---------- */
 
@@ -450,8 +1009,8 @@ static err run(int argc, char **argv, bytes *file, bytes *out)
 
 int main(int argc, char **argv)
 {
-    if (!ref_xxh64_ok()) {
-        fputs("XXH64 self-check failed\n", stderr);
+    if (!self_check()) {
+        fputs("self-check failed\n", stderr);
         return 10;
     }
     bytes file = { 0 }, out = { 0 };

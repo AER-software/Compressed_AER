@@ -1,4 +1,4 @@
-# Assembled at run time by run.sh because the contents are tens of megabytes.
+# Assembled at run time by run.sh because the contents are large, up to tens of megabytes.
 vec big-block-max         # Bmax = 2^24, longest match, distance beyond 2^24
 frame 3 25 0x3000040
 block R raw 64
@@ -39,4 +39,186 @@ m1 0x41
 seqs 0xffffc,3,3
 }
 out:fill 0x100000 0x41
+checksum
+
+vec cm-spec-02            # FORMAT.md 6.10
+frame 3 17 100000
+block RL cm 100000
+out:spec
+{
+cm 0x02 242
+expect 1999 366aef09fc792c6b
+}
+checksum
+
+vec cm-spec-12            # FORMAT.md 6.10
+frame 3 17 100000
+block RL cm 100000
+out:spec
+{
+cm 0x12 242
+expect 1942 35c23741a9a5fb71
+}
+checksum
+
+vec cm-spec-22            # FORMAT.md 6.10
+frame 3 17 100000
+block RL cm 100000
+out:spec
+{
+cm 0x22 242
+expect 1962 a351e0fb95fb3fda
+}
+checksum
+
+vec cm-spec-32            # FORMAT.md 6.10
+frame 3 17 100000
+block RL cm 100000
+out:spec
+{
+cm 0x32 242
+expect 2019 c8ade2a9881630da
+}
+checksum
+
+vec cm-long-match         # ml stops at 65535; the match ends and returns
+frame 3 20 210000
+block RL cm 210000
+out:fill 70000 0x20
+out:rand 100 5
+out:fill 69900 0x20
+out:hex 41
+out:copy 70001 69999
+{
+cm 0x31 200
+}
+checksum
+
+vec cm-match-table-cap    # K stays 22 for S = 9; positions overwritten in TS and TL matter
+frame 3 21 1001560
+block RL cm 1001560
+out:rand 1000000 90 16
+out:copy 140921 24
+out:rand 2 0 16
+out:copy 596883 24
+out:rand 2 1 16
+out:copy 888628 24
+out:rand 2 2 16
+out:copy 841265 24
+out:rand 2 3 16
+out:copy 800905 24
+out:rand 2 4 16
+out:copy 66202 24
+out:rand 2 5 16
+out:copy 267489 24
+out:rand 2 6 16
+out:copy 123676 24
+out:rand 2 7 16
+out:copy 519531 24
+out:rand 2 8 16
+out:copy 797956 24
+out:rand 2 9 16
+out:copy 471355 24
+out:rand 2 10 16
+out:copy 495215 24
+out:rand 2 11 16
+out:copy 683274 24
+out:rand 2 12 16
+out:copy 398085 24
+out:rand 2 13 16
+out:copy 827066 24
+out:rand 2 14 16
+out:copy 220183 24
+out:rand 2 15 16
+out:copy 98448 24
+out:rand 2 16 16
+out:copy 511584 24
+out:rand 2 17 16
+out:copy 29754 24
+out:rand 2 18 16
+out:copy 936740 24
+out:rand 2 19 16
+out:copy 876393 24
+out:rand 2 20 16
+out:copy 408774 24
+out:rand 2 21 16
+out:copy 453819 24
+out:rand 2 22 16
+out:copy 636974 24
+out:rand 2 23 16
+out:copy 799338 24
+out:rand 2 24 16
+out:copy 804453 24
+out:rand 2 25 16
+out:copy 2238 24
+out:rand 2 26 16
+out:copy 729663 24
+out:rand 2 27 16
+out:copy 467052 24
+out:rand 2 28 16
+out:copy 279297 24
+out:rand 2 29 16
+out:copy 756619 24
+out:rand 2 30 16
+out:copy 840805 24
+out:rand 2 31 16
+out:copy 239904 24
+out:rand 2 32 16
+out:copy 619899 24
+out:rand 2 33 16
+out:copy 991218 24
+out:rand 2 34 16
+out:copy 107222 24
+out:rand 2 35 16
+out:copy 945245 24
+out:rand 2 36 16
+out:copy 332879 24
+out:rand 2 37 16
+out:copy 32105 24
+out:rand 2 38 16
+out:copy 23436 24
+out:rand 2 39 16
+out:copy 26711 24
+out:rand 2 40 16
+out:copy 681128 24
+out:rand 2 41 16
+out:copy 567742 24
+out:rand 2 42 16
+out:copy 9682 24
+out:rand 2 43 16
+out:copy 984799 24
+out:rand 2 44 16
+out:copy 924070 24
+out:rand 2 45 16
+out:copy 399751 24
+out:rand 2 46 16
+out:copy 719860 24
+out:rand 2 47 16
+out:copy 227150 24
+out:rand 2 48 16
+out:copy 442651 24
+out:rand 2 49 16
+out:copy 761141 24
+out:rand 2 50 16
+out:copy 30481 24
+out:rand 2 51 16
+out:copy 553289 24
+out:rand 2 52 16
+out:copy 232490 24
+out:rand 2 53 16
+out:copy 800828 24
+out:rand 2 54 16
+out:copy 459188 24
+out:rand 2 55 16
+out:copy 984817 24
+out:rand 2 56 16
+out:copy 519926 24
+out:rand 2 57 16
+out:copy 579745 24
+out:rand 2 58 16
+out:copy 244436 24
+out:rand 2 59 16
+{
+cm 0x09 242
+}
 checksum
