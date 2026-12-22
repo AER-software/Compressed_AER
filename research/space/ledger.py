@@ -41,7 +41,7 @@ def cm(f,m,h,v,co,ver='encode only'):
     add('S6/CM',h,co+f' n={len(n)}','complete bytes',sum(d[x]['0'][0] for x in n),sum(d[x][m][0] for x in n),v,ver,'%.2f/%s'%(sp(2),'%.2f'%sp(3) if ver[0]=='d' else '-'))
 for m,h,v in(('1','byte above','keep'),('2','column position','keep'),('4','field index','keep if COL is too costly'),('8','lane','covered by COL'),('16','value in the same field, previous row','keep: best single context'),('32','row key','keep'),('256','control: order 5','reference'),('512','control: sparse','reference'),('1024','control: word bigram','reference')): 
     cm('screen1.csv',m,h,v,'train 256 KiB') if any(r[2]==m for r in rd('screen1.csv')) else None
-for f,c,dv in(('val1.csv','val 1 MiB','decoded and compared'),('val8.csv','val 8 MiB','encode only')):
+for f,c,dv in(('val1.csv','val 1 MiB','decoded and compared'),('val8.csv','val 8 MiB','decoded and compared')):
     cm(f,'2098','frozen COL+DELTA+KEY+SELECT','keep',c,dv); cm(f,'1792','control: three extra generic contexts','reference',c,dv)
 cm('bins.csv','192','MED+RESID contexts on Mach-O binaries (stride 4, row 16)','promising; tiny sample','own binaries','decoded and compared'); cm('bins.csv','2098','frozen text set on Mach-O binaries','discard on binaries','own binaries','decoded and compared')
 t={(r[0],r[4]):int(r[6]) for r in rd('transfer-val.csv')}

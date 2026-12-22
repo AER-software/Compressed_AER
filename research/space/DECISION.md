@@ -20,7 +20,7 @@ No claim of CCSDS conformance, flight qualification or novelty is made.
 | Validation set | Base mixer | + 4 structure contexts | + 3 generic controls |
 |---|---:|---:|---:|
 | 16 files, 1 MiB each, decoded | 1,769,935 | 1,667,577 (−5.78%) | 1,742,512 (−1.55%) |
-| 7 files, up to 8 MiB, encode only | 3,914,559 | 3,549,066 (−9.34%) | 3,836,040 (−2.01%) |
+| 7 files, up to 8 MiB each, decoded | 3,914,559 | 3,549,066 (−9.34%) | 3,836,040 (−2.01%) |
 
 On the same 1 MiB prefixes xz -9e gives 1,998,616 and zstd -19 gives 2,074,986 bytes.
 

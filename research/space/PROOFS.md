@@ -90,7 +90,7 @@ e, which both sides know. e = s·(x − p) reduced mod 2^b lies in [−2^(b−1)
   Forward: the ICER low-pass is an average, so it never leaves the sample range (below 2^16), and its
   high-pass output is not transformed again along the same axis. For 9/7M the bound above also covers it.
   The range check was missing at first. Writing this proof exposed it, a UBSan test then reproduced
-  the overflow, and the check fixed it. Measured streams did not change.
+  the overflow, and the check fixed it. All 24 scenes were rerun after the fix and every size is unchanged.
 
 ## 7. S5 inter-band prediction
 
