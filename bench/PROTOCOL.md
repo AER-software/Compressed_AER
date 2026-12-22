@@ -46,3 +46,7 @@ Intervals describe these projects only; with few clusters they are wide and are 
 ## Changes
 
 Any later change is appended here with date and reason, before the holdout is opened.
+
+- 2026-12-22, after the train/val runs, holdout unopened: lpaq8 memory levels 4–7 were added to the unconstrained table (codecs_lpaq.txt) and
+  a 13-codec subset (codecs_general.txt) was used for `general`. No rule, limit or split changed. The baseline named on val is `xz-lc4-d64m`; it ties
+  `xz-lc4-d128m` byte for byte per file and is preferred because it needs less RAM and stays within 1 GiB on solid-val.
