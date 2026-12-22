@@ -41,6 +41,7 @@ struct aer_cm {
     aer_allocator a;
     void *raw;
     unsigned cfg, ht_bits, mm_bits, thr; /* thr: flag bytes whose hit probability is >= thr / 256 */
+    uint64_t hist[256];                  /* probe: correct predictions by probability / 256 */
     uint64_t nflag, nfull;               /* bytes flagged and bytes mixed since the last reset */
     uint8_t *ht;                         /* 2^ht_bits bytes, 64-byte lines of four 16-byte slots */
     uint32_t *mm;                        /* match table: hash -> position */
@@ -248,12 +249,12 @@ INL void train(const vec8 *x, int16_t *w, int n, int e)
 /* ---- memory ---- */
 size_t aer_cm_memory(unsigned cfg)
 {
-    if (cfg >> 4 > 2) return 0;
+    if (cfg >> 6) return 0;
     unsigned hb = 16 + (cfg & 15);
     if (hb > 27) return 0;
     return sizeof(struct aer_cm) + ((size_t)1 << hb) + ((size_t)8 << (hb > 24 ? 22 : hb - 2)) + 128;
 }
-static const uint32_t model_t[] = {CTX0, CTX1, CTX2};
+static const uint32_t model_t[] = {CTX0, CTX1, CTX2, CTX3};
 void aer_cm_reset(aer_cm *z)
 {
     const int nc = __builtin_popcount(model_t[z->cfg >> 4]);
@@ -262,6 +263,7 @@ void aer_cm_reset(aer_cm *z)
     memset(z->mm2, 0, (size_t)4 << z->mm_bits);
     memset(&z->r, 0, sizeof z->r);
     z->nflag = z->nfull = 0;
+    memset(z->hist, 0, sizeof z->hist);
     z->bias = 1;                         /* absolute position 0 means "none" */
     for (int i = 0; i < MAXC; i++)
         for (int j = 0; j < 256; j++) {
@@ -385,6 +387,7 @@ INL void contexts(regs *z, uint32_t bias, const uint8_t *base, uint32_t lo, uint
         case 20: v = above; v2 = z->word; break;
         case 21: v = z->punct; v2 = z->word; break;
         case 22: v = z->col < 255 ? z->col : 255; v2 = z->indent << 8 | c1; break;
+        case 23: break;                                  /* order 0 */
         default: v = z->first; v2 = z->col << 8 | c1; break;
         }
         if (i == ABL_CTX) v = v2 = 0;
@@ -431,7 +434,7 @@ INL int code_byte(aer_cm *z, regs *r, coder *cd, const uint8_t *base, uint32_t l
     const int dec = y8 < 0;
     uint32_t h[MAXC];
     uint8_t *sl[MAXC];
-    const int nc = __builtin_popcount(ctxs), nin = nc + 4;
+    const int nc = __builtin_popcount(ctxs), nin = (nc + 4 + 7) & ~7;
     const uint32_t mask = (1u << (z->ht_bits - 6)) - 1;
     uint8_t *const ht = z->ht;
     fetch f[2];
@@ -480,11 +483,11 @@ INL int code_byte(aer_cm *z, regs *r, coder *cd, const uint8_t *base, uint32_t l
             m1 = eb ? fst : -fst;
         }
         uint16_t *o0 = &z->o0[c1 << 8 | c0];
+        const uint64_t tail = (uint16_t)m0 | (uint64_t)(uint16_t)m1 << 16 | (uint64_t)(uint16_t)stretch(*o0) << 32 | 256ull << 48;
         vec8 x[MAXIN / 8];
 #pragma clang loop unroll(full)
-        for (int i = 0; i < nc; i += 8)
-            x[i / 8] = v_join(g->x[i / 4], i + 4 < nc ? g->x[i / 4 + 1]
-                              : (uint16_t)m0 | (uint64_t)(uint16_t)m1 << 16 | (uint64_t)(uint16_t)stretch(*o0) << 32 | 256ull << 48);
+        for (int i = 0; i < nin / 4; i += 2)
+            x[i / 2] = v_join(i < nc / 4 ? g->x[i] : i == nc / 4 ? tail : 0, i + 1 < nc / 4 ? g->x[i + 1] : i + 1 == nc / 4 ? tail : 0);
         int16_t *w[NSET];
         const int sset[4] = {S0, S1, S2, S3};
 #pragma clang loop unroll(full)
@@ -576,7 +579,7 @@ INL void run(aer_cm *z, coder *cd, const uint8_t *base, uint8_t *wbase, uint32_t
             const uint32_t p = sm_p(*f) < 65535 ? sm_p(*f) + 1 : 65535;
             int hit;
             if (dec) hit = dec_bit(&k, p);
-            else { hit = base[pos] == q; enc_bit(&k, hit, p); }
+            else { hit = base[pos] == q; if (ctxs) enc_bit(&k, hit, p); }
             ACCT(2, hit, p);
             sm_up(f, hit, DL);
             z->mm[r.hs >> msh] = z->mm2[r.hl >> msh] = ap;
@@ -585,7 +588,7 @@ INL void run(aer_cm *z, coder *cd, const uint8_t *base, uint8_t *wbase, uint32_t
             if (__builtin_expect(hit, 1)) { nflag++; r.mlen += r.mlen < 65535; }
             else {
                 nfull++;
-                c = (uint32_t)code_byte(z, &r, &k, base, lo, pos, dec ? -1 : base[pos], (int)q, lenb(r.mlen) | 256, 0, ctxs);
+                c = !ctxs ? base[pos] : (uint32_t)code_byte(z, &r, &k, base, lo, pos, dec ? -1 : base[pos], (int)q, lenb(r.mlen) | 256, 0, ctxs);
                 r.mlen = 0; r.miss = 1; r.cool = 16;
             }
             if (dec) wbase[pos] = (uint8_t)c;
@@ -620,7 +623,10 @@ INL void run(aer_cm *z, coder *cd, const uint8_t *base, uint8_t *wbase, uint32_t
             fw = z->fw[lb];
             sf = dot(&x, fw, 8);
             p = squash(sf);
-            if (p >= thr) {
+            if (!ctxs) {
+                if (base[pos] == expb) z->hist[p >> 8]++; else nfull++;
+                c = base[pos];
+            } else if (p >= thr) {
                 if (dec) hit = dec_bit(&k, p);
                 else { hit = base[pos] == expb; enc_bit(&k, hit, p); }
                 ACCT(0, hit, p);
@@ -631,7 +637,7 @@ INL void run(aer_cm *z, coder *cd, const uint8_t *base, uint8_t *wbase, uint32_t
         }
         if (c < 0) {
             nfull++;
-            c = code_byte(z, &r, &k, base, lo, pos, dec ? -1 : base[pos], expb, mctx, fst, ctxs);
+            c = !ctxs ? base[pos] : code_byte(z, &r, &k, base, lo, pos, dec ? -1 : base[pos], expb, mctx, fst, ctxs);
         }
         if (fw) {
             hit = c == expb;
@@ -661,6 +667,38 @@ INL void run(aer_cm *z, coder *cd, const uint8_t *base, uint8_t *wbase, uint32_t
     *cd = k;
 }
 
+void aer_cm_probe(aer_cm *z, const uint8_t *base, uint32_t lo, uint32_t start, uint32_t end)
+{
+    coder c = {0};
+    run(z, &c, base, NULL, lo, start, end, 0, 0);
+}
+int aer_cm_choose(const aer_cm *z, unsigned budget, unsigned *model, unsigned *thr)
+{
+    static const uint64_t mixed_cost[4] = {MC0, MC1, MC2, MC3};
+    uint64_t n = z->nflag + z->nfull, right = 0;
+    for (int i = 0; i < 256; i++) right += z->hist[i];
+    n += right;
+    for (int pass = 0; pass < 2; pass++)            /* second pass: accept any threshold */
+        for (int m = 3; m >= 0; m--) {
+            uint64_t below = 0;                      /* correct predictions under the threshold are mixed too */
+            int best = -1;
+            for (int t = 0; t <= TMAX; t++) {
+                const uint64_t x = z->nfull + below;
+                if (x * mixed_cost[m] + (n - x) * FC <= n * budget) best = t;
+                below += z->hist[t];
+            }
+            if (best >= (pass ? 0 : TMIN)) { *model = (unsigned)m; *thr = (unsigned)best; return 1; }
+        }
+    *model = 0; *thr = 0;
+    return 0;
+}
+int aer_cm_model(aer_cm *z, unsigned model)
+{
+    if (model > 3) return 0;
+    z->cfg = (z->cfg & 15) | model << 4;
+    aer_cm_reset(z);
+    return 1;
+}
 size_t aer_cm_encode(aer_cm *z, const uint8_t *base, uint32_t lo, uint32_t start, uint32_t end, uint8_t *dst, size_t cap)
 {
     if (cap < 3) return 0;
@@ -670,7 +708,8 @@ size_t aer_cm_encode(aer_cm *z, const uint8_t *base, uint32_t lo, uint32_t start
     switch (z->cfg >> 4) {
     case 0: run(z, &c, base, NULL, lo, start, end, 0, CTX0); break;
     case 1: run(z, &c, base, NULL, lo, start, end, 0, CTX1); break;
-    default: run(z, &c, base, NULL, lo, start, end, 0, CTX2); break;
+    case 2: run(z, &c, base, NULL, lo, start, end, 0, CTX2); break;
+    default: run(z, &c, base, NULL, lo, start, end, 0, CTX3); break;
     }
     /* Shortest tail that decodes when followed by zeros. */
     if (c.x1) {
@@ -696,7 +735,8 @@ aer_status aer_cm_decode(aer_cm *z, const uint8_t *src, size_t n, uint8_t *base,
     switch (z->cfg >> 4) {
     case 0: run(z, &c, base, base, lo, start, end, 1, CTX0); break;
     case 1: run(z, &c, base, base, lo, start, end, 1, CTX1); break;
-    default: run(z, &c, base, base, lo, start, end, 1, CTX2); break;
+    case 2: run(z, &c, base, base, lo, start, end, 1, CTX2); break;
+    default: run(z, &c, base, base, lo, start, end, 1, CTX3); break;
     }
     return AER_OK;
 }

@@ -96,15 +96,6 @@
 #define S3 3
 #endif
 /* Context sets per model. The count plus 4 is a multiple of 8. */
-#ifndef CTX0
-#define CTX0 0x84a
-#endif
-#ifndef CTX1
-#define CTX1 0x8fef
-#endif
-#ifndef CTX2
-#define CTX2 0x27ffff
-#endif
 #ifndef WAYS
 #define WAYS 4
 #endif
@@ -140,4 +131,28 @@
 #endif
 #ifndef ABL_CTX
 #define ABL_CTX 99
+#endif
+#ifndef CTX0
+#define CTX0 0x84a
+#endif
+#ifndef CTX1
+#define CTX1 0x8088ce
+#endif
+#ifndef CTX2
+#define CTX2 0x808bef
+#endif
+#ifndef CTX3
+#define CTX3 0xa7fbff
+#endif
+/* Decode cost in cycles per mixed byte of each model and per flagged byte, for aer_cm_choose only. */
+#ifndef FC
+#define FC 60
+#define MC0 1900
+#define MC1 2050
+#define MC2 2600
+#define MC3 3400
+#endif
+#ifndef TMIN
+#define TMIN 160
+#define TMAX 250
 #endif

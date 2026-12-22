@@ -31,12 +31,13 @@ static double cpu(void) { struct timespec t; clock_gettime(CLOCK_PROCESS_CPUTIME
 int main(int argc, char **argv)
 {
     unsigned model = 0, cfg = 99, blog = 24;
-    unsigned thr = 242;
+    unsigned thr = 242, budget = 0;
     int enc_only = 0, a = 1;
     for (; a < argc && argv[a][0] == '-'; a++) {
         if (argv[a][1] == 'c') cfg = (unsigned)strtoul(argv[++a], NULL, 0);
         else if (argv[a][1] == 'b') blog = (unsigned)atoi(argv[++a]);
         else if (argv[a][1] == 'e') enc_only = 1;
+        else if (argv[a][1] == 'B') budget = (unsigned)atoi(argv[++a]);
         else if (argv[a][1] == 't') thr = (unsigned)atoi(argv[++a]);
         else if (argv[a][1] == 'm') model = (unsigned)atoi(argv[++a]) << 4;
     }
@@ -52,10 +53,17 @@ int main(int argc, char **argv)
         if (cfg == 99) c |= model;
         aer_cm *z = aer_cm_new(NULL, c);
         if (!z) { fprintf(stderr, "no model\n"); return 1; }
-        aer_cm_threshold(z, thr);
         static size_t len[65536]; size_t nb = 0, tot = 0;
         double c0, i0, c1, i1; counters(&c0, &i0);
         double t0 = cpu();
+        if (budget) {
+            for (size_t p = 0; p < n; p += (size_t)1 << 24) aer_cm_probe(z, in, 0, (uint32_t)p, (uint32_t)(p + ((size_t)1 << 24) < n ? p + ((size_t)1 << 24) : n));
+            unsigned m;
+            int ok = aer_cm_choose(z, budget, &m, &thr);
+            aer_cm_model(z, m);
+            fprintf(stderr, "%s: model %u threshold %u%s\n", argv[a], m, thr, ok ? "" : " OVER BUDGET");
+        }
+        aer_cm_threshold(z, thr);
         for (size_t p = 0; p < n; p += (size_t)1 << blog) {
             size_t e = p + ((size_t)1 << blog) < n ? p + ((size_t)1 << blog) : n;
             size_t k = aer_cm_encode(z, in, 0, (uint32_t)p, (uint32_t)e, cmp + tot, (e - p) + (e - p) / 8 + 64);
