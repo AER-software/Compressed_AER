@@ -123,3 +123,12 @@
 #ifndef DL
 #define DL 1023
 #endif
+#ifndef FR1
+#define FR1 6
+#endif
+#ifndef FR2
+#define FR2 4
+#endif
+#ifndef FXI
+#define FXI 0xF000
+#endif

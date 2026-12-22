@@ -56,7 +56,7 @@ struct aer_cm {
     uint32_t fd[65536];                     /* flag predictor deep inside a match */
     uint32_t msm[4096];                  /* match bit predictor */
     uint16_t o0[256 * 256];              /* direct order-1 */
-    uint32_t f1[4096], f3[16384], fx[5][1 << FTB];   /* flag predictors */
+    uint16_t f1[4096], f3[16384], fx[5][1 << FTB];   /* flag predictors */
     int16_t fw[64][8];
     double bits[4];
 };
@@ -276,9 +276,9 @@ void aer_cm_reset(aer_cm *z)
     for (int i = 0; i < 4096; i++) z->msm[i] = 0x80000000u;
     for (int i = 0; i < 65536; i++) z->o0[i] = 32768;
     for (int i = 0; i < 65536; i++) z->fd[i] = 0xFF000000u;
-    for (int i = 0; i < 4096; i++) z->f1[i] = 0xC0000000u;
-    for (int i = 0; i < 16384; i++) z->f3[i] = 0xF0000000u;
-    for (int k = 0; k < 5; k++) for (int i = 0; i < 1 << FTB; i++) z->fx[k][i] = 0xF0000000u;
+    for (int i = 0; i < 4096; i++) z->f1[i] = 0xC000;
+    for (int i = 0; i < 16384; i++) z->f3[i] = 0xF000;
+    for (int k = 0; k < 5; k++) for (int i = 0; i < 1 << FTB; i++) z->fx[k][i] = FXI;
     for (int i = 0; i < 64; i++) { z->fw[i][0] = 8192; for (int k = 1; k < 8; k++) z->fw[i][k] = k < 2 || (k < 7 && (FX >> (k - 2) & 1)) ? 2340 : 0; }
 }
 aer_cm *aer_cm_new(const aer_allocator *a, unsigned cfg)
@@ -597,7 +597,8 @@ INL void run(aer_cm *z, coder *cd, const uint8_t *base, uint8_t *wbase, uint32_t
         }
         *ps = *pl = ap;
         int expb = -1, c = -1, mctx = 0, fst = 0, sf = 0, hit = -1;
-        uint32_t *fp[NF] = {0}, p = 0;
+        uint16_t *fp[NF] = {0};
+        uint32_t p = 0;
         vec8 x = v_join(0, 0);
         int16_t *fw = NULL;
         if (r.mptr) {
@@ -612,7 +613,7 @@ INL void run(aer_cm *z, coder *cd, const uint8_t *base, uint8_t *wbase, uint32_t
             for (int i = 0; i < 5; i++)
                 fp[2 + i] = FX >> i & 1 ? &z->fx[i][(fv[i] * 0x2C1B3C6Du + e) >> (32 - FTB)] : NULL;
 #pragma clang loop unroll(full)
-            for (int i = 0; i < NF; i++) if (i < 2 || FX >> (i - 2) & 1) xw[i / 4] |= (uint64_t)(uint16_t)stretch(sm_p(*fp[i])) << (i % 4 * 16);
+            for (int i = 0; i < NF; i++) if (i < 2 || FX >> (i - 2) & 1) xw[i / 4] |= (uint64_t)(uint16_t)stretch(*fp[i]) << (i % 4 * 16);
             x = v_join(xw[0], xw[1]);
             fw = z->fw[lb];
             sf = dot(&x, fw, 8);
@@ -633,7 +634,10 @@ INL void run(aer_cm *z, coder *cd, const uint8_t *base, uint8_t *wbase, uint32_t
         if (fw) {
             hit = c == expb;
 #pragma clang loop unroll(full)
-            for (int i = 0; i < NF; i++) if (i < 2 || FX >> (i - 2) & 1) sm_up(fp[i], hit, i ? FLIM : 1023);
+            for (int i = 0; i < NF; i++) if (i < 2 || FX >> (i - 2) & 1) {
+                const int v = *fp[i];
+                *fp[i] = (uint16_t)(v + (((-hit & 65535) - v) >> (i < 2 ? FR1 : FR2)));
+            }
             train(&x, fw, 8, (((hit << 16) - (int)p) * LRF) >> 5);
             r.mptr++;
             if (hit) {
