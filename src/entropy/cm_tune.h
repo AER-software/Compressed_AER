@@ -111,3 +111,6 @@
 #ifndef O0R
 #define O0R 6
 #endif
+#ifndef PAIR
+#define PAIR 0xfff8f8
+#endif

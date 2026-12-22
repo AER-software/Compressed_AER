@@ -451,7 +451,14 @@ INL int code_byte(aer_cm *z, regs *r, coder *cd, const uint8_t *base, uint32_t l
     for (int b = 0; b < 8; b++) {
         if (b == 4) {
 #pragma clang loop unroll(full)
-            for (int i = 0; i < nc; i++) { h[i] = mix32(h[i] + c0 * 0x9E3779B1u); PREFETCH(ht + ((h[i] >> 10) & mask) * 64); }
+            for (int i = 0, k = 0; k < MAXC; k++) {
+                if (!(ctxs >> k & 1)) continue;
+                const uint32_t m = mix32(h[i] + c0 * 0x9E3779B1u);
+                /* Same 128-byte pair as the first slot, except for contexts with many successors. */
+                if (PAIR >> k & 1) h[i] = ((h[i] ^ 1024) & ~1023u) | (m & 1023);
+                else { h[i] = m; PREFETCH(ht + (size_t)((m >> 10) & mask) * 64); }
+                i++;
+            }
             seen = 0;
 #pragma clang loop unroll(full)
             for (int i = 0; i < nc; i++) { sl[i] = slot(ht, mask, h[i]); seen += sl[i][1] != 0; }
