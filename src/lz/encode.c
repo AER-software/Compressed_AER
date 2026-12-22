@@ -1,77 +1,63 @@
-/* LZ encoder state, hash-chain match finder and lazy parser. */
+/* LZ encoder state, hash-chain match finder and lazy parser (levels 1-5). */
 #include "lz.h"
 #include <string.h>
 
-typedef struct {
-    uint8_t hash_log, chain_log;    /* upper limits, reduced for small windows */
-    uint16_t depth;                 /* chain candidates per search */
-    uint16_t nice;                  /* a match this long ends the search */
-    uint8_t lazy;                   /* positions of lookahead */
-} tuning;
-
-static const tuning levels[10] = {
+static const lz_tuning levels[10] = {
     {0},
-    {15, 16, 4, 32, 0},
-    {16, 17, 8, 32, 1},
-    {17, 18, 16, 64, 1},
-    {17, 20, 32, 96, 2},
-    {18, 22, 64, 128, 2},
-    {18, 23, 128, 256, 2},
-    {19, 24, 256, 512, 2},
-    {20, 25, 512, 1024, 2},
-    {20, 27, 1024, 2048, 2},
+    {15, 16, 4, 32, 0, 0, 0},
+    {16, 17, 8, 32, 1, 0, 0},
+    {17, 18, 16, 64, 1, 0, 0},
+    {17, 20, 32, 96, 2, 0, 0},
+    {18, 22, 64, 128, 2, 0, 0},
+    {18, 24, 32, 128, 0, 1, 1},
+    {19, 25, 64, 256, 0, 2, 2},
+    {20, 26, 128, 512, 0, 3, 3},
+    {21, 26, 512, 1024, 0, 6, 4},
 };
 
-enum { HASH3_LOG = 14, HASH3_REACH = 1 << 12 };
-
-/* Tables hold position + bias, so slide and reset only change bias. An entry below lo + bias is
-   dead, and 0 is always dead because bias >= 1. */
-struct aer_lz {
-    aer_allocator alloc;
-    tuning t;
-    uint32_t bias;
-    uint32_t next;          /* first position not yet in the tables */
-    uint32_t top;           /* end of the last block */
-    uint32_t chain_mask;
-    uint32_t *head, *head3, *chain;
-    lz_seq *seq;
-    uint8_t *scratch;
-};
 #define BIAS_LIMIT (1u << 31)
 
-typedef struct { tuning t; size_t head, chain, seq, block; } sizes;
+typedef struct { lz_tuning t; size_t head, links, seq, block, opt; } sizes;
 
-static sizes sizes_for(int level, unsigned wlog) {
-    sizes s = {.t = levels[level < 1 ? 1 : level > 9 ? 9 : level]};
+static const lz_tuning *tuning_for(int level) { return &levels[level < 1 ? 1 : level > 9 ? 9 : level]; }
+
+static sizes sizes_for(const lz_tuning *t, unsigned wlog) {
+    sizes s = {.t = *t};
     if (s.t.hash_log > wlog + 1) s.t.hash_log = (uint8_t)(wlog + 1);
     if (s.t.chain_log > wlog + 1) s.t.chain_log = (uint8_t)(wlog + 1);  /* history plus the block */
     s.block = wlog < 24 ? (size_t)1 << wlog : LZ_MAX_BLOCK;
     s.head = (size_t)1 << s.t.hash_log;
-    s.chain = (size_t)1 << s.t.chain_log;
+    s.links = (size_t)1 << (s.t.chain_log + (s.t.arrivals != 0));  /* a tree node has two */
+    s.opt = s.t.arrivals ? lz_opt_memory(&s.t, (uint32_t)s.block) : 0;
     s.seq = s.block / LZ_MIN_MATCH + 1;
     return s;
 }
 static size_t bytes_for(const sizes *s) {
-    return sizeof(aer_lz) + s->seq * sizeof(lz_seq) +
-           (s->head + ((size_t)1 << HASH3_LOG) + s->chain) * sizeof(uint32_t) + s->block;
+    return sizeof(aer_lz) + s->opt + s->seq * sizeof(lz_seq) +
+           (s->head + ((size_t)1 << HASH3_LOG) + s->links) * sizeof(uint32_t) + s->block;
 }
 
 size_t aer_lz_memory(int level, unsigned window_log) {
-    sizes s = sizes_for(level, window_log);
+    sizes s = sizes_for(tuning_for(level), window_log);
     return bytes_for(&s);
 }
 
 aer_lz *aer_lz_new(const aer_allocator *a, int level, unsigned window_log) {
-    sizes s = sizes_for(level, window_log);
+    return lz_new_tuned(a, tuning_for(level), window_log);
+}
+aer_lz *lz_new_tuned(const aer_allocator *a, const lz_tuning *t, unsigned window_log) {
+    sizes s = sizes_for(t, window_log);
     aer_lz *z = aer_alloc(a, bytes_for(&s));
     if (!z) return NULL;
-    *z = (aer_lz){.alloc = *a, .t = s.t, .bias = 1, .chain_mask = (uint32_t)(s.chain - 1)};
-    z->seq = (lz_seq *)(z + 1);
+    *z = (aer_lz){.alloc = *a, .t = s.t, .bias = 1, .chain_mask = (1u << s.t.chain_log) - 1,
+                  .max_block = (uint32_t)s.block};
+    z->opt = z + 1;
+    z->seq = (lz_seq *)((uint8_t *)z->opt + s.opt);
     z->head = (uint32_t *)(z->seq + s.seq);
     z->head3 = z->head + s.head;
     z->chain = z->head3 + ((size_t)1 << HASH3_LOG);
-    z->scratch = (uint8_t *)(z->chain + s.chain);
-    memset(z->head, 0, (s.head + ((size_t)1 << HASH3_LOG) + s.chain) * sizeof(uint32_t));
+    z->scratch = (uint8_t *)(z->chain + s.links);
+    memset(z->head, 0, (s.head + ((size_t)1 << HASH3_LOG) + s.links) * sizeof(uint32_t));
     return z;
 }
 
@@ -86,7 +72,7 @@ static void add_bias(aer_lz *z, uint32_t delta) {
     if (z->bias < BIAS_LIMIT) return;
     /* Subtract a multiple of the chain size so that chain slots stay valid. */
     uint32_t sub = (z->bias - 1) & ~z->chain_mask;
-    uint32_t *stop = z->chain + z->chain_mask + 1;
+    uint32_t *stop = (uint32_t *)z->scratch;     /* the tables are contiguous */
     for (uint32_t *e = z->head; e < stop; e++) *e = *e > sub ? *e - sub : 0;
     z->bias -= sub;
 }
@@ -94,6 +80,7 @@ static void add_bias(aer_lz *z, uint32_t delta) {
 void aer_lz_reset(aer_lz *z) {
     add_bias(z, z->top);
     z->next = z->top = 0;
+    z->warm = 0;
 }
 
 void aer_lz_slide(aer_lz *z, uint32_t delta) {
@@ -101,11 +88,6 @@ void aer_lz_slide(aer_lz *z, uint32_t delta) {
     z->next = z->next > delta ? z->next - delta : 0;
     z->top = z->top > delta ? z->top - delta : 0;
 }
-
-static inline uint32_t hash4(const aer_lz *z, uint32_t v) {
-    return (v * 2654435761u) >> (32 - z->t.hash_log);
-}
-static inline uint32_t hash3(uint32_t v) { return ((v << 8) * 506832829u) >> (32 - HASH3_LOG); }
 
 /* Adds all positions before i. Requires i + 3 <= end. */
 static void insert_to(aer_lz *z, const uint8_t *base, uint32_t i) {
@@ -116,18 +98,6 @@ static void insert_to(aer_lz *z, const uint8_t *base, uint32_t i) {
         z->head3[hash3(v)] = at;
     }
     if (z->next < i) z->next = i;
-}
-
-static inline uint32_t match_len(const uint8_t *a, const uint8_t *b, const uint8_t *end) {
-    const uint8_t *s = b;
-    while (end - b >= 8) {
-        uint64_t x = lz_read64(a) ^ lz_read64(b);
-        if (x) return (uint32_t)(b - s) + ((unsigned)__builtin_ctzll(x) >> 3);
-        a += 8;
-        b += 8;
-    }
-    while (b < end && *a == *b) a++, b++;
-    return (uint32_t)(b - s);
 }
 
 typedef struct { uint32_t len, dist; int gain; } match;
@@ -178,9 +148,13 @@ static match search(aer_lz *z, const uint8_t *base, uint32_t lo, uint32_t i, uin
 
 uint32_t lz_parse(aer_lz *z, const uint8_t *base, uint32_t lo, uint32_t start, uint32_t end,
                   const lz_seq **out) {
+    if (z->next < lo || z->next > start) z->next = lo;
+    z->top = end;
+    *out = z->seq;
+    if (z->t.arrivals) return lz_parse_opt(z, base, lo, start, end);
+
     uint32_t reps[LZ_REPS], n = 0, anchor = start, i = start;
     memcpy(reps, lz_first_reps, sizeof reps);
-    if (z->next < lo || z->next > start) z->next = lo;
 
     while (end - i >= 4) {
         match m = search(z, base, lo, i, end, reps);
@@ -209,8 +183,6 @@ uint32_t lz_parse(aer_lz *z, const uint8_t *base, uint32_t lo, uint32_t start, u
     }
     /* The last three positions cannot be hashed yet; the next block inserts them. */
     if (end - start >= 4) insert_to(z, base, end - 3);
-    z->top = end;
-    *out = z->seq;
     return n;
 }
 
