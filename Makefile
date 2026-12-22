@@ -1,0 +1,56 @@
+# compressed-aer. Standalone C17 build: no dependencies beyond libc.
+CC      ?= cc
+CSTD    := -std=c17 -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wno-sign-conversion
+OPT     ?= -O2
+CPPFLAGS_ALL := -Iinclude -Isrc -Ithird_party/xxhash
+B       := build
+SAN     := -fsanitize=address,undefined -fno-sanitize-recover=all -g -O1
+
+LIB_SRC := $(wildcard src/*.c src/lz/*.c src/entropy/*.c)
+LIB_SRC := $(filter-out src/cli.c,$(LIB_SRC))
+HDRS    := $(wildcard include/*.h src/*.h src/*/*.h third_party/*/*.h)
+TESTS   := $(patsubst tests/%.c,%,$(wildcard tests/*.c tests/lz/*.c tests/entropy/*.c))
+MATH    := $(patsubst tests/math/%.c,%,$(wildcard tests/math/*.c))
+REF     := $(wildcard reference/*.c)
+
+.PHONY: all release test test-reference test-math sanitize bench-smoke clean
+all: release
+release: $(B)/aerc $(B)/libaer.a
+
+$(B)/obj/%.o: %.c $(HDRS) Makefile
+	@mkdir -p $(@D)
+	$(CC) $(CSTD) $(OPT) $(CPPFLAGS_ALL) $(CFLAGS) -c $< -o $@
+$(B)/libaer.a: $(LIB_SRC:%.c=$(B)/obj/%.o)
+	@rm -f $@
+	$(AR) rcs $@ $^
+$(B)/aerc: $(B)/obj/src/cli.o $(B)/libaer.a
+	$(CC) $(LDFLAGS) $^ -o $@
+
+$(B)/t/%: tests/%.c $(B)/libaer.a
+	@mkdir -p $(@D)
+	$(CC) $(CSTD) $(OPT) $(CPPFLAGS_ALL) $(CFLAGS) $< $(B)/libaer.a -o $@
+test: release $(TESTS:%=$(B)/t/%)
+	@set -e; for t in $(TESTS); do echo "== $$t"; $(B)/t/$$t; done
+	@sh tests/cli.sh $(B)/aerc
+
+# The reference decoder shares no code with src/.
+$(B)/aer-ref: $(REF)
+	@mkdir -p $(@D)
+	$(CC) $(CSTD) $(OPT) $(CFLAGS) $^ -o $@
+test-reference: release $(B)/aer-ref
+	@sh tests/conformance/run.sh $(B)/aerc $(B)/aer-ref
+
+$(B)/m/%: tests/math/%.c
+	@mkdir -p $(@D)
+	$(CC) $(CSTD) $(OPT) $(CFLAGS) $< -o $@
+test-math: $(MATH:%=$(B)/m/%)
+	@set -e; for t in $(MATH); do echo "== $$t"; $(B)/m/$$t; done
+
+sanitize:
+	$(MAKE) B=build/san OPT="$(SAN)" LDFLAGS="-fsanitize=address,undefined" test test-reference
+
+bench-smoke: release
+	@sh bench/smoke.sh $(B)/aerc
+
+clean:
+	rm -rf $(B)
