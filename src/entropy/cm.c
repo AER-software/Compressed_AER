@@ -527,7 +527,7 @@ INL void try_match(regs *r, uint32_t bias, const uint8_t *base, uint32_t lo, uin
     while (n < maxl && *p == *q) {
         if (++n < maxl) { p--; q--; }
     }
-    if (n >= minl && n > r->mlen) { r->mptr = cand; r->mlen = n; r->miss = r->cool = 0; }
+    if (n >= minl && n > r->mlen) { r->mptr = cand; r->mlen = n; r->miss = 0; }
 }
 enum { ENC, DEC, PROBE };
 INL void run(aer_cm *z, coder *cd, const uint8_t *base, uint8_t *out, uint32_t lo, uint32_t start, uint32_t end,
@@ -546,7 +546,7 @@ INL void run(aer_cm *z, coder *cd, const uint8_t *base, uint8_t *out, uint32_t l
         const uint32_t ap = pos + bias;
         const int y8 = mode == DEC ? -1 : base[pos];
         uint32_t *const ps = &z->ms[r.hs >> msh], *const pl = &z->ml[r.hl >> msh];
-        const int deep = r.mlen >= DEEP && !r.miss;      /* in a long clean match one predictor is enough */
+        const int deep = r.mlen >= DEEP;     /* one predictor is enough; all misses are forgiven by then */
         if (r.mlen < 16) try_match(&r, bias, base, lo, pos, *pl, 14);
         if (r.mlen < 16) try_match(&r, bias, base, lo, pos, *ps, 6);
         *ps = *pl = ap;
