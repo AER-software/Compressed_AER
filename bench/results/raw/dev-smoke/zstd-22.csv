@@ -1,0 +1,7 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+zstd-22,1,express.tar,expressjs/express,repo-snapshots,train,4648960,139467,2.976,1.237,143163392,0,0.187,0.008,7913472,0,1,131.1
+zstd-22,1,jq.patch,jqlang/jq,patches,train,2387396,489479,3.154,0.860,74317824,0,0.196,0.012,7258112,0,1,130.2
+zstd-22,1,linux.log,loghub/Linux,logs,train,2349686,120082,3.607,1.366,73662464,0,0.121,0.009,5570560,0,1,130.7
+zstd-22,1,ghe-a.jsonl,gharchive,jsonl-events,train,1499686,158587,5.574,0.596,38354944,0,0.280,0.008,4784128,0,1,130.2
+zstd-22,1,swesmith-a.jsonl,SWE-bench/SWE-smith-trajectories,agent-transcripts,train,1516364,156001,3.394,0.497,39354368,0,0.313,0.006,4784128,0,1,130.3
+zstd-22,1,ci-fd.log,sharkdp/fd,ci-log,train,166977,20852,0.657,0.096,7323648,0,0.098,0.007,2408448,0,1,130.3

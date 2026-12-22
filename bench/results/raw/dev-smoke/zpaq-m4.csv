@@ -1,0 +1,7 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+zpaq-m4,1,express.tar,expressjs/express,repo-snapshots,train,4648960,120180,13.056,4.271,52330496,0,13.857,4.791,54919168,0,1,137.0
+zpaq-m4,1,jq.patch,jqlang/jq,patches,train,2387396,440675,4.588,2.928,33636352,0,4.284,2.958,34848768,0,1,130.1
+zpaq-m4,1,linux.log,loghub/Linux,logs,train,2349686,82527,2.707,2.155,33357824,0,2.832,2.314,34750464,0,1,114.7
+zpaq-m4,1,ghe-a.jsonl,gharchive,jsonl-events,train,1499686,133627,1.606,1.273,19038208,0,1.563,1.352,16351232,0,1,114.7
+zpaq-m4,1,swesmith-a.jsonl,SWE-bench/SWE-smith-trajectories,agent-transcripts,train,1516364,123100,1.904,1.400,20774912,0,1.562,1.385,18497536,0,1,108.4
+zpaq-m4,1,ci-fd.log,sharkdp/fd,ci-log,train,166977,17560,0.164,0.145,10649600,0,0.198,0.166,9273344,0,1,108.4

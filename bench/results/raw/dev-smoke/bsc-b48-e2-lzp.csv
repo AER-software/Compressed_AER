@@ -1,0 +1,7 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+bsc-b48-e2-lzp,1,express.tar,expressjs/express,repo-snapshots,train,4648960,159686,0.127,0.087,87687168,0,0.160,0.070,88489984,0,1,135.2
+bsc-b48-e2-lzp,1,jq.patch,jqlang/jq,patches,train,2387396,521844,0.483,0.149,83378176,0,0.390,0.143,83116032,0,1,135.2
+bsc-b48-e2-lzp,1,linux.log,loghub/Linux,logs,train,2349686,135476,0.215,0.055,77725696,0,0.481,0.050,77938688,0,1,135.2
+bsc-b48-e2-lzp,1,ghe-a.jsonl,gharchive,jsonl-events,train,1499686,146094,0.194,0.057,75530240,0,0.112,0.046,75284480,0,1,135.2
+bsc-b48-e2-lzp,1,swesmith-a.jsonl,SWE-bench/SWE-smith-trajectories,agent-transcripts,train,1516364,148140,0.173,0.055,76136448,0,0.141,0.047,75907072,0,1,135.2
+bsc-b48-e2-lzp,1,ci-fd.log,sharkdp/fd,ci-log,train,166977,21284,0.180,0.017,40960000,0,0.059,0.013,40714240,0,1,135.2
