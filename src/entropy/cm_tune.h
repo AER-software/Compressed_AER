@@ -108,3 +108,6 @@
 #ifndef WAYS
 #define WAYS 4
 #endif
+#ifndef O0R
+#define O0R 6
+#endif

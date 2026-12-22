@@ -54,7 +54,7 @@ struct aer_cm {
     uint16_t apm1[65536][45];
     uint16_t apm2[65536][45];
     uint32_t msm[4096];                  /* match bit predictor */
-    uint32_t o0[256 * 256];              /* direct order-1 */
+    uint16_t o0[256 * 256];              /* direct order-1 */
     uint32_t f1[4096], f3[16384], fx[5][1 << FTB];   /* flag predictors */
     int16_t fw[64][8];
     double bits[4];
@@ -273,7 +273,7 @@ void aer_cm_reset(aer_cm *z)
     for (int i = 0; i < 65536; i++)
         for (int j = 0; j < 45; j++) z->apm1[i][j] = z->apm2[i][j] = (uint16_t)squash((j - 22) * 128);
     for (int i = 0; i < 4096; i++) z->msm[i] = 0x80000000u;
-    for (int i = 0; i < 65536; i++) z->o0[i] = 0x80000000u;
+    for (int i = 0; i < 65536; i++) z->o0[i] = 32768;
     for (int i = 0; i < 4096; i++) z->f1[i] = 0xC0000000u;
     for (int i = 0; i < 16384; i++) z->f3[i] = 0xF0000000u;
     for (int k = 0; k < 5; k++) for (int i = 0; i < 1 << FTB; i++) z->fx[k][i] = 0xF0000000u;
@@ -431,7 +431,7 @@ INL int code_byte(aer_cm *z, regs *r, coder *cd, const uint8_t *base, uint32_t l
     const int nc = __builtin_popcount(ctxs), nin = nc + 4;
     const uint32_t mask = (1u << (z->ht_bits - 6)) - 1;
     uint8_t *const ht = z->ht;
-    fetch f[4];
+    fetch f[2];
     memset(f, 0, sizeof f);
     contexts(r, z->bias, base, lo, pos, h, ctxs);
 #pragma clang loop unroll(full)
@@ -469,12 +469,12 @@ INL int code_byte(aer_cm *z, regs *r, coder *cd, const uint8_t *base, uint32_t l
             m0 = eb ? sx : -sx;
             m1 = eb ? fst : -fst;
         }
-        uint32_t *o0 = &z->o0[c1 << 8 | c0];
+        uint16_t *o0 = &z->o0[c1 << 8 | c0];
         vec8 x[MAXIN / 8];
 #pragma clang loop unroll(full)
         for (int i = 0; i < nc; i += 8)
             x[i / 8] = v_join(g->x[i / 4], i + 4 < nc ? g->x[i / 4 + 1]
-                              : (uint16_t)m0 | (uint64_t)(uint16_t)m1 << 16 | (uint64_t)(uint16_t)stretch(sm_p(*o0)) << 32 | 256ull << 48);
+                              : (uint16_t)m0 | (uint64_t)(uint16_t)m1 << 16 | (uint64_t)(uint16_t)stretch(*o0) << 32 | 256ull << 48);
         int16_t *w[NSET];
         const int sset[4] = {S0, S1, S2, S3};
 #pragma clang loop unroll(full)
@@ -491,12 +491,6 @@ INL int code_byte(aer_cm *z, regs *r, coder *cd, const uint8_t *base, uint32_t l
             }
             w[k] = z->w1[k][v];
         }
-        fetch *n0 = &f[b & 1 ? 0 : 1], *n1 = n0;          /* successors for y = 0 and y = 1 */
-        if (b != 3 && b != 7) {
-            if (dec) { n1 = b & 1 ? &f[0] : &f[2]; n0 = b & 1 ? &f[3] : &f[1]; }
-            if (dec || !(y8 >> (7 - b) & 1)) gather(z, sl, 2 * node, nc, n0);
-            if (dec || (y8 >> (7 - b) & 1)) gather(z, sl, 2 * node + 1, nc, n1);
-        }
         _Alignas(16) int16_t o[8] = {0};
         const vec8 ov = dot4(x, w, nin, o);
         int16_t *wf = z->w2[c0];
@@ -508,13 +502,21 @@ INL int code_byte(aer_cm *z, regs *r, coder *cd, const uint8_t *base, uint32_t l
         const uint32_t p1 = (uint32_t)apm_p(a1, sf, &i1), p2 = (uint32_t)apm_p(a2, sf, &i2);
         const uint32_t p = (pf * 2 + p1 + p2 + 2) >> 2;     /* 1..65535 because its parts are */
 
-        int y;
-        if (y8 >= 0) { y = y8 >> (7 - b) & 1; enc_bit(cd, y, p); }
-        else y = dec_bit(cd, p);
-        (void)dec;
+        /* Fetch the likely successor before the bit is known; a wrong guess is rare and only costs time. */
+        const int more = b != 3 && b != 7;
+        fetch *const next = &f[(b & 1) ^ 1];
+        uint32_t y = dec ? (uint32_t)(sf >= 0) : (uint32_t)y8 >> (7 - b) & 1;
+        if (more) gather(z, sl, 2 * node + y, nc, next);
+        if (dec) {
+            if (__builtin_expect((uint32_t)dec_bit(cd, p) != y, 0)) {
+                y ^= 1;
+                __asm__ volatile("" : "+r"(y));          /* keep this a branch */
+                if (more) gather(z, sl, 2 * node + y, nc, next);
+            }
+        } else enc_bit(cd, (int)y, p);
         ACCT(1, y, p);
 
-        const int t16 = y << 16, t = y ? 65535 : 0;
+        const int t16 = (int)y << 16, t = y ? 65535 : 0;
 #pragma clang loop unroll(full)
         for (int k = 0; k < NSET; k++) train(x, w[k], nin, ((t16 - (int)squash(o[k])) * lr1) >> 5);
         train(&ov, wf, 8, ((t16 - (int)pf) * LR2) >> 5);
@@ -525,11 +527,10 @@ INL int code_byte(aer_cm *z, regs *r, coder *cd, const uint8_t *base, uint32_t l
             z->sm[i][g->s[i]] = (uint16_t)(g->p[i] + ((t - (int)g->p[i]) >> SMR));
             sl[i][node] = nx_t[g->s[i]][y];
         }
-        sm_up(o0, y, 255);
-        if (ms) sm_up(ms, y == eb, 1023);
-        g = (fetch *)((uintptr_t)n0 ^ (((uintptr_t)n0 ^ (uintptr_t)n1) & (0 - (uintptr_t)y)));
-        __asm__("" : "+r"(g));        /* one pointer select, not one per field and no branch on y */
-        c0 = c0 << 1 | (uint32_t)y;
+        *o0 = (uint16_t)(*o0 + ((t - (int)*o0) >> O0R));
+        if (ms) sm_up(ms, (int)y == eb, 1023);
+        if (more) g = next;
+        c0 = c0 << 1 | y;
     }
     return (int)(c0 & 255);
 }
