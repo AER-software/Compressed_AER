@@ -26,8 +26,8 @@ bytes per block for the header. Build and use:
 | xz -9e | 1,012,704 | 5,470,088 |
 
 Level 9 is 1.7% (dev-smoke) and 0.6% (train) smaller than zstd -19, and 5.5% and 4.9% larger than xz -9e.
-xz is smaller on every one of the 17 files. zstd is smaller than level 9 on 4 files (apache.log,
-ghe-a.jsonl, ghe-b.jsonl, lua.tar). dev-smoke uses window 2^23; train uses 2^27 for level 9 and 2^24 for 6-8.
+xz is smaller on every one of the 17 files. zstd is smaller than level 9 on 5 files (apache.log,
+ghe-a.jsonl, ghe-b.jsonl, linux.log, lua.tar). dev-smoke uses window 2^23; train uses 2^27 for level 9 and 2^24 for 6-8.
 
 Levels 6-9 need the frame layer to call `aer_lz_split` (`tests/lz/tools/frame-split.patch`). Without it
 level 9 gives 1,093,726 on dev-smoke. Levels 1, 3 and 5 through `aerc bench` with 256 KiB blocks give
@@ -112,6 +112,6 @@ distance to xz -9e; the rest is not explained by these measurements.
 ## Limits
 
 - Level 9 speed depends on the data: 0.96 MiB/s over train, but 0.47 MiB/s on openstack.log.
-- `aer_encoder_memory` for level 9 at window 2^27 is 806 MiB. The tree holds the last 2^26 positions, so older
+- `aer_encoder_memory` for level 9 at window 2^27 is 822 MiB. The tree holds the last 2^26 positions, so older
   matches in larger windows are not found.
 - Tested on this machine only.
