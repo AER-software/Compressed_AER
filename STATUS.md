@@ -5,7 +5,7 @@ Goal: section 0 of AER_COMPRESSION.md. Lead session `t-1797952012-c3f5a8`.
 | Gate | State |
 |---|---|
 | G0 Control | in progress |
-| G1 First useful release | in progress |
+| G1 First useful release | **pass** at tag `g1`: `make test`, `make sanitize` (without test-reference) and the section 0.4 demo exit 0 |
 | G2 Trust | not started |
 | G3 Research | not started |
 | G4 Optimization | not started |
@@ -23,7 +23,7 @@ The machine carries other work (load about 8), so timings are exploratory and us
 - `../scratch/SEALED_HOLDOUT` is not opened by anyone before the candidate freeze.
 
 ## Last green revision
-None yet.
+Tag `g1` (raw, run, LZ levels 1-9, framing, CLI). dev-smoke at level 9: 4-31% larger than xz -9e on every file.
 
 ## Resume
 Read tasks.csv, run `git worktree list`, call `diri_list_children`, then continue the active rows.

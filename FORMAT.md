@@ -1,4 +1,4 @@
-# .aer format, draft 0.1 (contract C-0.1)
+# .aer format, draft 0.3 (contract C-0.3)
 
 Experimental. Sections 1-5 are the contract for workers C and D. Section 6 is reserved for the
 context-mixing block and is filled in before the freeze. Any change bumps the draft number here.
@@ -13,7 +13,7 @@ outside its declared output.
     magic        4 bytes  41 45 52 01        ('A' 'E' 'R', major version 1)
     flags        1 byte   bit0 SIZE, bit1 CHECKSUM, bits 2..7 MUST be 0
     wlog         1 byte   10..30, history window W = 2^wlog bytes
-    size         varint   content size, present iff SIZE
+    size         varint   content size < 2^63, present iff SIZE
     hcheck       1 byte   low byte of XXH64(all preceding frame bytes, seed 0)
     block+                one or more blocks, the final one has LAST set
     checksum     4 bytes  low 32 bits of XXH64(content, seed 0), present iff CHECKSUM
@@ -42,14 +42,16 @@ There are no external dictionaries in v1. A future one needs a new flag bit, whi
 raw_len = 0 is valid only for a RAW block with LAST set. Empty content is exactly that one block.
 
 RESET discards all history and all persistent model state before the block. The first block MUST have
-RESET. History at a position is the decoded bytes since the last RESET, limited to the last W bytes.
+RESET. The available history begins at `lo`, the later of the last RESET and the point W bytes before the
+start of the current block; everything decoded since `lo`, including earlier output of this block, may be
+referenced. (Distances inside a block can thus exceed W by up to the block length.)
 RAW and RUN blocks extend history. A run of blocks starting at a RESET is independently decodable, and
 payloads can be skipped using their lengths, so no separate seek table exists.
 
-Expansion bound: for n content bytes in blocks of at most b bytes the encoder never exceeds
-n + 21 + 5*(ceil(n/b)+1), as RAW is used whenever a compressed payload is not smaller.
-(17 header + 4 checksum; per block 1 tag + at most 4 length bytes, since raw_len <= 2^24;
-one spare empty LAST block for streams whose end is unknown.)
+Expansion bound: a frame of K blocks holding n content bytes takes at most n + 21 + 5K bytes, because an
+encoder uses RAW unless comp_len plus its own varint is smaller than raw_len. (17 header + 4 checksum; per
+block 1 tag + at most 4 length bytes, since raw_len <= 2^24.) A one-shot encoder with blocks of b bytes has
+K = max(1, ceil(n/b)); a stream encoder may add one empty LAST block.
 
 ## 3. Bits and prefix codes
 
@@ -74,7 +76,8 @@ symbols 0..maxsym: 0..12 is a length (0 = absent); 13 r repeats the previous len
 as the first nibble); 14 r is r+3 zeros; 15 r s is 16r+s+19 zeros. "Previous length" means the length
 most recently assigned, including zero. Runs MUST end at or before maxsym. An odd nibble count is
 padded by one zero nibble. The length of maxsym MUST be nonzero. The lengths MUST form a complete
-code: sum 2^-len = 1, which implies at least two symbols.
+code: sum 2^-len = 1, which implies at least two symbols. The padding
+nibble MUST be zero, and maxsym MUST NOT exceed the alphabet of the stream (255 for LIT, 123 otherwise).
 
 Codes are canonical: assigned in order of (length, symbol) as in RFC 1951, and each code is written
 starting with its most significant bit. nbytes MUST be exactly ceil(total bits / 8).
@@ -90,7 +93,7 @@ starting with its most significant bit. nbytes MUST be exactly ceil(total bits /
     extra    all remaining payload bytes: a bit string holding, per sequence in order,
              the extra bits of LL, then ML, then OF
 
-LL, ML and OF symbols MUST be <= 123. The extra bit string MUST end exactly at the payload end,
+nlit MUST be <= raw_len and nseq MUST be <= (raw_len - nlit) / 3. LL, ML and OF symbols MUST be <= 123. The extra bit string MUST end exactly at the payload end,
 with less than 8 zero padding bits.
 
 Decoding each sequence: copy the literal run, resolve the distance, copy match-length bytes one at a time
@@ -99,18 +102,23 @@ remaining literals are copied. The output MUST be exactly raw_len bytes and use 
 
 **Distances.** Three recent distances R0,R1,R2 start as 1,4,8 in every block. Offset value 0, 1, 2 selects
 R0, R1, R2, and moves it to the front, keeping the order of the others. A value v >= 3 is distance v-2,
-which is pushed to the front, dropping R2. The distance MUST be >= 1 and <= the available history,
-i.e. min(W, bytes since RESET, including those already decoded in this block).
+which is pushed to the front, dropping R2. The three may hold equal values. The distance MUST be >= 1 and <= the available history,
+i.e. the bytes from `lo` (section 2) up to the current position.
 
 ## 5. Errors
 
 TRUNCATED, CORRUPT, CHECKSUM, UNSUPPORTED (magic, version, flag or type), OUTPUT_LIMIT, MEMORY_LIMIT, NOMEM,
-PARAM. OUTPUT_LIMIT and MEMORY_LIMIT are checked from declared lengths before allocating or writing.
+PARAM.
+
+Wrong magic or version, reserved flag bits and block types 4..7 are UNSUPPORTED. A wrong checksum is
+CHECKSUM. Every other violation in this document is CORRUPT. When input has several faults, including being
+truncated, a decoder may report any one of them; a proper prefix of a valid frame is always TRUNCATED.
+OUTPUT_LIMIT and MEMORY_LIMIT are checked from declared lengths before allocating or writing.
 In stream mode bytes already delivered are unverified until the trailer has been checked.
 
 ## 6. CM payload (type 3)
 
-Reserved. Decoders of draft 0.1 reject type 3 as UNSUPPORTED.
+Reserved. Decoders of draft 0.3 reject type 3 as UNSUPPORTED.
 
 ## 7. Test-vector convention
 

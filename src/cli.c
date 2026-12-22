@@ -1,0 +1,262 @@
+/* aerc command line. POSIX for atomic publication and binary streams. */
+#define _POSIX_C_SOURCE 200809L
+#include <errno.h>
+#include <fcntl.h>
+#include <limits.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <time.h>
+#include <unistd.h>
+#include "aer.h"
+
+enum { IO = 1 << 16 };
+static const char *cmd = "aerc";
+static char tmp_name[PATH_MAX];   /* pending output, removed on every failure path */
+
+static int fail(const char *what, const char *why) {
+    fprintf(stderr, "aerc %s: %s: %s\n", cmd, what, why);
+    if (tmp_name[0]) unlink(tmp_name);
+    return 1;
+}
+
+static int usage(void) {
+    fputs("usage: aerc pack   [-L LEVEL] [-w WLOG] [-b BLOCK] [-r BLOCKS] [-o OUT] [FILE]\n"
+          "       aerc unpack [-m MAX_OUTPUT] [-M MAX_MEMORY] [-o OUT] [FILE]\n"
+          "       aerc test   [-m MAX_OUTPUT] [-M MAX_MEMORY] [FILE]\n"
+          "       aerc list   [FILE]\n"
+          "       aerc bench  [-L LEVEL] [-w WLOG] [-b BLOCK] FILE\n"
+          "FILE and OUT default to standard streams; '-' also selects them.\n"
+          "Existing outputs are never overwritten. Output streamed to stdout is\n"
+          "unverified until aerc exits with status 0.\n", stderr);
+    return 2;
+}
+
+static int parse(const char *s, uint64_t max, uint64_t *v) {
+    char *end;
+    errno = 0;
+    if (*s < '0' || *s > '9') return 0;
+    unsigned long long x = strtoull(s, &end, 10);
+    if (errno || *end || x > max) return 0;
+    *v = x;
+    return 1;
+}
+
+static int is_std(const char *s) { return !s || !strcmp(s, "-"); }
+
+/* Output goes to a temporary file in the target directory, then link() publishes it, which
+   fails if the destination exists. */
+static FILE *open_out(const char *path) {
+    if (is_std(path)) return stdout;
+    struct stat st;
+    if (!lstat(path, &st)) { fail(path, "already exists"); return NULL; }
+    if (snprintf(tmp_name, sizeof tmp_name, "%s.tmpXXXXXX", path) >= (int)sizeof tmp_name) {
+        tmp_name[0] = 0;
+        fail(path, "name too long");
+        return NULL;
+    }
+    int fd = mkstemp(tmp_name);
+    if (fd < 0) { tmp_name[0] = 0; fail(path, strerror(errno)); return NULL; }
+    mode_t mask = umask(0);
+    umask(mask);
+    FILE *f = fchmod(fd, 0666 & ~mask) ? NULL : fdopen(fd, "wb");
+    if (!f) { int e = errno; close(fd); fail(path, strerror(e)); }
+    return f;
+}
+
+static int close_out(FILE *f, const char *path) {
+    int bad = fflush(f) || ferror(f);
+    if (f == stdout) return bad ? fail("stdout", "write error") : 0;
+    if (!bad && fsync(fileno(f))) bad = 1;
+    if (fclose(f)) bad = 1;
+    if (bad) return fail(path, "write error");
+    if (link(tmp_name, path)) return fail(path, strerror(errno));
+    unlink(tmp_name);
+    tmp_name[0] = 0;
+    return 0;
+}
+
+static int do_pack(FILE *in, FILE *out, const char *name, aer_params *p) {
+    static uint8_t ibuf[IO], obuf[IO];
+    struct stat st;
+    aer_enc *e;
+    if (!fstat(fileno(in), &st) && S_ISREG(st.st_mode) && in != stdin) p->content_size = (uint64_t)st.st_size;
+    aer_status s = aer_enc_new(&e, p);
+    if (s) return fail(name, aer_strerror(s));
+    size_t n, used, made;
+    while ((n = fread(ibuf, 1, IO, in)) > 0) {
+        for (size_t i = 0;;) {
+            s = aer_enc_update(e, ibuf + i, n - i, &used, obuf, IO, &made);
+            i += used;
+            if (s < 0 || fwrite(obuf, 1, made, out) != made) goto done;
+            if (s == AER_OK) break;
+        }
+    }
+    if (ferror(in)) { aer_enc_free(e); return fail(name, "read error"); }
+    do {
+        s = aer_enc_finish(e, obuf, IO, &made);
+        if (s < 0 || fwrite(obuf, 1, made, out) != made) break;
+    } while (s == AER_MORE);
+done:
+    aer_enc_free(e);
+    if (s < 0) return fail(name, s == AER_E_PARAM ? "file size changed while reading" : aer_strerror(s));
+    return ferror(out) ? fail(name, "write error") : 0;
+}
+
+/* out == NULL verifies only. */
+static int do_unpack(FILE *in, FILE *out, const char *name, const aer_limits *l) {
+    static uint8_t ibuf[IO], obuf[IO];
+    aer_dec *d;
+    aer_status s = aer_dec_new(&d, l);
+    if (s) return fail(name, aer_strerror(s));
+    size_t n = 0, used, made;
+    s = AER_MORE;
+    while (s == AER_MORE && (n = fread(ibuf, 1, IO, in)) > 0) {
+        size_t i = 0;
+        do {
+            s = aer_dec_update(d, ibuf + i, n - i, &used, obuf, IO, &made);
+            i += used;
+            if (made && out && fwrite(obuf, 1, made, out) != made) {
+                aer_dec_free(d);
+                return fail(name, "write error");
+            }
+        } while (s == AER_MORE && (i < n || made == IO));
+        if (s == AER_OK && (i < n || fgetc(in) != EOF)) {
+            aer_dec_free(d);
+            return fail(name, "CORRUPT (trailing data)");
+        }
+    }
+    if (s == AER_MORE) s = aer_dec_finish(d);
+    aer_dec_free(d);
+    if (ferror(in)) return fail(name, "read error");
+    return s ? fail(name, aer_strerror(s)) : 0;
+}
+
+static int skip(FILE *in, uint32_t n) {
+    static uint8_t buf[IO];
+    while (n) {
+        size_t k = n < IO ? n : IO;
+        if (fread(buf, 1, k, in) != k) return 0;
+        n -= (uint32_t)k;
+    }
+    return 1;
+}
+
+/* Walks headers without decoding payloads. */
+static int do_list(FILE *in, const char *name) {
+    static const char *const types[] = {"raw", "run", "lz", "cm"};
+    uint8_t h[24];
+    size_t have = 0;
+    int c;
+    aer_frame_info f;
+    aer_block_info b;
+    aer_status s = AER_E_TRUNCATED;
+    while (s == AER_E_TRUNCATED && (c = fgetc(in)) != EOF) {
+        h[have++] = (uint8_t)c;
+        s = aer_read_frame_info(h, have, &f);
+    }
+    if (s) return fail(name, aer_strerror(s));
+    printf("%s: window 2^%u, checksum %s\n", name, f.window_log, f.has_checksum ? "xxh64/32" : "none");
+    printf("%10s %5s %5s %10s %10s\n", "offset", "type", "reset", "raw", "stored");
+    uint64_t total = 0, pos = f.header_size;
+    do {
+        have = 0;
+        s = AER_E_TRUNCATED;
+        while (s == AER_E_TRUNCATED && (c = fgetc(in)) != EOF) {
+            h[have++] = (uint8_t)c;
+            s = aer_read_block_info(h, have, &b);
+        }
+        if (s) return fail(name, aer_strerror(s));
+        printf("%10llu %5s %5s %10u %10zu\n", (unsigned long long)pos, types[b.type], b.reset ? "yes" : "-",
+               b.raw_len, b.header_size + b.payload_len);
+        if (!skip(in, b.payload_len)) return fail(name, aer_strerror(AER_E_TRUNCATED));
+        pos += b.header_size + b.payload_len;
+        total += b.raw_len;
+    } while (!b.last);
+    uint32_t tail = f.has_checksum ? 4 : 0;
+    if (!skip(in, tail)) return fail(name, aer_strerror(AER_E_TRUNCATED));
+    if (fgetc(in) != EOF) return fail(name, "CORRUPT (trailing data)");
+    if (f.content_size != UINT64_MAX && f.content_size != total) return fail(name, "CORRUPT");
+    printf("total %llu -> %llu bytes (contents not verified)\n", (unsigned long long)total,
+           (unsigned long long)(pos + tail));
+    return 0;
+}
+
+static double cpu_now(void) { return (double)clock() / CLOCKS_PER_SEC; }
+
+static int do_bench(FILE *in, const char *name, const aer_params *p) {
+    if (fseeko(in, 0, SEEK_END)) return fail(name, "bench needs a regular file");
+    off_t size = ftello(in);
+    rewind(in);
+    if (size < 0 || (uint64_t)size > UINT32_MAX) return fail(name, "bench needs a file below 4 GiB");
+    size_t n = (size_t)size, cap = aer_compress_bound(n), z = 0, m = 0;
+    uint8_t *x = malloc(n + 1), *y = malloc(cap), *w = malloc(n + 1);
+    int rc = 0;
+    if (!x || !y || !w) rc = fail(name, "NOMEM");
+    else if (fread(x, 1, n, in) != n) rc = fail(name, "read error");
+    else {
+        aer_limits l;
+        aer_limits_init(&l);
+        l.max_memory = SIZE_MAX;
+        double t0 = cpu_now();
+        aer_status s = aer_encode(y, cap, &z, x, n, p);
+        double t1 = cpu_now();
+        if (!s) s = aer_decode(w, n, &m, y, z, NULL, &l);
+        double t2 = cpu_now(), mib = (double)n / 1048576;
+        if (s) rc = fail(name, aer_strerror(s));
+        else if (m != n || memcmp(x, w, n)) rc = fail(name, "ROUND TRIP MISMATCH");
+        else
+            printf("%s: %zu -> %zu bytes, %.4f bits/byte, encode %.1f MiB/s, decode %.1f MiB/s\n", name, n, z,
+                   n ? 8.0 * (double)z / (double)n : 0.0, t1 > t0 ? mib / (t1 - t0) : 0.0,
+                   t2 > t1 ? mib / (t2 - t1) : 0.0);
+    }
+    free(x); free(y); free(w);
+    return rc;
+}
+
+int main(int argc, char **argv) {
+    if (argc < 2) return usage();
+    cmd = argv[1];
+    if (!strcmp(cmd, "version")) { printf("aerc %s\n", aer_version()); return 0; }
+    int pack = !strcmp(cmd, "pack"), unpack = !strcmp(cmd, "unpack"), test = !strcmp(cmd, "test");
+    int list = !strcmp(cmd, "list"), bench = !strcmp(cmd, "bench");
+    if (!(pack || unpack || test || list || bench)) return usage();
+    const char *allowed = pack ? "o:L:w:b:r:" : unpack ? "o:m:M:" : test ? "m:M:" : bench ? "L:w:b:" : "";
+    const char *out_path = NULL;
+    aer_params p;
+    aer_limits l;
+    aer_params_init(&p);
+    aer_limits_init(&l);
+    int opt;
+    uint64_t v = 0;
+    optind = 2;
+    while ((opt = getopt(argc, argv, allowed)) != -1) {
+        if (opt == '?') return usage();
+        if (opt == 'o') { out_path = optarg; continue; }
+        if (!parse(optarg, opt == 'm' ? UINT64_MAX : opt == 'M' ? SIZE_MAX : INT32_MAX, &v)) return usage();
+        if (opt == 'L') p.level = (int)v;
+        if (opt == 'w') p.window_log = (unsigned)v;
+        if (opt == 'b') p.block_size = (uint32_t)v;
+        if (opt == 'r') p.reset_blocks = (uint32_t)v;
+        if (opt == 'm') l.max_output = v;
+        if (opt == 'M') l.max_memory = (size_t)v;
+    }
+    if (argc - optind > 1 || (bench && optind == argc)) return usage();
+    const char *in_path = optind < argc ? argv[optind] : NULL;
+    const char *name = is_std(in_path) ? "stdin" : in_path;
+    FILE *in = is_std(in_path) ? stdin : fopen(in_path, "rb");
+    if (!in) return fail(name, strerror(errno));
+    int rc;
+    if (list) rc = do_list(in, name);
+    else if (bench) rc = do_bench(in, name, &p);
+    else if (test) rc = do_unpack(in, NULL, name, &l);
+    else {
+        FILE *out = open_out(out_path);
+        if (!out) return 1;
+        rc = pack ? do_pack(in, out, name, &p) : do_unpack(in, out, name, &l);
+        if (!rc) rc = close_out(out, out_path);
+    }
+    if (in != stdin) fclose(in);
+    return rc;
+}

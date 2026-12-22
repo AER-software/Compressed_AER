@@ -6,6 +6,19 @@
 3. Paste the single command in START.txt. The command points Claude to AER_COMPRESSION.md in this directory. The prompt already authorizes delegation within the project's existing access. If Diri asks for tool access, review the requested scope.
 4. Follow STATUS.md and tasks.csv once the orchestrator creates them. If a goal has been cleared, start the same command in the same project and let the lead reconcile recorded progress.
 
+### Build and use
+
+```sh
+make release && make test
+./build/aerc pack -o file.aer file      # -L 0..9, never overwrites
+./build/aerc test file.aer
+./build/aerc list file.aer
+./build/aerc unpack -o copy file.aer
+tar cf - project | ./build/aerc pack > project.tar.aer
+```
+
+Experimental: the format may still change, so do not keep the only copy of anything in it.
+
 ### Contents
 
 - AER_COMPRESSION.md contains the complete project brief and acceptance gates.

@@ -2,7 +2,7 @@
 CC      ?= cc
 CSTD    := -std=c17 -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wno-sign-conversion
 OPT     ?= -O2
-CPPFLAGS_ALL := -Iinclude -Isrc -Ithird_party/xxhash
+CPPFLAGS_ALL := -Iinclude -Isrc -isystem third_party/xxhash
 B       := build
 SAN     := -fsanitize=address,undefined -fno-sanitize-recover=all -g -O1
 
