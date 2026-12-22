@@ -285,7 +285,7 @@ aer_cm *aer_cm_new(const aer_allocator *a, unsigned cfg)
     const size_t m = aer_cm_memory(cfg);
     aer_cm *z = m ? aer_alloc(a, m) : NULL;
     if (!z) return NULL;
-    z->a = a ? *a : (aer_allocator){0};
+    z->a = *a;
     z->cfg = cfg; z->thr = 242;
     z->ht_bits = 16 + (cfg & 15);
     z->mm_bits = mm_bits_for(z->ht_bits);

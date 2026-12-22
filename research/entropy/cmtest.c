@@ -6,8 +6,8 @@
 #include <string.h>
 #include <time.h>
 #ifndef AER_HAVE_LIB
-void *aer_alloc(const aer_allocator *a, size_t n) { return a && a->alloc ? a->alloc(a->opaque, n) : malloc(n); }
-void aer_dealloc(const aer_allocator *a, void *p) { if (a && a->free) a->free(a->opaque, p); else free(p); }
+void *aer_alloc(const aer_allocator *a, size_t n) { return a->alloc ? a->alloc(a->opaque, n) : malloc(n); }
+void aer_dealloc(const aer_allocator *a, void *p) { if (a->free) a->free(a->opaque, p); else free(p); }
 #endif
 #ifdef __APPLE__
 #include <libproc.h>
@@ -24,6 +24,7 @@ static void counters(double *cyc, double *ins)
 #else
 static void counters(double *cyc, double *ins) { *cyc = *ins = 0; }
 #endif
+static const aer_allocator heap;
 static double cpu(void) { struct timespec t; clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &t); return (double)t.tv_sec * 1e9 + (double)t.tv_nsec; }
 int main(int argc, char **argv)
 {
@@ -50,7 +51,7 @@ int main(int argc, char **argv)
         unsigned c = cfg;
         if (c == 99) for (c = 4; c < 10 && ((size_t)1 << (16 + c)) < n * 4; c++) {}
         if (cfg == 99) c |= model;
-        aer_cm *z = aer_cm_new(NULL, c);
+        aer_cm *z = aer_cm_new(&heap, c);
         if (!z) { fprintf(stderr, "no model\n"); return 1; }
         static size_t len[65536]; size_t nb = 0, tot = 0;
         double c0, i0, c1, i1; counters(&c0, &i0);

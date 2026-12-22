@@ -33,6 +33,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+static const aer_allocator heap;
 static int checks;
 #define CHECK(c) do { checks++; if (!(c)) { printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); exit(1); } } while (0)
 static uint32_t seed = 12345;
@@ -61,7 +62,7 @@ static uint32_t make(int kind, uint32_t n)
 /* Encodes in blocks of b bytes, checks that the scalar build emits the same bytes, decodes with both. */
 static void trip(uint32_t n, unsigned cfg, uint32_t b, unsigned thr)
 {
-    aer_cm *e = aer_cm_new(NULL, cfg), *d = aer_cm_new(NULL, cfg), *se = s_new(NULL, cfg);
+    aer_cm *e = aer_cm_new(&heap, cfg), *d = aer_cm_new(&heap, cfg), *se = s_new(&heap, cfg);
     CHECK(e && d && se);
     memset(out, 0xEE, sizeof out);
     for (uint32_t p = 0; p < n; p += b) {
@@ -86,7 +87,7 @@ static void damage(void)
 {
     enum { M = 4000 };
     make(3, M);
-    aer_cm *e = aer_cm_new(NULL, 0x10), *d = aer_cm_new(NULL, 0x10);
+    aer_cm *e = aer_cm_new(&heap, 0x10), *d = aer_cm_new(&heap, 0x10);
     const size_t k = aer_cm_encode(e, in, 0, 0, M, buf, sizeof buf);
     CHECK(k > 0);
     int rejected = 0;
@@ -129,7 +130,7 @@ static void sliding(void)
     enum { W = 16384, B = 4096 };
     make(4, N);
     static uint8_t eb[W + 2 * B], db[W + 6 * B];
-    aer_cm *e = aer_cm_new(NULL, 0x02), *d = aer_cm_new(NULL, 0x02);
+    aer_cm *e = aer_cm_new(&heap, 0x02), *d = aer_cm_new(&heap, 0x02);
     uint32_t ep = 0, dp = 0;
     for (uint32_t p = 0; p + B <= N; p += B) {
         if (ep + B > sizeof eb) { const uint32_t s = ep - W; memmove(eb, eb + s, W); aer_cm_slide(e, s); ep = W; }
@@ -147,7 +148,7 @@ static void sliding(void)
 static void planning(void)
 {
     make(3, N);
-    aer_cm *z = aer_cm_new(NULL, 2);
+    aer_cm *z = aer_cm_new(&heap, 2);
     unsigned m = 9, t = 999;
     aer_cm_probe(z, in, 0, 0, N);
     CHECK(aer_cm_choose(z, UINT64_MAX, &m, &t) && m == 3 && t == 250);
@@ -156,7 +157,7 @@ static void planning(void)
     /* the prediction is exact: the encoder mixes as many bytes as the probe said */
     uint64_t want = z ? 0 : 1, f, x, pf, px;
     aer_cm_counts(z, &pf, &px);
-    aer_cm *q = aer_cm_new(NULL, 2);
+    aer_cm *q = aer_cm_new(&heap, 2);
     CHECK(q != NULL);
     aer_cm_model(z, 1); aer_cm_threshold(z, 0);
     CHECK(aer_cm_encode(z, in, 0, 0, N, buf, sizeof buf));
@@ -164,7 +165,7 @@ static void planning(void)
     CHECK(f + x == N && x == px && want == 0);              /* threshold 0 mixes only the misses */
     CHECK(!aer_cm_model(z, 4));
     aer_cm_free(z); aer_cm_free(q);
-    CHECK(!aer_cm_memory(12) && !aer_cm_memory(0x40) && aer_cm_memory(0x3b) && !aer_cm_new(NULL, 0xff));
+    CHECK(!aer_cm_memory(12) && !aer_cm_memory(0x40) && aer_cm_memory(0x3b) && !aer_cm_new(&heap, 0xff));
     CHECK(aer_cm_memory(0x3a) <= (size_t)112 << 20);        /* with a 128 MiB window this stays under 256 MiB */
 }
 int main(void)
