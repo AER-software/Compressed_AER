@@ -53,6 +53,7 @@ struct aer_cm {
     int16_t w2[256][8];
     uint16_t apm1[65536][45];
     uint16_t apm2[65536][45];
+    uint32_t fd[65536];                     /* flag predictor deep inside a match */
     uint32_t msm[4096];                  /* match bit predictor */
     uint16_t o0[256 * 256];              /* direct order-1 */
     uint32_t f1[4096], f3[16384], fx[5][1 << FTB];   /* flag predictors */
@@ -274,6 +275,7 @@ void aer_cm_reset(aer_cm *z)
         for (int j = 0; j < 45; j++) z->apm1[i][j] = z->apm2[i][j] = (uint16_t)squash((j - 22) * 128);
     for (int i = 0; i < 4096; i++) z->msm[i] = 0x80000000u;
     for (int i = 0; i < 65536; i++) z->o0[i] = 32768;
+    for (int i = 0; i < 65536; i++) z->fd[i] = 0xFF000000u;
     for (int i = 0; i < 4096; i++) z->f1[i] = 0xC0000000u;
     for (int i = 0; i < 16384; i++) z->f3[i] = 0xF0000000u;
     for (int k = 0; k < 5; k++) for (int i = 0; i < 1 << FTB; i++) z->fx[k][i] = 0xF0000000u;
@@ -565,6 +567,29 @@ INL void run(aer_cm *z, coder *cd, const uint8_t *base, uint8_t *wbase, uint32_t
     if (r.mptr && r.mptr - bias - lo >= start - lo) r.mptr = r.mlen = 0;
     for (uint32_t pos = start; pos < end; pos++) {
         const uint32_t ap = pos + bias;
+        /* Deep inside a clean match one probability is enough. */
+        if (r.mlen >= (uint32_t)DEEP && !r.miss) {
+            const uint32_t q = base[r.mptr - bias];
+            uint32_t *f = &z->fd[DC == 0 ? (uint32_t)lenb(r.mlen) : DC == 1 ? q << 8 | (r.c4 & 255) : DC == 2 ? (uint32_t)lenb(r.mlen) << 8 | q : (r.c4 * 0x2C1B3C6Du + q * 0x297A2D39u) >> 16];
+            const uint32_t p = sm_p(*f) < 65535 ? sm_p(*f) + 1 : 65535;
+            int hit;
+            if (dec) hit = dec_bit(&k, p);
+            else { hit = base[pos] == q; enc_bit(&k, hit, p); }
+            ACCT(2, hit, p);
+            sm_up(f, hit, DL);
+            z->mm[r.hs >> msh] = z->mm2[r.hl >> msh] = ap;
+            uint32_t c = q;
+            r.mptr++;
+            if (__builtin_expect(hit, 1)) { nflag++; r.mlen += r.mlen < 65535; }
+            else {
+                nfull++;
+                c = (uint32_t)code_byte(z, &r, &k, base, lo, pos, dec ? -1 : base[pos], (int)q, lenb(r.mlen) | 256, 0, ctxs);
+                r.mlen = 0; r.miss = 1; r.cool = 16;
+            }
+            if (dec) wbase[pos] = (uint8_t)c;
+            push(&r, c, ap + 1);
+            continue;
+        }
         uint32_t *ps = &z->mm[r.hs >> msh], *pl = &z->mm2[r.hl >> msh];
         if (r.mlen < (uint32_t)MSW) {
             try_match(&r, bias, base, lo, pos, *pl, 32 / LSH - LTOL);

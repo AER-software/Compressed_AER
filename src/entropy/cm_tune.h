@@ -114,3 +114,12 @@
 #ifndef PAIR
 #define PAIR 0xfff8f8
 #endif
+#ifndef DEEP
+#define DEEP 512
+#endif
+#ifndef DC
+#define DC 1
+#endif
+#ifndef DL
+#define DL 1023
+#endif
