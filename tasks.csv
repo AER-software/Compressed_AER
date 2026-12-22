@@ -1,7 +1,7 @@
 id,owner,session,branch,revision,depends,state,evidence,next
-A,math,t-1797952295-4,a-math,c02d153,contract C-0.2,active,proofs/,derive bounds and grammar proofs
+A,math,t-1797952295-4,a-math,c02d153,contract C-0.2,active,proofs/,derive bounds and grammar proofs (stage 1 merged)
 B,benchmark,t-1797952152-2,b-bench,2f43b94,,active,bench/ manifests/,corpus and reference table
-C,scalar LZ,t-1797952295-5,c-lz,c02d153,contract C-0.2,active,src/lz tests/lz,encoder and decoder
+C,scalar LZ,t-1797952295-5,c-lz,c02d153,contract C-0.2,active,src/lz tests/lz,encoder and decoder (M1 merged; M2 optimal parse next)
 D,reference decoder,t-1797952295-6,d-ref,c02d153,contract C-0.2,active,reference/ tests/conformance,decoder from spec only
 E,spacecraft,t-1797952152-3,e-space,2f43b94,,active,research/space,S0 and S1
 F,entropy and CM,t-1797952295-7,f-cm,c02d153,contract C-0.2,active,src/entropy tests/entropy,CM backend prototype
