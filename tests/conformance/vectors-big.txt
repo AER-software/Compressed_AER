@@ -1,0 +1,42 @@
+# Assembled at run time by run.sh because the contents are tens of megabytes.
+vec big-block-max         # Bmax = 2^24, longest match, distance beyond 2^24
+frame 3 25 0x3000040
+block R raw 64
++rand 64 5
+block . run 0x1000000
+hex 11
+out:fill 0x1000000 0x11
+block . lz 0x1000000
+{
+varint 1 0
+seqs 0,0x1000000,0x1000042   # distance 2^24 + 64: the first byte
+}
+out:copy 0x1000040 0x1000000
+block L lz 0x1000000
+{
+varint 2 0
+seqs 0,0xfffffd,0x2000002 0,3,0   # distance 2^25 = W, then R0
+}
+out:copy 0x2000000 0x1000000
+checksum
+
+vec big-literal-run
+frame 3 24 0x100000
+block RL lz 0x100000
+{
+varint 1 0xfffff
+m1 0x41
+seqs 0xffffc,3,3          # one literal remains: 0xffffc + 3 + 3 = 0x100002
+}
+err CORRUPT
+
+vec big-literal-run-ok
+frame 3 24 0x100000
+block RL lz 0x100000
+{
+varint 1 0xffffd
+m1 0x41
+seqs 0xffffc,3,3
+}
+out:fill 0x100000 0x41
+checksum

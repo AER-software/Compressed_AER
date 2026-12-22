@@ -1,0 +1,85 @@
+#!/bin/sh
+# Usage: run.sh AERC REF     conformance vectors and round trips. Use - to leave one of them out.
+# Exit code 0 only if every check passed.
+set -u
+LC_ALL=C; export LC_ALL
+[ $# -eq 2 ] || { echo "usage: run.sh AERC REF (- skips one)" >&2; exit 2; }
+aerc=$1 ref=$2
+here=$(cd "$(dirname "$0")" && pwd) || exit 2
+for x in "$aerc" "$ref"; do
+    [ "$x" = - ] || [ -x "$x" ] || { echo "not executable: $x" >&2; exit 2; }
+done
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/aerconf.XXXXXX") || exit 2
+trap 'rm -rf "$tmp"' EXIT
+trap 'exit 1' HUP INT TERM
+v=$tmp/v
+mkdir "$v" "$tmp/gen" || exit 2
+
+fails=0 checks=0
+fail() { fails=$((fails + 1)); echo "FAIL: $*" >&2; }
+
+${CC:-cc} -std=c17 -O2 "$here/mkvec.c" -o "$tmp/mkvec" || exit 2
+
+"$tmp/mkvec" -x "$here/vectors" "$v" || exit 2
+"$tmp/mkvec" -b "$here/vectors-big.txt" "$v" || exit 2
+echo "$(ls "$v"/*.aer | wc -l | tr -d ' ') vectors, including truncated prefixes and large ones"
+
+# check_ref NAME, check_aerc NAME: compare content, or the error name and a nonzero exit code
+check_ref() {
+    checks=$((checks + 1))
+    "$ref" "$v/$1.aer" > "$tmp/out" 2> "$tmp/msg"
+    rc=$?
+    if [ -f "$v/$1.out" ]; then
+        [ $rc -eq 0 ] || { fail "ref $1: exit $rc, $(cat "$tmp/msg")"; return; }
+        cmp -s "$tmp/out" "$v/$1.out" || fail "ref $1: wrong content"
+    else
+        [ $rc -ne 0 ] && [ "$(cat "$tmp/msg")" = "$(cat "$v/$1.err")" ] ||
+            fail "ref $1: expected $(cat "$v/$1.err"), got exit $rc, $(cat "$tmp/msg")"
+        [ ! -s "$tmp/out" ] || fail "ref $1: output in spite of an error"
+    fi
+}
+check_aerc() {
+    for cmd in unpack test; do
+        checks=$((checks + 1))
+        rm -f "$tmp/aout"
+        cp "$v/$1.aer" "$tmp/in.aer"             # keeps error words of the name out of messages
+        if [ $cmd = unpack ]; then "$aerc" unpack -o "$tmp/aout" "$tmp/in.aer" > /dev/null 2> "$tmp/msg"
+        else "$aerc" test "$tmp/in.aer" > /dev/null 2> "$tmp/msg"
+        fi
+        rc=$?
+        if [ -f "$v/$1.out" ]; then
+            [ $rc -eq 0 ] || { fail "aerc $cmd $1: exit $rc, $(cat "$tmp/msg")"; continue; }
+            [ $cmd = test ] || cmp -s "$tmp/aout" "$v/$1.out" || fail "aerc $cmd $1: wrong content"
+        else
+            want=$(cat "$v/$1.err")
+            [ $rc -ne 0 ] && [ $rc -lt 128 ] && grep -qw -- "$want" "$tmp/msg" ||
+                fail "aerc $cmd $1: expected $want, got exit $rc, $(cat "$tmp/msg")"
+            [ ! -e "$tmp/aout" ] || fail "aerc $cmd $1: left an output file in spite of an error"
+        fi
+    done
+}
+
+for f in "$v"/*.aer; do
+    name=$(basename "$f" .aer)
+    [ "$ref" = - ] || check_ref "$name"
+    [ "$aerc" = - ] || check_aerc "$name"
+done
+
+if [ "$aerc" != - ] && [ "$ref" != - ]; then
+    "$tmp/mkvec" -g "$tmp/gen" || exit 2
+    for level in default ${LEVELS:-0 1 5 9}; do
+        for f in "$tmp"/gen/*.raw; do
+            checks=$((checks + 1))
+            what="round trip $(basename "$f" .raw) level $level"
+            rm -f "$tmp/rt.aer"
+            if [ $level = default ]; then "$aerc" pack -o "$tmp/rt.aer" "$f" 2> "$tmp/msg"
+            else "$aerc" pack -L $level -o "$tmp/rt.aer" "$f" 2> "$tmp/msg"
+            fi || { fail "$what: pack failed, $(cat "$tmp/msg")"; continue; }
+            "$ref" "$tmp/rt.aer" > "$tmp/out" 2> "$tmp/msg" || { fail "$what: ref $(cat "$tmp/msg")"; continue; }
+            cmp -s "$tmp/out" "$f" || fail "$what: content differs"
+        done
+    done
+fi
+
+echo "$checks checks, $fails failures"
+[ $checks -gt 0 ] && [ $fails -eq 0 ]
