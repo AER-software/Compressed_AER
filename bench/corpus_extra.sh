@@ -18,8 +18,8 @@ for s in train val; do
 done
 D=$SCRATCH/dl/general; mkdir -p "$D" "$C/general"
 get() { [ -s "$D/$1" ] || curl -sSfL -m 500 -o "$D/$1" "$2" || echo "FAIL $1" >&2; }
-get silesia.zip https://sun.aei.polsl.pl/~sdeor/corpus/silesia.zip & get cantrbry.tar.gz https://corpus.canterbury.ac.nz/resources/cantrbry.tar.gz & get enwik8.zip https://mattmahoney.net/dc/enwik8.zip & wait
-[ -s "$C/general/enwik8" ] || { tar -xf "$D/silesia.zip" -C "$C/general"; mkdir -p "$D/c"; tar -xf "$D/cantrbry.tar.gz" -C "$D/c"; for f in $(cd "$D/c" && find . -type f); do cp "$D/c/$f" "$C/general/cant-${f##*/}"; done; tar -xf "$D/enwik8.zip" -C "$C/general"; }
+get silesia.zip https://sun.aei.polsl.pl/~sdeor/corpus/silesia.zip & get cantrbry.zip https://www.data-compression.info/files/corpora/canterburycorpus.zip & get enwik8.zip https://mattmahoney.net/dc/enwik8.zip & wait
+[ -s "$C/general/cant-alice29.txt" ] || { tar -xf "$D/silesia.zip" -C "$C/general"; mkdir -p "$D/c"; tar -xf "$D/cantrbry.zip" -C "$D/c"; for f in $(cd "$D/c" && find . -type f); do cp "$D/c/$f" "$C/general/cant-${f##*/}"; done; tar -xf "$D/enwik8.zip" -C "$C/general"; }
 echo "$head" > "$M/general.csv"
-for f in $(ls "$C/general"); do case $f in enwik8) p=enwik8 l='CC BY-SA (Wikipedia)' u=https://mattmahoney.net/dc/enwik8.zip;; cant-*) p=canterbury l='public research corpus' u=https://corpus.canterbury.ac.nz/;; *) p=silesia l='public research corpus' u=https://sun.aei.polsl.pl/~sdeor/corpus/silesia.zip;; esac
+for f in $(ls "$C/general"); do case $f in enwik8) p=enwik8 l='CC BY-SA (Wikipedia)' u=https://mattmahoney.net/dc/enwik8.zip;; cant-*) p=canterbury l='public research corpus' u=https://www.data-compression.info/files/corpora/canterburycorpus.zip;; *) p=silesia l='public research corpus' u=https://sun.aei.polsl.pl/~sdeor/corpus/silesia.zip;; esac
   row "$f" "$p" general "$C/general/$f" "$p/$f" descriptive-only "$l" "$u" unpack; done >> "$M/general.csv"

@@ -1,0 +1,13 @@
+gzip-9|1|gzip -9nc < >|gzip -dc < >
+bzip2-9|1|bzip2 -9c < >|bzip2 -dc < >
+xz-9e|1|xz -T1 -9ec < >|xz -T1 -dc < >
+xz-lc4-d128m|1|xz -T1 -c --lzma2=preset=9e,lc=4,pb=0,dict=128MiB,nice=273 < >|xz -T1 -dc < >
+zstd-3|1|zstd --single-thread -3 -q -f {i} -o {o}|zstd -d -q -f {i} -o {o}
+zstd-19|1|zstd --single-thread -19 -q -f {i} -o {o}|zstd -d -q -f {i} -o {o}
+zstd-22|1|zstd --single-thread --ultra -22 -q -f {i} -o {o}|zstd -d -q -f {i} -o {o}
+brotli-11|1|brotli -q 11 -w 24 -f -o {o} {i}|brotli -d -f -o {o} {i}
+7z-ppmd-o16-m192|1|{b}/7zz a -t7z -m0=PPMd:o=16:mem=192m -mmt=1 -mf=off -mhc=off -mtm=off -mtr=off -bd -y {o} {i}|{b}/7zz e -so -mmt=1 -bd {i} >
+bzip3-b48|1|{b}/bzip3 -e -f -b 48 {i} {o}|{b}/bzip3 -d -f {i} {o}
+bsc-b48-e2|1|{b}/bsc e {i} {o} -b48 -e2|{b}/bsc d {i} {o}
+kanzi-l7|1|{b}/kanzi -c -i {i} -o {o} -f -j 1 -v 0 -l 7 -b 32m|{b}/kanzi -d -i {i} -o {o} -f -j 1 -v 0
+kanzi-l8|1|{b}/kanzi -c -i {i} -o {o} -f -j 1 -v 0 -l 8 -b 64m|{b}/kanzi -d -i {i} -o {o} -f -j 1 -v 0
