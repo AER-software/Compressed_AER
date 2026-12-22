@@ -1,0 +1,160 @@
+openstack.log in 7999826 out 365043 x 0 m 6 A 0 cm-bytes 7999826 cpu 9.08s ns/cm-byte 1135
+  space/indent       529250       6335 bytes   0.096 bpc
+  newline             27001       1920 bytes   0.569 bpc
+  timestamp          594686      41601 bytes   0.560 bpc
+  hex id            1373396      10747 bytes   0.063 bpc
+  number            1447737     189383 bytes   1.047 bpc
+  path              1143669       4663 bytes   0.033 bpc
+  key                     0          0 bytes   0.000 bpc
+  word              2266841      99086 bytes   0.350 bpc
+  punctuation        617246      11292 bytes   0.146 bpc
+  ansi                    0          0 bytes   0.000 bpc
+  non-ascii               0          0 bytes   0.000 bpc
+  anchor list             0          0 bytes   0.000 bpc
+  after break 0-7         916849     147402 bytes
+  after break 8-31       2051899     165821 bytes
+  after break rest       5031078      51805 bytes
+openstack.log in 7999826 out 319781 x 255 m 6 A 0 cm-bytes 7999826 cpu 12.50s ns/cm-byte 1562
+  space/indent       529250       1781 bytes   0.027 bpc
+  newline             27001        464 bytes   0.138 bpc
+  timestamp          594686      36518 bytes   0.491 bpc
+  hex id            1373396       8956 bytes   0.052 bpc
+  number            1447737     173220 bytes   0.957 bpc
+  path              1143669       5051 bytes   0.035 bpc
+  key                     0          0 bytes   0.000 bpc
+  word              2266841      90501 bytes   0.319 bpc
+  punctuation        617246       3274 bytes   0.042 bpc
+  ansi                    0          0 bytes   0.000 bpc
+  non-ascii               0          0 bytes   0.000 bpc
+  anchor list             0          0 bytes   0.000 bpc
+  after break 0-7         916849     131360 bytes
+  after break 8-31       2051899     150645 bytes
+  after break rest       5031078      37760 bytes
+ci-ripgrep.log in 4496787 out 169630 x 0 m 6 A 0 cm-bytes 4496787 cpu 5.14s ns/cm-byte 1144
+  space/indent       197621       4570 bytes   0.185 bpc
+  newline             31113       2064 bytes   0.531 bpc
+  timestamp          805982      75583 bytes   0.750 bpc
+  hex id              32863      14331 bytes   3.489 bpc
+  number              50765       6166 bytes   0.972 bpc
+  path              1681923      23947 bytes   0.114 bpc
+  key                     0          0 bytes   0.000 bpc
+  word              1362794      35821 bytes   0.210 bpc
+  punctuation        275954       6045 bytes   0.175 bpc
+  ansi                57736       1078 bytes   0.149 bpc
+  non-ascii              36          9 bytes   1.971 bpc
+  anchor list             0          0 bytes   0.000 bpc
+  after break 0-7         659415      98655 bytes
+  after break 8-31       1300984      44665 bytes
+  after break rest       2536388      26294 bytes
+ci-ripgrep.log in 4496787 out 140073 x 255 m 6 A 0 cm-bytes 4496787 cpu 6.72s ns/cm-byte 1494
+  space/indent       197621       3176 bytes   0.129 bpc
+  newline             31113       1611 bytes   0.414 bpc
+  timestamp          805982      58483 bytes   0.580 bpc
+  hex id              32863      13677 bytes   3.329 bpc
+  number              50765       5260 bytes   0.829 bpc
+  path              1681923      22403 bytes   0.107 bpc
+  key                     0          0 bytes   0.000 bpc
+  word              1362794      29858 bytes   0.175 bpc
+  punctuation        275954       5041 bytes   0.146 bpc
+  ansi                57736        534 bytes   0.074 bpc
+  non-ascii              36         14 bytes   3.178 bpc
+  anchor list             0          0 bytes   0.000 bpc
+  after break 0-7         659415      79848 bytes
+  after break 8-31       1300984      37201 bytes
+  after break rest       2536388      23009 bytes
+linux.log in 2349686 out 73676 x 0 m 6 A 0 cm-bytes 2349686 cpu 2.35s ns/cm-byte 999
+  space/indent       300905       1970 bytes   0.052 bpc
+  newline             25567        548 bytes   0.171 bpc
+  timestamp          240272      22567 bytes   0.751 bpc
+  hex id               9367       1479 bytes   1.263 bpc
+  number             302122      27691 bytes   0.733 bpc
+  path                40631       1799 bytes   0.354 bpc
+  key                     0          0 bytes   0.000 bpc
+  word              1250810      15100 bytes   0.097 bpc
+  punctuation        179772       2499 bytes   0.111 bpc
+  ansi                    0          0 bytes   0.000 bpc
+  non-ascii             240          8 bytes   0.262 bpc
+  anchor list             0          0 bytes   0.000 bpc
+  after break 0-7         468743      32357 bytes
+  after break 8-31        999675      24564 bytes
+  after break rest        881268      16739 bytes
+linux.log in 2349686 out 55719 x 255 m 6 A 0 cm-bytes 2349686 cpu 3.05s ns/cm-byte 1298
+  space/indent       300905       1005 bytes   0.027 bpc
+  newline             25567        453 bytes   0.142 bpc
+  timestamp          240272      17200 bytes   0.573 bpc
+  hex id               9367       1218 bytes   1.041 bpc
+  number             302122      19506 bytes   0.517 bpc
+  path                40631       1751 bytes   0.345 bpc
+  key                     0          0 bytes   0.000 bpc
+  word              1250810      12869 bytes   0.082 bpc
+  punctuation        179772       1692 bytes   0.075 bpc
+  ansi                    0          0 bytes   0.000 bpc
+  non-ascii             240          9 bytes   0.291 bpc
+  anchor list             0          0 bytes   0.000 bpc
+  after break 0-7         468743      24408 bytes
+  after break 8-31        999675      18810 bytes
+  after break rest        881268      12486 bytes
+ghe-a.jsonl in 1499686 out 118877 x 0 m 6 A 0 cm-bytes 1499686 cpu 1.92s ns/cm-byte 1281
+  space/indent        20084       2874 bytes   1.145 bpc
+  newline               604         11 bytes   0.147 bpc
+  timestamp           20780       1159 bytes   0.446 bpc
+  hex id              68415      23857 bytes   2.790 bpc
+  number              47007      10126 bytes   1.723 bpc
+  path               595902      28130 bytes   0.378 bpc
+  key                245670       5417 bytes   0.176 bpc
+  word               249688      32163 bytes   1.030 bpc
+  punctuation        248602      14011 bytes   0.451 bpc
+  ansi                    0          0 bytes   0.000 bpc
+  non-ascii            2934       1113 bytes   3.036 bpc
+  anchor list             0          0 bytes   0.000 bpc
+  after break 0-7         178553      22951 bytes
+  after break 8-31        429235      40228 bytes
+  after break rest        891898      55682 bytes
+ghe-a.jsonl in 1499686 out 113505 x 255 m 6 A 0 cm-bytes 1499686 cpu 2.87s ns/cm-byte 1914
+  space/indent        20084       2753 bytes   1.096 bpc
+  newline               604         17 bytes   0.222 bpc
+  timestamp           20780       1128 bytes   0.434 bpc
+  hex id              68415      23278 bytes   2.722 bpc
+  number              47007       9917 bytes   1.688 bpc
+  path               595902      27732 bytes   0.372 bpc
+  key                245670       3266 bytes   0.106 bpc
+  word               249688      31989 bytes   1.025 bpc
+  punctuation        248602      12314 bytes   0.396 bpc
+  ansi                    0          0 bytes   0.000 bpc
+  non-ascii            2934       1096 bytes   2.990 bpc
+  anchor list             0          0 bytes   0.000 bpc
+  after break 0-7         178553      21571 bytes
+  after break 8-31        429235      38482 bytes
+  after break rest        891898      53436 bytes
+swesmith-a.jsonl in 1516364 out 114389 x 0 m 6 A 0 cm-bytes 1516364 cpu 2.11s ns/cm-byte 1390
+  space/indent       380689       6181 bytes   0.130 bpc
+  newline                10          6 bytes   4.451 bpc
+  timestamp            3123       1256 bytes   3.217 bpc
+  hex id               1212        946 bytes   6.241 bpc
+  number              83961      15510 bytes   1.478 bpc
+  path                62481       3146 bytes   0.403 bpc
+  key                   440         28 bytes   0.510 bpc
+  word               627653      63795 bytes   0.813 bpc
+  punctuation        356795      23507 bytes   0.527 bpc
+  ansi                    0          0 bytes   0.000 bpc
+  non-ascii               0          0 bytes   0.000 bpc
+  anchor list             0          0 bytes   0.000 bpc
+  after break 0-7         157603      22596 bytes
+  after break 8-31        349094      35915 bytes
+  after break rest       1009667      55863 bytes
+swesmith-a.jsonl in 1516364 out 113502 x 255 m 6 A 0 cm-bytes 1516364 cpu 2.98s ns/cm-byte 1963
+  space/indent       380689       6051 bytes   0.127 bpc
+  newline                10          8 bytes   6.189 bpc
+  timestamp            3123       1234 bytes   3.161 bpc
+  hex id               1212        920 bytes   6.073 bpc
+  number              83961      15437 bytes   1.471 bpc
+  path                62481       3094 bytes   0.396 bpc
+  key                   440         26 bytes   0.470 bpc
+  word               627653      63557 bytes   0.810 bpc
+  punctuation        356795      23159 bytes   0.519 bpc
+  ansi                    0          0 bytes   0.000 bpc
+  non-ascii               0          0 bytes   0.000 bpc
+  anchor list             0          0 bytes   0.000 bpc
+  after break 0-7         157603      22394 bytes
+  after break 8-31        349094      35588 bytes
+  after break rest       1009667      55505 bytes

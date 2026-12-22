@@ -1,0 +1,45 @@
+deb-bash.log,-A 512 -m 0,34818,341539,0.46s
+deb-coreutils.log,-A 512 -m 0,40038,485424,0.59s
+deb-nginx.log,-A 512 -m 0,23234,226533,0.31s
+gtk-ci.log,-A 512 -m 0,65731,1062271,1.32s
+hadoop.log,-A 512 -m 0,10049,236756,0.27s
+hpc.log,-A 512 -m 0,257742,7859280,7.60s
+zookeeper.log,-A 512 -m 0,112456,10401679,10.15s
+wikimedia.jsonl,-A 512 -m 0,507710,8315203,11.36s
+hermes.jsonl,-A 512 -m 0,471880,4100111,5.22s
+deb-bash.log,-A 512 -m 0 -x 8,33244,341539,0.37s
+deb-coreutils.log,-A 512 -m 0 -x 8,38684,485424,0.49s
+deb-nginx.log,-A 512 -m 0 -x 8,22367,226533,0.25s
+gtk-ci.log,-A 512 -m 0 -x 8,53722,1062271,1.04s
+hadoop.log,-A 512 -m 0 -x 8,8672,236756,0.22s
+hpc.log,-A 512 -m 0 -x 8,181352,7859280,6.46s
+zookeeper.log,-A 512 -m 0 -x 8,72861,10401679,8.47s
+wikimedia.jsonl,-A 512 -m 0 -x 8,503011,8315203,9.48s
+hermes.jsonl,-A 512 -m 0 -x 8,471376,4100111,5.37s
+deb-bash.log,-A 512 -m 0 -x 10,33007,341539,0.41s
+deb-coreutils.log,-A 512 -m 0 -x 10,38276,485424,0.54s
+deb-nginx.log,-A 512 -m 0 -x 10,22313,226533,0.29s
+gtk-ci.log,-A 512 -m 0 -x 10,51626,1062271,1.12s
+hadoop.log,-A 512 -m 0 -x 10,8448,236756,0.25s
+hpc.log,-A 512 -m 0 -x 10,171933,7859280,7.26s
+zookeeper.log,-A 512 -m 0 -x 10,69055,10401679,9.50s
+wikimedia.jsonl,-A 512 -m 0 -x 10,492704,8315203,11.30s
+hermes.jsonl,-A 512 -m 0 -x 10,471260,4100111,6.05s
+deb-bash.log,-A 512 -m 6 -x 10,32591,341539,0.49s
+deb-coreutils.log,-A 512 -m 6 -x 10,37268,485424,0.63s
+deb-nginx.log,-A 512 -m 6 -x 10,22053,226533,0.32s
+gtk-ci.log,-A 512 -m 6 -x 10,50993,1062271,1.27s
+hadoop.log,-A 512 -m 6 -x 10,8446,236756,0.30s
+hpc.log,-A 512 -m 6 -x 10,171360,7859280,8.18s
+zookeeper.log,-A 512 -m 6 -x 10,67637,10401679,10.62s
+wikimedia.jsonl,-A 512 -m 6 -x 10,458463,8315203,12.18s
+hermes.jsonl,-A 512 -m 6 -x 10,452012,4100111,7.66s
+deb-bash.log,-A 512 -m 6 -x 255,32297,341539,0.59s
+deb-coreutils.log,-A 512 -m 6 -x 255,37086,485424,0.82s
+deb-nginx.log,-A 512 -m 6 -x 255,21750,226533,0.40s
+gtk-ci.log,-A 512 -m 6 -x 255,49968,1062271,1.72s
+hadoop.log,-A 512 -m 6 -x 255,8397,236756,0.38s
+hpc.log,-A 512 -m 6 -x 255,170101,7859280,9.91s
+zookeeper.log,-A 512 -m 6 -x 255,65754,10401679,12.74s
+wikimedia.jsonl,-A 512 -m 6 -x 255,439037,8315203,16.99s
+hermes.jsonl,-A 512 -m 6 -x 255,447008,4100111,8.88s
