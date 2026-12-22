@@ -11,10 +11,15 @@ enum {
     POOL = 6,               /* cached matches per position, on average */
     MAX_FOUND = 64,
     LEN_PRICES = 1 << 11,   /* match lengths with a tabulated price */
-    KEEP = 64,              /* the last positions of a block enter the tree with the next block */
+    CHUNK_LOG = 12,         /* split points are multiples of this from the region start */
+    CHUNKS = UNIT >> CHUNK_LOG,
+    KEEP = 64,              /* the last positions of a region enter the tree with the next region,
+                               when the bytes that order them are known */
     SHORT = 48,             /* lengths up to this are all tried, */
     TAIL = 12,              /* and of longer matches the last few */
-    ONE = 64                /* price of one bit */
+    ONE = 64,               /* price of one bit */
+    BASE = 64 * ONE,        /* a path can cost less than its start by one run-length price at most */
+    SLACK = 7 * ONE         /* arrivals this much above the cheapest are dropped */
 };
 #define NEVER UINT32_MAX
 
@@ -29,12 +34,17 @@ typedef struct {
     uint32_t from;          /* arrival index at the origin */
 } arrival;
 
-typedef struct { uint32_t lit[256], sym[3][LZ_MAX_SYM + 1]; } table;
+typedef struct { uint32_t lit[256], sym[3][LZ_MAX_SYM + 1]; } table;    /* all uint32_t: summed as one array */
 
 typedef struct {
     table count, price;
+    lz_seq trial[UNIT / LZ_MIN_MATCH + 1];
     uint32_t len_price[LEN_PRICES];
-    uint32_t first[UNIT + 1];       /* matches of position i: pool[first[i] .. first[i+1]) */
+    uint32_t first[UNIT + 1];       /* matches of begin + i: pool[first[i] .. first[i+1]) */
+    uint32_t begin;                 /* the searched region is valid if z->region != 0 */
+    table chunk[CHUNKS], sum;
+    int planned;                    /* chunk and cut describe this region */
+    uint8_t cut[CHUNKS + 1];        /* a block ends before this chunk */
 } work;
 
 static uint32_t unit_for(uint32_t max_block) { return max_block < UNIT ? max_block : UNIT; }
@@ -43,7 +53,7 @@ static uint32_t unit_for(uint32_t max_block) { return max_block < UNIT ? max_blo
 size_t lz_opt_memory(const lz_tuning *t, uint32_t max_block) {
     size_t unit = unit_for(max_block);
     return sizeof(work) + (unit + 1) * t->arrivals * sizeof(arrival) +
-           (unit * POOL + MAX_FOUND) * sizeof(found);
+           (unit * POOL + MAX_FOUND + KEEP) * sizeof(found);
 }
 
 /* Reports matches of increasing length, each with its smallest distance, and adds i to the tree if
@@ -113,20 +123,22 @@ static uint32_t log2_fixed(uint32_t v) {
     return n * ONE + (f * ONE >> 16);
 }
 
+/* Code lengths for symbols in use, an entropy estimate for the others. */
 static void set_prices(uint32_t *price, const uint32_t *count, unsigned n, int extra) {
-    uint32_t total = 0;
-    for (unsigned s = 0; s < n; s++) total += count[s];
-    uint32_t top = log2_fixed(total + 1), most = LZ_MAX_CODE * ONE;
+    uint32_t total = 0, distinct = 0;
+    uint8_t len[256];
+    for (unsigned s = 0; s < n; s++) total += count[s], distinct += count[s] != 0;
+    uint32_t absent = log2_fixed(total + 1) + ONE;
+    if (absent > LZ_MAX_CODE * ONE) absent = LZ_MAX_CODE * ONE;
+    if (distinct > 1) lz_code_lengths(count, n, len);
     for (unsigned s = 0; s < n; s++) {
-        uint32_t p = count[s] ? top - log2_fixed(count[s]) : top + ONE;
-        if (p > most) p = most;
-        if (p < ONE / 4) p = ONE / 4;
+        uint32_t p = !count[s] ? absent : distinct > 1 ? len[s] * (uint32_t)ONE : ONE / 4;
         price[s] = p + (extra ? lz_bucket_bits(s) * ONE : 0);
     }
 }
-static void update_prices(work *w) {
-    set_prices(w->price.lit, w->count.lit, 256, 0);
-    for (int k = 0; k < 3; k++) set_prices(w->price.sym[k], w->count.sym[k], LZ_MAX_SYM + 1, 1);
+static void set_all_prices(work *w, const table *t) {
+    set_prices(w->price.lit, t->lit, 256, 0);
+    for (int k = 0; k < 3; k++) set_prices(w->price.sym[k], t->sym[k], LZ_MAX_SYM + 1, 1);
 }
 /* Guesses for the first pass of a stream. */
 static void cold_counts(work *w, const uint8_t *p, uint32_t n) {
@@ -170,25 +182,26 @@ static inline void arrive_all(const work *w, arrival *here, unsigned k, uint32_t
     }
 }
 
-/* Parses base[start..start+n) from the given state. Leaves the arrivals to be traced back. */
-static void run_pass(const aer_lz *z, work *w, arrival *a, const found *pool, const uint8_t *base,
+/* Parses base[start..start+n) from the given state with k arrivals per position. Leaves the arrivals to be traced back. */
+static void run_pass(const aer_lz *z, work *w, arrival *a, unsigned k, const found *pool, const uint8_t *base,
                      uint32_t lo, uint32_t start, uint32_t n, uint32_t ll, const uint32_t *reps) {
-    const unsigned k = z->t.arrivals;
     const uint32_t *pl = w->price.sym[0], *po = w->price.sym[2];
+    const uint32_t *first = w->first + (start - w->begin);
     for (uint32_t len = LZ_MIN_MATCH; len < LEN_PRICES; len++)
         w->len_price[len] = w->price.sym[1][lz_bucket(len - LZ_MIN_MATCH)];
     for (size_t i = 0; i < (size_t)(n + 1) * k; i++) a[i].cost = NEVER;
-    a[0] = (arrival){0, 0, 0, ll, {reps[0], reps[1], reps[2]}, 0};
+    a[0] = (arrival){BASE, 0, 0, ll, {reps[0], reps[1], reps[2]}, 0};
 
     for (uint32_t i = 0; i < n;) {
         arrival *here = a + (size_t)i * k;
         const uint8_t *cur = base + start + i;
-        const found *m = pool + w->first[i], *m_end = pool + w->first[i + 1];
+        const found *m = pool + first[i], *m_end = pool + first[i + 1];
         uint32_t room = n - i, far = 0, tried[8 * LZ_REPS];
         unsigned ntried = 0;
 
         for (unsigned j = 0; j < k && here[j].cost != NEVER; j++) {
             arrival *s = &here[j];
+            if (s->cost > here[0].cost + SLACK) break;
             if (i) {        /* complete the state from its origin */
                 const arrival *f = s->len ? &here[-(ptrdiff_t)s->len * k + s->from]
                                           : &here[-(ptrdiff_t)k + s->from];
@@ -220,6 +233,7 @@ static void run_pass(const aer_lz *z, work *w, arrival *a, const found *pool, co
         }
         for (uint32_t l = LZ_MIN_MATCH; m < m_end; m++) {
             uint32_t len = m->len < room ? m->len : room;
+            if (m->dist > start + i - lo) continue;     /* lo can move within a region */
             uint32_t c = here[0].cost + po[lz_bucket(m->dist + 2)] + pl[0];
             if (len >= z->t.nice) {
                 l = len;
@@ -233,9 +247,8 @@ static void run_pass(const aer_lz *z, work *w, arrival *a, const found *pool, co
 }
 
 /* Writes the best path to q and its statistics to w->count. */
-static uint32_t trace(const aer_lz *z, work *w, const arrival *a, const uint8_t *cur, uint32_t n,
+static uint32_t trace(work *w, const arrival *a, unsigned k, const uint8_t *cur, uint32_t n,
                       uint32_t ll, lz_seq *q, uint32_t *tail) {
-    const unsigned k = z->t.arrivals;
     uint32_t count = 0, i = n, from = 0;
     memset(&w->count, 0, sizeof w->count);
     *tail = 0;
@@ -267,50 +280,139 @@ static uint32_t trace(const aer_lz *z, work *w, const arrival *a, const uint8_t 
     return count;
 }
 
+/* The split plan and all but the last pass only settle the prices. */
+static unsigned early_arrivals(const aer_lz *z) { return z->t.arrivals < 2 ? z->t.arrivals : 2; }
+static arrival *arrivals_of(const aer_lz *z) { return (arrival *)((work *)z->opt + 1); }
+static found *pool_of(const aer_lz *z) {
+    return (found *)(arrivals_of(z) + (size_t)(unit_for(z->max_block) + 1) * z->t.arrivals);
+}
+
+/* Tree results for p in out[0..n), preceded by matches at positions from `last` on, which are not in
+   the tree yet. Those are nearer, so tree results only count if they are longer. */
+static unsigned add_recent(const uint8_t *base, uint32_t last, uint32_t p, uint32_t end, found *out,
+                           unsigned n) {
+    found near[KEEP], *t = out;
+    unsigned k = 0;
+    uint32_t best = LZ_MIN_MATCH - 1;
+    for (uint32_t d = 1; d <= p - last; d++) {
+        uint32_t len = match_len(base + p - d, base + p, base + end);
+        if (len > best) near[k++] = (found){best = len, d};
+    }
+    while (n && t->len <= best) t++, n--;
+    memmove(out + k, t, n * sizeof *t);
+    memcpy(out, near, k * sizeof *near);
+    return k + n;
+}
+
+/* Searches base[start..start+n) and caches all matches; they may extend up to end. */
+static void search_region(aer_lz *z, const uint8_t *base, uint32_t lo, uint32_t start, uint32_t n,
+                          uint32_t end) {
+    work *w = z->opt;
+    found *pool = pool_of(z);
+    const uint32_t last = end - start > KEEP ? end - KEEP : start;  /* added to the tree before this */
+    const uint32_t full = unit_for(z->max_block) * POOL;
+    uint32_t used = 0, skip = 0, skip_dist = 0;
+
+    if (z->next < lo) z->next = lo;
+    for (; z->next < start; z->next++) tree_search(z, base, lo, z->next, end, 1, NULL);
+    for (uint32_t i = 0; i < n; i++) {
+        uint32_t p = start + i;
+        int add = p < last && p >= z->next;
+        w->first[i] = used;
+        if (end - p < LZ_MIN_MATCH) continue;
+        if (i < skip) {     /* inside a long match: its rest, as a block may begin here */
+            if (add) tree_search(z, base, lo, p, end, 1, NULL);
+            if (used < full && skip - i >= LZ_MIN_MATCH) pool[used++] = (found){skip - i, skip_dist};
+        } else {
+            unsigned got = end - p < 4 ? 0 : tree_search(z, base, lo, p, end, add, pool + used);
+            if (p > last) got = add_recent(base, last, p, end, pool + used, got);
+            if (got && pool[used + got - 1].len >= z->t.nice) {
+                skip = i + pool[used + got - 1].len;
+                skip_dist = pool[used + got - 1].dist;
+            }
+            if (used + got > full) {    /* keep the longest match only, then none */
+                pool[used] = pool[used + got - 1];
+                got = used < full;
+            }
+            used += got;
+        }
+        if (add) z->next = p + 1;
+    }
+    w->first[n] = used;
+    w->begin = start;
+    w->planned = 0;
+    z->region = start + n;
+    if (z->top < start + n) z->top = start + n;
+}
+
+static void warm_up(aer_lz *z, const uint8_t *p, uint32_t n) {
+    work *w = z->opt;
+    if (z->warm) return;
+    cold_counts(w, p, n);
+    set_all_prices(w, &w->count);
+    z->warm = 1;
+}
+
+/* Estimated payload bits * ONE of the statistics in t, with its tables. */
+static uint64_t estimate(const table *t) {
+    const uint32_t *c = t->lit;
+    uint64_t cost = 0;
+    for (int k = 0; k < 4; k++) {
+        unsigned n = k ? LZ_MAX_SYM + 1 : 256;
+        uint32_t total = 0;
+        if (k) c = t->sym[k - 1];
+        for (unsigned s = 0; s < n; s++) {
+            if (!c[s]) continue;
+            total += c[s];
+            cost += 5 * ONE;        /* about one nibble in the table */
+            cost -= (uint64_t)c[s] * log2_fixed(c[s]);
+            if (k) cost += (uint64_t)c[s] * lz_bucket_bits(s) * ONE;
+        }
+        if (total) cost += (uint64_t)total * log2_fixed(total);
+    }
+    return cost;
+}
+
+static void add_table(table *to, const table *t) {
+    uint32_t *a = to->lit;
+    const uint32_t *b = t->lit;
+    for (size_t s = 0; s < sizeof *to / sizeof *a; s++) a[s] += b[s];
+}
+/* Prices from the trial parse behind the split plan. */
+static void sum_chunks(work *w, uint32_t pos, uint32_t n) {
+    memset(&w->sum, 0, sizeof w->sum);
+    for (uint32_t p = pos - w->begin; p < pos - w->begin + n; p += 1u << CHUNK_LOG)
+        add_table(&w->sum, &w->chunk[p >> CHUNK_LOG]);
+    set_all_prices(w, &w->sum);
+}
+
 uint32_t lz_parse_opt(aer_lz *z, const uint8_t *base, uint32_t lo, uint32_t start, uint32_t end) {
     work *w = z->opt;
-    const uint32_t unit = unit_for(LZ_MAX_BLOCK < z->max_block ? LZ_MAX_BLOCK : z->max_block);
-    arrival *a = (arrival *)(w + 1);
-    found *pool = (found *)(a + (size_t)(unit + 1) * z->t.arrivals);
-    const uint32_t last = end - start > KEEP ? end - KEEP : start;  /* added to the tree before this */
+    const uint32_t unit = unit_for(z->max_block);
+    arrival *a = arrivals_of(z);
     uint32_t reps[LZ_REPS], total = 0, ll = 0;
     memcpy(reps, lz_first_reps, sizeof reps);
 
-    for (uint32_t p = z->next; p < start; p++) tree_search(z, base, lo, p, end, 1, NULL);
-    if (z->next < start) z->next = start;
-
     for (uint32_t pos = start; pos < end;) {
-        uint32_t n = end - pos < unit ? end - pos : unit, used = 0, skip = 0;
-        for (uint32_t i = 0; i < n; i++) {
-            uint32_t p = pos + i;
-            int add = p < last && p >= z->next;
-            w->first[i] = used;
-            if (end - p < 4) continue;
-            if (i < skip) {
-                if (add) tree_search(z, base, lo, p, end, 1, NULL);
-            } else {
-                unsigned got = tree_search(z, base, lo, p, end, add, pool + used);
-                if (got && pool[used + got - 1].len >= z->t.nice) skip = i + pool[used + got - 1].len;
-                if (used + got > unit * POOL) {     /* full: keep the longest match only */
-                    pool[used] = pool[used + got - 1];
-                    got = used < unit * POOL;
-                }
-                used += got;
-            }
-            if (add) z->next = p + 1;
-        }
-        w->first[n] = used;
-
-        if (!z->warm) {
-            cold_counts(w, base + pos, n);
-            update_prices(w);
-            z->warm = 1;
-        }
-        uint32_t count = 0, tail = 0;
+        if (pos >= z->region || pos < w->begin)
+            search_region(z, base, lo, pos, end - pos < unit ? end - pos : unit, end);
+        uint32_t n = (end < z->region ? end : z->region) - pos, count = 0, tail = 0;
+        if (pos == start && w->planned) sum_chunks(w, pos, n);
+        else warm_up(z, base + pos, n);
+        uint64_t best = UINT64_MAX;
         for (unsigned pass = 0; pass < z->t.passes; pass++) {
-            run_pass(z, w, a, pool, base, lo, pos, n, ll, reps);
-            count = trace(z, w, a, base + pos, n, ll, z->seq + total, &tail);
-            update_prices(w);
+            uint32_t t, c;
+            unsigned k = pass + 1 < z->t.passes ? early_arrivals(z) : z->t.arrivals;
+            run_pass(z, w, a, k, pool_of(z), base, lo, pos, n, ll, reps);
+            c = trace(w, a, k, base + pos, n, ll, w->trial, &t);
+            uint64_t size = estimate(&w->count);
+            if (size < best) {
+                best = size;
+                count = c;
+                tail = t;
+                memcpy(z->seq + total, w->trial, c * sizeof w->trial[0]);
+            }
+            set_all_prices(w, &w->count);
         }
         for (uint32_t i = 0; i < count; i++) lz_use_offset(reps, z->seq[total + i].ofv);
         total += count;
@@ -323,4 +425,60 @@ uint32_t lz_parse_opt(aer_lz *z, const uint8_t *base, uint32_t lo, uint32_t star
         }
     }
     return total;
+}
+
+/* Cheapest partition of the region into runs of chunks, from the statistics of one trial parse. */
+static void plan_cuts(aer_lz *z, const uint8_t *base, uint32_t n, uint32_t nseq) {
+    work *w = z->opt;
+    const unsigned chunks = (n + (1u << CHUNK_LOG) - 1) >> CHUNK_LOG;
+    uint64_t best[CHUNKS + 1];
+    uint8_t from[CHUNKS + 1];
+
+    memset(w->chunk, 0, chunks * sizeof w->chunk[0]);
+    uint32_t pos = 0;
+    for (uint32_t i = 0; i <= nseq; i++) {
+        uint32_t stop = i < nseq ? pos + z->seq[i].ll : n;
+        for (; pos < stop; pos++) w->chunk[pos >> CHUNK_LOG].lit[base[w->begin + pos]]++;
+        if (i == nseq) break;
+        table *t = &w->chunk[pos >> CHUNK_LOG];
+        t->sym[0][lz_bucket(z->seq[i].ll)]++;
+        t->sym[1][lz_bucket(z->seq[i].ml - LZ_MIN_MATCH)]++;
+        t->sym[2][lz_bucket(z->seq[i].ofv)]++;
+        pos += z->seq[i].ml;
+    }
+    best[0] = 0;
+    for (unsigned j = 1; j <= chunks; j++) best[j] = UINT64_MAX;
+    for (unsigned i = 0; i < chunks; i++) {
+        memset(&w->sum, 0, sizeof w->sum);
+        for (unsigned j = i + 1; j <= chunks; j++) {
+            add_table(&w->sum, &w->chunk[j - 1]);
+            /* 40 bytes: headers, a cut match and the restart of the recent distances */
+            uint64_t cost = best[i] + estimate(&w->sum) + 40 * 8 * ONE;
+            if (cost < best[j]) best[j] = cost, from[j] = (uint8_t)i;
+        }
+    }
+    memset(w->cut, 0, sizeof w->cut);
+    for (unsigned j = chunks; j > 0; j = from[j]) w->cut[j] = 1;
+    w->planned = 1;
+}
+
+uint32_t lz_split_opt(aer_lz *z, const uint8_t *base, uint32_t lo, uint32_t start, uint32_t end) {
+    work *w = z->opt;
+    if (start >= z->region || start < w->begin) {
+        const uint32_t unit = unit_for(z->max_block);
+        uint32_t n = end - start < unit ? end - start : unit, tail;
+        search_region(z, base, lo, start, n, end);
+        warm_up(z, base + start, n);
+        uint32_t nseq = 0;
+        for (int pass = 0; pass < 1 + (z->t.passes > 2); pass++) {
+            run_pass(z, w, arrivals_of(z), early_arrivals(z), pool_of(z), base, lo, start, n, 0, lz_first_reps);
+            nseq = trace(w, arrivals_of(z), early_arrivals(z), base + start, n, 0, z->seq, &tail);
+            set_all_prices(w, &w->count);
+        }
+        plan_cuts(z, base, n, nseq);
+    }
+    unsigned j = ((start - w->begin) >> CHUNK_LOG) + 1;
+    while (!w->cut[j]) j++;
+    uint32_t cut = w->begin + (j << CHUNK_LOG);
+    return cut < z->region ? cut : z->region;
 }

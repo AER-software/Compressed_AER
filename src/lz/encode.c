@@ -10,9 +10,9 @@ static const lz_tuning levels[10] = {
     {17, 20, 32, 96, 2, 0, 0},
     {18, 22, 64, 128, 2, 0, 0},
     {18, 24, 32, 128, 0, 1, 1},
-    {19, 25, 64, 256, 0, 2, 2},
-    {20, 26, 128, 512, 0, 3, 3},
-    {21, 26, 512, 1024, 0, 6, 4},
+    {19, 25, 48, 192, 0, 2, 2},
+    {20, 26, 128, 512, 0, 2, 2},
+    {21, 26, 256, 512, 0, 6, 3},
 };
 
 #define BIAS_LIMIT (1u << 31)
@@ -81,12 +81,14 @@ void aer_lz_reset(aer_lz *z) {
     add_bias(z, z->top);
     z->next = z->top = 0;
     z->warm = 0;
+    z->region = 0;
 }
 
 void aer_lz_slide(aer_lz *z, uint32_t delta) {
     add_bias(z, delta);
     z->next = z->next > delta ? z->next - delta : 0;
     z->top = z->top > delta ? z->top - delta : 0;
+    z->region = 0;
 }
 
 /* Adds all positions before i. Requires i + 3 <= end. */
@@ -148,11 +150,11 @@ static match search(aer_lz *z, const uint8_t *base, uint32_t lo, uint32_t i, uin
 
 uint32_t lz_parse(aer_lz *z, const uint8_t *base, uint32_t lo, uint32_t start, uint32_t end,
                   const lz_seq **out) {
-    if (z->next < lo || z->next > start) z->next = lo;
-    z->top = end;
+    if (z->top < end) z->top = end;
     *out = z->seq;
     if (z->t.arrivals) return lz_parse_opt(z, base, lo, start, end);
 
+    if (z->next < lo || z->next > start) z->next = lo;
     uint32_t reps[LZ_REPS], n = 0, anchor = start, i = start;
     memcpy(reps, lz_first_reps, sizeof reps);
 
@@ -191,4 +193,8 @@ size_t aer_lz_encode(aer_lz *z, const uint8_t *base, uint32_t lo, uint32_t start
     const lz_seq *seq;
     uint32_t n = lz_parse(z, base, lo, start, end, &seq);
     return lz_emit(base + start, end - start, seq, n, z->scratch, dst, cap);
+}
+
+uint32_t aer_lz_split(aer_lz *z, const uint8_t *base, uint32_t lo, uint32_t start, uint32_t end) {
+    return z->t.arrivals ? lz_split_opt(z, base, lo, start, end) : end;
 }

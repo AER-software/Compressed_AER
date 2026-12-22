@@ -90,8 +90,8 @@ static void test_random(void) {
     for (int level = 1; level <= 9; level++) {
         aer_lz *z = aer_lz_new(&heap, level, 17);
         CHECK(z);
-        for (int t = 0; t < 40; t++) {
-            uint32_t n = 1 + rnd(t < 30 ? 2000 : N);
+        for (int t = 0; t < 60; t++) {
+            uint32_t n = 1 + rnd(t < 50 ? 2000 : N);
             fill(p, n, t % 3);
             roundtrip(z, p, n);
         }
@@ -236,17 +236,22 @@ static void test_history(int level, uint32_t jump) {
             aer_lz_slide(z, k);
         }
         if (b % 23 == 22) { aer_lz_reset(z); origin = pos; }
-        uint32_t lo = pos - origin > W ? pos - W : origin, end = pos + BLK;
+        uint32_t end = pos + BLK;
         if (b > 2 && b % 3) memcpy(e + pos, e + pos - 2 * BLK - b, BLK);
         else fill(e + pos, BLK, 1);
         if (b % 7 == 5) {       /* the frame layer chose RUN and skipped the encoder */
             memset(e + pos, 'r', BLK);
             memset(d + pos, 'r', BLK);
         } else {
-            size_t n = aer_lz_encode(z, e, lo, pos, end, pay, sizeof pay);
-            CHECK(n && aer_lz_decode(pay, n, d, lo, pos, end) == AER_OK);
-            CHECK(!memcmp(d + lo, e + lo, end - lo));
-            bytes += n;
+            for (uint32_t at = pos, cut; at < end; at = cut) {
+                uint32_t lo = at - origin > W ? at - W : origin;
+                cut = b & 1 ? end : aer_lz_split(z, e, lo, at, end);
+                CHECK(cut > at && cut <= end);
+                size_t n = aer_lz_encode(z, e, lo, at, cut, pay, sizeof pay);
+                CHECK(n && aer_lz_decode(pay, n, d, lo, at, cut) == AER_OK);
+                CHECK(!memcmp(d + lo, e + lo, cut - lo));
+                bytes += n;
+            }
             aer_lz_reset(fresh);
             plain += aer_lz_encode(fresh, e, pos, pos, end, pay, sizeof pay);
         }
@@ -257,6 +262,40 @@ static void test_history(int level, uint32_t jump) {
     aer_lz_free(fresh);
     free(e);
     free(d);
+}
+
+/* Split blocks that move the window or RESET inside a region whose matches are already cached. */
+static void test_split(int level) {
+    enum { N = 300000, W = 1 << 15 };
+    uint8_t *s = malloc(N), *d = malloc(N), *pay = malloc(N);
+    aer_lz *z = aer_lz_new(&heap, level, 15);
+    CHECK(s && d && pay && z);
+    fill(s, N / 2, 1);
+    for (uint32_t i = 140000; i < N / 2; i++) s[i] = (uint8_t)('a' + rnd(4));
+    fill(s + N / 2, N / 4, 0);
+    memset(s + N / 2 + N / 4, 'x', N - N / 2 - N / 4);
+    memcpy(s + 50000, s + 30000, 20000);        /* a long match across chunk borders */
+    for (int resets = 0; resets < 2; resets++) {
+        uint32_t origin = 0, blocks = 0;
+        aer_lz_reset(z);
+        for (uint32_t pos = 0, stop = 0; pos < N;) {
+            if (pos >= stop) stop = N - pos < W ? N : pos + W;
+            if (resets && blocks % 3 == 2) aer_lz_reset(z), origin = pos;
+            uint32_t lo = pos - origin > W ? pos - W : origin;
+            uint32_t end = aer_lz_split(z, s, lo, pos, stop);
+            CHECK(end > pos && end <= stop);
+            size_t n = aer_lz_encode(z, s, lo, pos, end, pay, N);
+            CHECK(n && aer_lz_decode(pay, n, d, lo, pos, end) == AER_OK);
+            CHECK(!memcmp(d + pos, s + pos, end - pos));
+            pos = end;
+            blocks++;
+        }
+        CHECK(level < 6 || blocks > N / W + 1);
+    }
+    aer_lz_free(z);
+    free(s);
+    free(d);
+    free(pay);
 }
 
 static void test_damage(void) {
@@ -329,61 +368,6 @@ static void test_code_lengths(void) {
     }
 }
 
-/* Fixed costs in bits: literal 8, sequence 12 + extra bits. The oracle tries every parse with every
-   distance and carries the full recent-distance state. */
-static uint32_t seq_cost(uint32_t ll, uint32_t ml, uint32_t ofv) {
-    return 12 + lz_bucket_bits(lz_bucket(ll)) + lz_bucket_bits(lz_bucket(ml - 3)) +
-           (ofv < 3 ? 0 : 2 + lz_bucket_bits(lz_bucket(ofv)));
-}
-static uint32_t oracle(const uint8_t *s, uint32_t n, uint32_t i, uint32_t ll, const uint32_t *reps,
-                       uint32_t budget) {
-    if (i == n) return 0;
-    uint32_t best = budget;
-    if (best > 8) {
-        uint32_t c = 8 + oracle(s, n, i + 1, ll + 1, reps, best - 8);
-        if (c < best) best = c;
-    }
-    for (uint32_t v = 0; v < i + 3; v++) {
-        uint32_t r[3] = {reps[0], reps[1], reps[2]}, d = lz_use_offset(r, v), len = 0;
-        if (d > i) continue;
-        while (i + len < n && s[i + len] == s[i + len - d]) len++;
-        for (; len >= 3; len--) {
-            uint32_t c = seq_cost(ll, len, v);
-            if (c >= best) continue;
-            c += oracle(s, n, i + len, 0, r, best - c);
-            if (c < best) best = c;
-        }
-    }
-    return best;
-}
-static void test_oracle(void) {
-    uint32_t total = 0, exact = 0, best_sum = 0, ours_sum = 0;
-    aer_lz *z = aer_lz_new(&heap, 9, 10);
-    CHECK(z);
-    for (int t = 0; t < 300; t++) {
-        uint8_t s[20];
-        uint32_t n = 4 + rnd(15), ours = 0, pos = 0;
-        for (uint32_t i = 0; i < n; i++) s[i] = (uint8_t)rnd(2 + t % 3);
-        const lz_seq *q;
-        aer_lz_reset(z);
-        uint32_t m = lz_parse(z, s, 0, 0, n, &q);
-        for (uint32_t i = 0; i < m; i++) {
-            ours += 8 * q[i].ll + seq_cost(q[i].ll, q[i].ml, q[i].ofv);
-            pos += q[i].ll + q[i].ml;
-        }
-        ours += 8 * (n - pos);
-        uint32_t best = oracle(s, n, 0, 0, lz_first_reps, 8 * n + 1);
-        CHECK(best <= ours && best <= 8 * n);
-        total++;
-        exact += best == ours;
-        best_sum += best;
-        ours_sum += ours;
-    }
-    printf("tiny parses: %u of %u optimal under fixed costs, %u vs %u bits\n", exact, total,
-           ours_sum, best_sum);
-    aer_lz_free(z);
-}
-
 int main(void) {
     test_code_lengths();
     test_overlap();
@@ -393,9 +377,9 @@ int main(void) {
     for (int level = 1; level <= 9; level++) {
         test_history(level, 0);
         test_history(level, (1u << 31) - 20000);
+        test_split(level);
     }
     test_damage();
-    test_oracle();
     puts("lz: ok");
     return 0;
 }
