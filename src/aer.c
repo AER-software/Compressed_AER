@@ -146,7 +146,8 @@ struct aer_enc {
     size_t olen, opos;
     uint64_t total;
     uint32_t since_reset;
-    int finishing;
+    int splitting;       /* start..fill is the rest of a block that aer_lz_split has cut */
+    int finishing;       /* 1 = finish was called, 2 = LAST was written */
     aer_status err;
     XXH64_state_t sum;
     aer_lz *lz;
@@ -276,6 +277,7 @@ static aer_status cm_plan(aer_enc *e, uint32_t lo, uint32_t start, uint32_t end,
     return AER_OK;
 }
 
+/* Encodes start..fill, or its first part. `last`: the input ends at fill. */
 static aer_status enc_block(aer_enc *e, int last) {
     hist *h = &e->h;
     size_t n = e->fill - h->start;
@@ -287,6 +289,11 @@ static aer_status enc_block(aer_enc *e, int last) {
         e->cm_live = e->cm_lost = 0;
     }
     e->since_reset++;
+    if (e->lz && n > 2)
+        n = aer_lz_split(e->lz, h->p, (uint32_t)hist_lo(h), (uint32_t)h->start, (uint32_t)e->fill) - h->start;
+    e->splitting = h->start + n < e->fill;
+    if (e->splitting) last = 0;
+    else if (last) e->finishing = 2;
     const uint8_t *x = h->p + h->start;
     uint8_t *o = e->obuf;
     unsigned type = T_RAW;
@@ -296,7 +303,7 @@ static aer_status enc_block(aer_enc *e, int last) {
         o[pos++] = x[0];
     } else if (e->p.level && n > 2) {
         /* Encode after the widest length field, then close the gap. */
-        uint32_t lo = (uint32_t)hist_lo(h), a = (uint32_t)h->start, b = (uint32_t)e->fill;
+        uint32_t lo = (uint32_t)hist_lo(h), a = (uint32_t)h->start, b = (uint32_t)(h->start + n);
         if (e->lz) comp = aer_lz_encode(e->lz, h->p, lo, a, b, o + 16, n - 1);
         else {
             aer_status st = cm_plan(e, lo, a, b, !e->cm_live);
@@ -317,7 +324,7 @@ static aer_status enc_block(aer_enc *e, int last) {
     if (e->cm_live && type == T_RAW) e->cm_lost = 1;
     if (type == T_RAW && n) { memcpy(o + pos, x, n); pos += n; }
     o[0] = (uint8_t)(type | (reset ? TAG_RESET : 0) | (last ? TAG_LAST : 0));
-    h->start = e->fill;
+    h->start += n;
     if (last && e->p.checksum) {
         uint32_t s = (uint32_t)XXH64_digest(&e->sum);
         for (int i = 0; i < 4; i++) o[pos++] = (uint8_t)(s >> (8 * i));
@@ -348,7 +355,7 @@ aer_status aer_enc_update(aer_enc *e, const void *in, size_t in_len, size_t *con
         size_t left = in_len - *consumed;
         if (!left) return AER_OK;
         /* A full block waits for one more byte, so that the final block can carry LAST. */
-        if (e->fill - e->h.start == e->block) {
+        if (e->splitting || e->fill - e->h.start == e->block) {
             if ((e->err = enc_block(e, 0)) != AER_OK) return e->err;
             continue;
         }
@@ -374,7 +381,7 @@ aer_status aer_enc_finish(aer_enc *e, void *out, size_t out_cap, size_t *produce
     for (;;) {
         *produced += drain(e, out ? (uint8_t *)out + *produced : NULL, out_cap - *produced);
         if (e->opos < e->olen) return AER_MORE;
-        if (e->finishing) return AER_OK;
+        if (e->finishing == 2) return AER_OK;
         e->finishing = 1;
         if ((e->err = enc_block(e, 1)) != AER_OK) return e->err;
     }

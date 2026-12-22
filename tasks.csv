@@ -1,11 +1,11 @@
 id,owner,session,branch,revision,depends,state,evidence,next
 A,math,t-1797952295-4,a-math,c02d153,contract C-0.2,verified,proofs/,derive bounds and grammar proofs (stage 1 merged)
 B,benchmark,t-1797952152-2,b-bench,2f43b94,,active,bench/ manifests/,corpus and reference table
-C,scalar LZ,t-1797952295-5,c-lz,c02d153,contract C-0.2,active,src/lz tests/lz,encoder and decoder (M2 merged; M3 running)
+C,scalar LZ,t-1797952295-5,c-lz,c02d153,contract C-0.2,verified,src/lz tests/lz,encoder and decoder (M2 merged; M3 running)
 D,reference decoder,t-1797952295-6,d-ref,c02d153,contract C-0.2,active,reference/ tests/conformance,decoder from spec only
 E,spacecraft,t-1797952152-3,e-space,2f43b94,,verified,research/space,S0 and S1
 F,entropy and CM,t-1797952295-7,f-cm,c02d153,contract C-0.2,active,src/entropy tests/entropy,CM backend prototype
 G,structure,t-1797957309-8,g-struct,,dev-smoke corpus,verified,research/structure,snapshot experiment
-H,performance,t-pending,h-perf,,CM integrated,active,research/perf,hot loop
+H,performance,t-1797976763-10,h-perf,,CM integrated,active,research/perf,hot loop
 I,audit,,i-audit,,G2,queued,audit/,independent rebuild
 L,lead framing and CLI,t-1797952012-c3f5a8,main,,,active,src/aer.c src/cli.c,frame layer

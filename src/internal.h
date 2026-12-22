@@ -22,6 +22,9 @@ aer_lz *aer_lz_new(const aer_allocator *a, int level, unsigned window_log);  /* 
 void aer_lz_free(aer_lz *z);
 void aer_lz_reset(aer_lz *z);
 void aer_lz_slide(aer_lz *z, uint32_t delta);
+/* End of the block that should begin at start, in (start, end]. Optional: a caller that uses it must
+   then encode exactly that block, and pass the same end until it is reached. */
+uint32_t aer_lz_split(aer_lz *z, const uint8_t *base, uint32_t lo, uint32_t start, uint32_t end);
 size_t aer_lz_encode(aer_lz *z, const uint8_t *base, uint32_t lo, uint32_t start, uint32_t end,
                      uint8_t *dst, size_t cap);
 /* Stateless between blocks. Uses only stack or fixed-size memory (< 64 KiB). */
