@@ -13,8 +13,6 @@ enum {
     LEN_PRICES = 1 << 11,   /* match lengths with a tabulated price */
     CHUNK_LOG = 12,         /* split points are multiples of this from the region start */
     CHUNKS = UNIT >> CHUNK_LOG,
-    KEEP = 64,              /* the last positions of a region enter the tree with the next region,
-                               when the bytes that order them are known */
     SHORT = 48,             /* lengths up to this are all tried, */
     TAIL = 12,              /* and of longer matches the last few */
     ONE = 64,               /* price of one bit */
@@ -53,11 +51,12 @@ static uint32_t unit_for(uint32_t max_block) { return max_block < UNIT ? max_blo
 size_t lz_opt_memory(const lz_tuning *t, uint32_t max_block) {
     size_t unit = unit_for(max_block);
     return sizeof(work) + (unit + 1) * t->arrivals * sizeof(arrival) +
-           (unit * POOL + MAX_FOUND + KEEP) * sizeof(found);
+           (unit * POOL + 2 * MAX_FOUND) * sizeof(found);
 }
 
 /* Reports matches of increasing length, each with its smallest distance, and adds i to the tree if
-   `add`. Requires i + 4 <= end. */
+   `add`. Requires i + 4 <= end, and i + nice <= end to add: the tree is ordered by the first `nice`
+   bytes, and the search skips common prefixes that only exist if that order is exact. */
 static unsigned tree_search(aer_lz *z, const uint8_t *base, uint32_t lo, uint32_t i, uint32_t end,
                             int add, found *out) {
     const uint8_t *cur = base + i, *stop = base + end;
@@ -287,16 +286,19 @@ static found *pool_of(const aer_lz *z) {
     return (found *)(arrivals_of(z) + (size_t)(unit_for(z->max_block) + 1) * z->t.arrivals);
 }
 
-/* Tree results for p in out[0..n), preceded by matches at positions from `last` on, which are not in
+/* Tree results for p in out[0..n), preceded by matches at positions from `from` on, which are not in
    the tree yet. Those are nearer, so tree results only count if they are longer. */
-static unsigned add_recent(const uint8_t *base, uint32_t last, uint32_t p, uint32_t end, found *out,
+static unsigned add_recent(const uint8_t *base, uint32_t from, uint32_t p, uint32_t end, found *out,
                            unsigned n) {
-    found near[KEEP], *t = out;
+    found near[MAX_FOUND], *t = out;
     unsigned k = 0;
     uint32_t best = LZ_MIN_MATCH - 1;
-    for (uint32_t d = 1; d <= p - last; d++) {
+    for (uint32_t d = 1; d <= p - from && best < end - p; d++) {
+        if (base[p - d + best] != base[p + best]) continue;
         uint32_t len = match_len(base + p - d, base + p, base + end);
-        if (len > best) near[k++] = (found){best = len, d};
+        if (len <= best) continue;
+        if (k == MAX_FOUND) k--;
+        near[k++] = (found){best = len, d};
     }
     while (n && t->len <= best) t++, n--;
     memmove(out + k, t, n * sizeof *t);
@@ -309,15 +311,15 @@ static void search_region(aer_lz *z, const uint8_t *base, uint32_t lo, uint32_t 
                           uint32_t end) {
     work *w = z->opt;
     found *pool = pool_of(z);
-    const uint32_t last = end - start > KEEP ? end - KEEP : start;  /* added to the tree before this */
+    const uint32_t ready = end >= z->t.nice ? end - z->t.nice + 1 : 0;     /* add only before this */
     const uint32_t full = unit_for(z->max_block) * POOL;
     uint32_t used = 0, skip = 0, skip_dist = 0;
 
     if (z->next < lo) z->next = lo;
-    for (; z->next < start; z->next++) tree_search(z, base, lo, z->next, end, 1, NULL);
+    for (; z->next < start && z->next < ready; z->next++) tree_search(z, base, lo, z->next, end, 1, NULL);
     for (uint32_t i = 0; i < n; i++) {
         uint32_t p = start + i;
-        int add = p < last && p >= z->next;
+        int add = p == z->next && p < ready;
         w->first[i] = used;
         if (end - p < LZ_MIN_MATCH) continue;
         if (i < skip) {     /* inside a long match: its rest, as a block may begin here */
@@ -325,7 +327,7 @@ static void search_region(aer_lz *z, const uint8_t *base, uint32_t lo, uint32_t 
             if (used < full && skip - i >= LZ_MIN_MATCH) pool[used++] = (found){skip - i, skip_dist};
         } else {
             unsigned got = end - p < 4 ? 0 : tree_search(z, base, lo, p, end, add, pool + used);
-            if (p > last) got = add_recent(base, last, p, end, pool + used, got);
+            if (z->next < p) got = add_recent(base, z->next, p, end, pool + used, got);
             if (got && pool[used + got - 1].len >= z->t.nice) {
                 skip = i + pool[used + got - 1].len;
                 skip_dist = pool[used + got - 1].dist;
