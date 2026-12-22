@@ -1,697 +1,309 @@
-/* Context-mixing codec: long matches are coded with one flag per byte, everything else bit by bit
-   with hashed bit histories, a two-layer logistic mixer and two adaptive probability maps.
-   Integer only. Prototype: tunables are globals when AER_CM_TUNE is defined. */
+/* Context-mixing block codec. A predicted match byte costs one binary flag; every other byte is coded bit
+   by bit from hashed bit histories, a two-layer logistic mixer and two adaptive probability maps.
+   Integer arithmetic only, so all platforms agree. The NEON kernels compute exactly what the scalar ones do. */
 #include "entropy/cm.h"
-#include <stdlib.h>
 #include <string.h>
-#if defined(__ARM_NEON) && !defined(AER_CM_SCALAR)
+#if defined(__ARM_NEON) && defined(__aarch64__) && !defined(AER_CM_SCALAR)
 #include <arm_neon.h>
 #define CM_NEON 1
 #endif
 
-#ifdef AER_CM_TUNE
-#include <stdio.h>
+#if defined(__has_feature)
+#if __has_feature(address_sanitizer)
+#define CM_CHECKED 1
 #endif
-#include "entropy/cm_tune.h"
-
-#define MAXC 24                          /* hashed contexts */
-#define MAXIN 32                         /* mixer inputs, multiple of 4 */
-#define NSET 4                           /* first-layer weight sets */
+#elif defined(__SANITIZE_ADDRESS__)
+#define CM_CHECKED 1
+#endif
+#ifdef CM_CHECKED                        /* instrumented and fully inlined code takes minutes to compile */
+#define INL static inline
+#define UNROLL
+#else
 #define INL static inline __attribute__((always_inline))
-#ifndef NOACCT
-#define NOACCT 0
+#define UNROLL _Pragma("GCC unroll 32")
 #endif
-#define PREFETCH(p) __builtin_prefetch(p)
 
-typedef struct { uint32_t x1, x2, x; const uint8_t *in, *in_end; uint8_t *out, *out_end; int full; } coder;
+enum {
+    MAXC = 20, MAXIN = 24,               /* contexts, mixer inputs */
+    NSET = 4,                            /* first-layer weight sets */
+    LIM = 2816,                          /* logistic domain is [-LIM, LIM), 256 = one nat */
+    NFLAG = 7, FXBITS = 18,              /* flag predictors */
+    DEEP = 512,                          /* match length from which one predictor is enough */
+    FC = 60                              /* decode cycles per flagged byte, for aer_cm_choose */
+};
+/* Contexts of each model as a bit mask; the count is a multiple of 4. */
+#define CTX0 0x002a2u
+#define CTX1 0x00fa6u
+#define CTX2 0x00fffu
+#define CTX3 0xfffffu
+static const uint32_t model_t[4] = {CTX0, CTX1, CTX2, CTX3};
+static const uint32_t mixed_cost[4] = {1900, 2050, 2600, 3400};
+
+typedef struct { uint32_t x1, x2, x; const uint8_t *in, *in_end; uint8_t *out, *out_end; int over; } coder;
 
 /* Everything derived from history. Kept in a local copy while a block runs. */
 typedef struct {
     uint32_t c4, c8;                     /* last eight bytes */
     uint32_t hs, hl;                     /* rolling hashes of the last 6 and 16 bytes */
-    uint32_t word, word1, word2;         /* hash of the current word and the two before it */
+    uint32_t word, word1, word2;         /* hash of the current word and of the two before it */
     uint32_t punct;                      /* hash of the non-word bytes of this line */
     uint32_t col, lstart, lprev;         /* column, absolute starts of this and the previous line */
-    uint32_t indent, first, abv;         /* leading blanks, first four bytes, byte above */
-    uint32_t mptr, mlen, miss, cool;     /* match: next position, length, recent misses, hits until one is forgiven */
-    uint32_t ncoded;
+    uint32_t indent, first;              /* leading blanks, first four bytes of the line */
+    uint32_t mptr, mlen, miss, cool;     /* match: position, length, recent misses, hits until one is forgiven */
+    uint32_t mixed;                      /* bytes mixed so far, saturating; sets the learning rate */
 } regs;
+
+typedef struct {
+    uint16_t sq[2 * LIM];                /* squash(x) for x = i - LIM */
+    int16_t st[4096];                    /* stretch(p) for p = 16 i + 8 */
+    uint32_t rec[1024];                  /* 2^17 / (2 n + 3) */
+    uint8_t nx[256][2];                  /* bit-history automaton */
+    uint16_t init[256];                  /* starting probability of each state */
+    uint8_t word[256];
+} tables;
 
 struct aer_cm {
     aer_allocator a;
-    void *raw;
-    unsigned cfg, ht_bits, mm_bits, thr; /* thr: flag bytes whose hit probability is >= thr / 256 */
-    uint64_t hist[256];                  /* probe: correct predictions by probability / 256 */
-    uint64_t nflag, nfull;               /* bytes flagged and bytes mixed since the last reset */
-    uint8_t *ht;                         /* 2^ht_bits bytes, 64-byte lines of four 16-byte slots */
-    uint32_t *mm;                        /* match table: hash -> position */
-    uint32_t *mm2;
-    uint32_t bias;                       /* absolute position = buffer position + bias */
+    unsigned cfg, ht_bits, mm_bits, thr;
+    uint8_t *ht;                         /* 2^ht_bits bytes: 64-byte lines of four 16-byte slots */
+    uint32_t *ms, *ml;                   /* absolute position by hash of the last 6 and 16 bytes */
+    uint32_t bias;                       /* absolute position = buffer position + bias; 0 means none */
     regs r;
-    /* adaptive parts */
+    uint64_t nflag, nfull, hist[256];    /* probe counts; hist: right predictions by probability / 256 */
+    tables t;
     uint16_t sm[MAXC][256];              /* state -> probability */
     int16_t w1[NSET][2048][MAXIN];
     int16_t w2[256][8];
-    uint16_t apm1[65536][45];
-    uint16_t apm2[65536][45];
-    uint32_t fd[65536];                     /* flag predictor deep inside a match */
-    uint32_t msm[4096];                  /* match bit predictor */
-    uint16_t o0[256 * 256];              /* direct order-1 */
-    uint16_t f1[4096], f3[16384], fx[5][1 << FTB];   /* flag predictors */
-    int16_t fw[64][8];
-    double bits[4];
+    uint16_t apm1[65536][45], apm2[65536][45];
+    uint32_t msm[4096];                  /* bit predictor of the match byte: 22-bit probability, 10-bit count */
+    uint16_t o1[65536];                  /* direct order-1 probabilities */
+    uint32_t fd[65536];                  /* flag predictor deep inside a match */
+    uint16_t f0[256], f1[8192], fx[5][1 << FXBITS];
+    int16_t fw[32][8];
 };
 
 /* ---- fixed tables ---- */
-static uint16_t sq_t[5632];              /* squash(x) for x = i-2816, 16-bit probability */
-static int16_t st_t[4096];               /* stretch(p) for p = 16i+8 */
-static uint8_t nx_t[256][2], word_t[256];
-static uint16_t sp_t[256];               /* initial probability per state */
-static uint32_t rec_t[1024];
-static int nstates;
-static int tables_ready;
-
-static int bound_t[8];
-static void make_states(void)
+static void make_states(tables *t)
 {
-    typedef struct { int n0, n1, h; } st;
-    static st s[1024];
-    bound_t[0] = B0; bound_t[1] = B1; bound_t[2] = B2; bound_t[3] = B3; bound_t[4] = B4; bound_t[5] = B5;
-    bound_t[6] = 0; bound_t[7] = 0;
+    static const uint8_t bound[6] = {40, 24, 9, 6, 5, 5};
+    struct { int n[2], last; } s[256] = {{{0, 0}, 0}};
     int n = 1;
-    s[0] = (st){0, 0, 1};
-    for (int i = 0; i < n; i++)
+    for (int i = 0; i < n; i++) {
         for (int y = 0; y < 2; y++) {
-            int c[2] = {s[i].n0, s[i].n1};
-            int tot = c[0] + c[1];
-            c[y]++;
-            int o = c[1 - y];
-            if (o > 2) { int l = 0; while (o >> (l + 1)) l++; o = l + 1 + (o > DISC); }
-            int lo = c[y] < o ? c[y] : o, hi = bound_t[lo > 5 ? 5 : lo];
-            if (c[y] > hi) c[y] = hi;
+            int c = s[i].n[y] + 1, o = s[i].n[1 - y];
+            if (o > 2) o = (o > 3) + (o > 7) + (o > 15) + (o > 31) + 2 + (o > 12);
+            const int lo = c < o ? c : o, hi = bound[lo > 5 ? 5 : lo];
+            if (c > hi) c = hi;
             if (o > hi) o = hi;
-            c[1 - y] = o;
-            int h = tot + 1 <= HBITS && c[0] + c[1] == tot + 1 ? s[i].h * 2 + y : (c[0] && c[1] ? y : 0);
+            const int last = c && o ? y : 0;
             int j = 0;
-            while (j < n && !(s[j].n0 == c[0] && s[j].n1 == c[1] && s[j].h == h)) j++;
-            if (j == n) { if (n < 1023) n++; s[j] = (st){c[0], c[1], h}; }
-            if (i < 256) nx_t[i][y] = (uint8_t)j;
+            while (j < n && !(s[j].n[y] == c && s[j].n[1 - y] == o && s[j].last == last)) j++;
+            if (j == n) { s[n].n[y] = c; s[n].n[1 - y] = o; s[n++].last = last; }
+            t->nx[i][y] = (uint8_t)j;
         }
-    nstates = n;
-    for (int i = 0; i < 256 && i < n; i++)
-        sp_t[i] = (uint16_t)(((s[i].n1 * 2 + 1) * 65536u) / (unsigned)(2 * (s[i].n0 + s[i].n1) + 2));
+        t->init[i] = (uint16_t)((uint32_t)(s[i].n[1] * 2 + 1) * 65536u / (uint32_t)(2 * (s[i].n[0] + s[i].n[1]) + 2));
+    }
 }
-
-INL int is_word(uint32_t c) { return (c - '0' < 10u) || ((c | 32) - 'a' < 26u) || c == '_' || c >= 128; }
-static void make_tables(void)
+static void make_tables(tables *t)
 {
-    if (tables_ready) return;
     uint64_t e = 1u << 30;               /* e^(-i/256) in Q30 */
-    for (int i = 0; i <= 2816; i++) {
-        uint32_t p = (uint32_t)((e * 65536 + ((1u << 30) + e) / 2) / ((1u << 30) + e));
-        if (p < 1) p = 1;
-        sq_t[2816 - i] = (uint16_t)p;
-        if (i < 2816) sq_t[2816 + i] = (uint16_t)(65536 - p);
-        e = (e * 4278222862u + (1u << 31)) >> 32;    /* round(2^32 e^(-1/256)) */
+    for (int i = 0; i <= LIM; i++) {
+        const uint32_t p = (uint32_t)((e * 65536 + ((1u << 30) + e) / 2) / ((1u << 30) + e));
+        t->sq[LIM - i] = (uint16_t)p;
+        if (i < LIM) t->sq[LIM + i] = (uint16_t)(65536 - p);
+        e = (e * 4278222862u + (1u << 31)) >> 32;       /* times e^(-1/256) */
     }
-    int x = 0;
-    for (int i = 0; i < 4096; i++) {
-        while (x < 5631 && sq_t[x] < 16 * i + 8) x++;
-        st_t[i] = (int16_t)(x - 2816);
+    for (int i = 0, x = 0; i < 4096; i++) {
+        while (t->sq[x] < 16 * i + 8) x++;
+        t->st[i] = (int16_t)(x - LIM);
     }
-    for (int i = 0; i < 1024; i++) rec_t[i] = (uint32_t)(65536 * 2 / (2 * i + 3));
-    for (uint32_t c = 0; c < 256; c++) word_t[c] = (uint8_t)is_word(c);
-    make_states();
-    tables_ready = 1;
+    for (uint32_t i = 0; i < 1024; i++) t->rec[i] = (1u << 17) / (2 * i + 3);
+    for (uint32_t c = 0; c < 256; c++)
+        t->word[c] = c - '0' < 10u || (c | 32) - 'a' < 26u || c == '_' || c >= 128;
+    make_states(t);
 }
-INL uint32_t squash(int x)
-{
-    if (x > 2815) x = 2815;
-    if (x < -2816) x = -2816;
-    return sq_t[x + 2816];
-}
-INL int stretch(uint32_t p16) { return st_t[p16 >> 4]; }
+INL uint32_t squash(const tables *t, int x) { return t->sq[x + LIM]; }
+INL int stretch(const tables *t, uint32_t p16) { return t->st[p16 >> 4]; }
+INL uint64_t lane(int v, int i) { return (uint64_t)(uint16_t)v << (16 * i); }
 
-/* 22-bit probability, 10-bit count. */
-INL void sm_up(uint32_t *s, int y, uint32_t limit)
+INL void counter_up(const tables *t, uint32_t *s, int y)       /* rate 1/(n + 1.5), n <= 1023 */
 {
-    uint32_t v = *s, n = v & 1023;
+    const uint32_t v = *s, n = v & 1023;
     int32_t p = (int32_t)(v >> 10);
-    p += (int32_t)(((int64_t)((y << 22) - p) * rec_t[n]) >> 16);     /* stays in [0, 2^22) */
-    *s = (uint32_t)p << 10 | (n < limit ? n + 1 : n);
+    p += (int32_t)(((int64_t)((y << 22) - p) * t->rec[n]) >> 16);
+    *s = (uint32_t)p << 10 | (n < 1023 ? n + 1 : n);
 }
-INL uint32_t sm_p(uint32_t v) { return v >> 16; }
+INL void shift_up(uint16_t *s, int y, int rate) { *s = (uint16_t)(*s + (((-y & 65535) - *s) >> rate)); }
 
-
-/* ---- arithmetic coder ---- */
-INL void enc_bit(coder *c, int y, uint32_t p)
+/* ---- binary arithmetic coder; p = P(1) in 1..65535 ---- */
+INL void enc_bit(coder *c, uint32_t y, uint32_t p)
 {
-    uint32_t mid = c->x1 + (uint32_t)(((uint64_t)(c->x2 - c->x1) * p) >> 16);
+    const uint32_t mid = c->x1 + (uint32_t)(((uint64_t)(c->x2 - c->x1) * p) >> 16);
     if (y) c->x2 = mid; else c->x1 = mid + 1;
     while (((c->x1 ^ c->x2) >> 24) == 0) {
-        if (c->out == c->out_end) c->full = 1; else *c->out++ = (uint8_t)(c->x2 >> 24);
+        if (c->out == c->out_end) c->over = 1; else *c->out++ = (uint8_t)(c->x2 >> 24);
         c->x1 <<= 8; c->x2 = c->x2 << 8 | 255;
     }
 }
-INL int dec_bit(coder *c, uint32_t p)
+INL uint32_t next_byte(coder *c) { if (c->in < c->in_end) return *c->in++; c->over++; return 0; }
+INL uint32_t dec_bit(coder *c, uint32_t p)
 {
-    uint32_t mid = c->x1 + (uint32_t)(((uint64_t)(c->x2 - c->x1) * p) >> 16);
-    int y = c->x <= mid;
+    const uint32_t mid = c->x1 + (uint32_t)(((uint64_t)(c->x2 - c->x1) * p) >> 16);
+    const uint32_t y = c->x <= mid;
     if (y) c->x2 = mid; else c->x1 = mid + 1;
     while (((c->x1 ^ c->x2) >> 24) == 0) {
-        c->x1 <<= 8; c->x2 = c->x2 << 8 | 255;
-        c->x = c->x << 8 | (c->in < c->in_end ? *c->in++ : 0);
+        c->x1 <<= 8; c->x2 = c->x2 << 8 | 255; c->x = c->x << 8 | next_byte(c);
     }
     return y;
 }
-#ifdef AER_CM_TUNE
-#include <math.h>
-#define ACCT(k, y, p) if (!dec && !NOACCT) (z->bits[k] -= log2(((y) ? (double)(p) : 65536.0 - (p)) / 65536.0))
-#else
-#define ACCT(k, y, p) ((void)0)
-#endif
 
-/* ---- mixer kernels: inputs Q8 in [-2816, 2815], weights int16 in Q14 ---- */
-#define WQ 14
-/* Inputs travel in registers: assembling them from narrow stores would defeat store forwarding. */
+/* The shortest tail that lands in [x1, x2] when followed by zero bytes: returns its length, sets its value. */
+static int coder_tail(const coder *c, uint32_t *v)
+{
+    for (int k = 0;; k++) {
+        const uint64_t unit = (uint64_t)1 << (32 - 8 * k), t = (c->x1 + unit - 1) / unit * unit;
+        if (t <= c->x2) { *v = (uint32_t)t; return k; }  /* at the latest for k = 4, where t = x1 */
+    }
+}
+
+/* ---- mixer: inputs in the logistic domain, weights Q14 ----
+   Inputs travel in registers: assembling them from narrow stores would defeat store forwarding. */
 #ifdef CM_NEON
 typedef int16x8_t vec8;
-INL vec8 v_load(const int16_t *p) { return vld1q_s16(p); }
 INL vec8 v_join(uint64_t lo, uint64_t hi) { return vcombine_s16(vcreate_s16(lo), vcreate_s16(hi)); }
 #else
 typedef struct { int16_t e[8]; } vec8;
-INL vec8 v_load(const int16_t *p) { vec8 v; memcpy(&v, p, 16); return v; }
 INL vec8 v_join(uint64_t lo, uint64_t hi)
 {
     vec8 v;
-    for (int i = 0; i < 4; i++) { v.e[i] = (int16_t)(lo >> 16 * i); v.e[i + 4] = (int16_t)(hi >> 16 * i); }
+    for (int i = 0; i < 4; i++) { v.e[i] = (int16_t)(uint16_t)(lo >> 16 * i); v.e[i + 4] = (int16_t)(uint16_t)(hi >> 16 * i); }
     return v;
 }
 #endif
-INL int clampx(int64_t s) { return s > 2815 ? 2815 : s < -2816 ? -2816 : (int)s; }
-INL int dot(const vec8 *x, const int16_t *w, int n)        /* n a multiple of 8, at most 64 */
+INL int clampx(int32_t s) { return s > LIM - 1 ? LIM - 1 : s < -LIM ? -LIM : (int)s; }
+/* The inputs of a model satisfy sum |x| < 2^16, so 32-bit sums cannot overflow. n is a multiple of 8. */
+INL int dot(const vec8 *x, const int16_t *w, int n)
 {
 #ifdef CM_NEON
-    int32x4_t a = vdupq_n_s32(0), b = a;
-#pragma clang loop unroll(full)
-    for (int i = 0; i < n; i += 8) {
-        int16x8_t xv = x[i / 8], wv = vld1q_s16(w + i);
-        a = vmlal_s16(a, vget_low_s16(xv), vget_low_s16(wv));
-        b = vmlal_high_s16(b, xv, wv);
+    int32x4_t a = vdupq_n_s32(0);
+    UNROLL for (int i = 0; i < n; i += 8) {
+        const int16x8_t wv = vld1q_s16(w + i);
+        a = vmlal_high_s16(vmlal_s16(a, vget_low_s16(x[i / 8]), vget_low_s16(wv)), x[i / 8], wv);
     }
-    int64_t s = vaddvq_s64(vpadalq_s32(vpaddlq_s32(a), b));
+    return clampx(vaddvq_s32(a) >> 14);
 #else
-    int64_t s = 0;
+    int32_t s = 0;
     for (int i = 0; i < n; i++) s += x[i / 8].e[i % 8] * w[i];
+    return clampx(s >> 14);
 #endif
-    return clampx(s >> WQ);
 }
-/* Four rows at once. The inputs of a model satisfy sum |x| < 2^16, so 32-bit sums cannot overflow. */
-INL vec8 dot4(const vec8 *x, int16_t *const *w, int n, int16_t *o)      /* also returns o */
+/* Four rows at once; results in lanes 0..3, the rest 0. */
+INL vec8 dot4(const vec8 *x, int16_t *const *w, int n)
 {
 #ifdef CM_NEON
     int32x4_t a[4];
-    for (int k = 0; k < 4; k++) a[k] = vdupq_n_s32(0);
-#pragma clang loop unroll(full)
-    for (int i = 0; i < n; i += 8) {
-        int16x8_t xv = x[i / 8];
-#pragma clang loop unroll(full)
-        for (int k = 0; k < 4; k++) {
-            int16x8_t wv = vld1q_s16(w[k] + i);
-            a[k] = vmlal_high_s16(vmlal_s16(a[k], vget_low_s16(xv), vget_low_s16(wv)), xv, wv);
+    UNROLL for (int k = 0; k < 4; k++) {
+        a[k] = vdupq_n_s32(0);
+        UNROLL for (int i = 0; i < n; i += 8) {
+            const int16x8_t wv = vld1q_s16(w[k] + i);
+            a[k] = vmlal_high_s16(vmlal_s16(a[k], vget_low_s16(x[i / 8]), vget_low_s16(wv)), x[i / 8], wv);
         }
     }
-    int32x4_t s = vpaddq_s32(vpaddq_s32(a[0], a[1]), vpaddq_s32(a[2], a[3]));
-    int16x4_t t = vmin_s16(vmax_s16(vqmovn_s32(vshrq_n_s32(s, WQ)), vdup_n_s16(-2816)), vdup_n_s16(2815));
-    vst1_s16(o, t);
+    const int32x4_t s = vpaddq_s32(vpaddq_s32(a[0], a[1]), vpaddq_s32(a[2], a[3]));
+    const int16x4_t t = vmin_s16(vmax_s16(vqshrn_n_s32(s, 14), vdup_n_s16(-LIM)), vdup_n_s16(LIM - 1));
     return vcombine_s16(t, vdup_n_s16(0));
 #else
-    for (int k = 0; k < 4; k++) o[k] = (int16_t)dot(x, w[k], n);
-    return v_load(o);
+    uint64_t v = 0;
+    for (int k = 0; k < 4; k++) v |= lane(dot(x, w[k], n), k);
+    return v_join(v, 0);
 #endif
 }
-/* w += round(x * e / 2^15), saturating; |e| < 2^15 */
+INL int v_get(vec8 v, int k)
+{
+#ifdef CM_NEON
+    int16_t e[8];
+    vst1q_s16(e, v);
+    return e[k];
+#else
+    return v.e[k];
+#endif
+}
+/* w += (x e + 2^14) >> 15, saturating; |e| < 2^15 */
 INL void train(const vec8 *x, int16_t *w, int n, int e)
 {
 #ifdef CM_NEON
-    int16x8_t ev = vdupq_n_s16((int16_t)e);
-#pragma clang loop unroll(full)
-    for (int i = 0; i < n; i += 8)
+    const int16x8_t ev = vdupq_n_s16((int16_t)e);
+    UNROLL for (int i = 0; i < n; i += 8)
         vst1q_s16(w + i, vqaddq_s16(vld1q_s16(w + i), vqrdmulhq_s16(x[i / 8], ev)));
 #else
     for (int i = 0; i < n; i++) {
-        int v = w[i] + ((x[i / 8].e[i % 8] * e + (1 << 14)) >> 15);
+        const int v = w[i] + ((x[i / 8].e[i % 8] * e + (1 << 14)) >> 15);
         w[i] = (int16_t)(v > 32767 ? 32767 : v < -32768 ? -32768 : v);
     }
 #endif
 }
 
 /* ---- memory ---- */
+static size_t body_size(unsigned ht_bits, unsigned mm_bits) { return ((size_t)1 << ht_bits) + ((size_t)8 << mm_bits); }
+static unsigned mm_bits_for(unsigned ht_bits) { return ht_bits > 24 ? 22 : ht_bits - 2; }
 size_t aer_cm_memory(unsigned cfg)
 {
-    if (cfg >> 6) return 0;
-    unsigned hb = 16 + (cfg & 15);
-    if (hb > 27) return 0;
-    return sizeof(struct aer_cm) + ((size_t)1 << hb) + ((size_t)8 << (hb > 24 ? 22 : hb - 2)) + 128;
+    if (cfg >> 6 || (cfg & 15) > 11) return 0;
+    const unsigned hb = 16 + (cfg & 15);
+    return sizeof(aer_cm) + body_size(hb, mm_bits_for(hb)) + 128;
 }
-static const uint32_t model_t[] = {CTX0, CTX1, CTX2, CTX3};
+unsigned aer_cm_size_code(uint64_t n)
+{
+    unsigned c = 0;
+    while (c < 10 && ((uint64_t)1 << (16 + c)) < n * 4) c++;
+    return c;
+}
 void aer_cm_reset(aer_cm *z)
 {
     const int nc = __builtin_popcount(model_t[z->cfg >> 4]);
-    memset(z->ht, 0, (size_t)1 << z->ht_bits);
-    memset(z->mm, 0, (size_t)4 << z->mm_bits);
-    memset(z->mm2, 0, (size_t)4 << z->mm_bits);
+    memset(z->ht, 0, body_size(z->ht_bits, z->mm_bits));     /* also clears ms and ml, which follow it */
     memset(&z->r, 0, sizeof z->r);
-    z->nflag = z->nfull = 0;
     memset(z->hist, 0, sizeof z->hist);
-    z->bias = 1;                         /* absolute position 0 means "none" */
-    for (int i = 0; i < MAXC; i++)
-        for (int j = 0; j < 256; j++) {
-            z->sm[i][j] = j ? sp_t[j] : 32768;
-        }
-    for (int k = 0; k < NSET; k++)
-        for (int i = 0; i < 2048; i++)
-            for (int j = 0; j < MAXIN; j++) z->w1[k][i][j] = (int16_t)((j < nc ? W0A : j < nc + 4 ? W0M : 0) << 4);
-    for (int i = 0; i < 256; i++) for (int j = 0; j < 8; j++) z->w2[i][j] = j < NSET ? 16384 / NSET : 0;
-    for (int i = 0; i < 65536; i++)
-        for (int j = 0; j < 45; j++) z->apm1[i][j] = z->apm2[i][j] = (uint16_t)squash((j - 22) * 128);
+    z->nflag = z->nfull = 0;
+    z->bias = 1;
+    for (int i = 0; i < MAXC; i++) memcpy(z->sm[i], z->t.init, sizeof z->sm[i]);
+    for (int j = 0; j < MAXIN; j++) z->w1[0][0][j] = j < nc + 4 ? 4096 : 0;
+    for (int i = 1; i < NSET * 2048; i++) memcpy(z->w1[i >> 11][i & 2047], z->w1[0][0], sizeof z->w1[0][0]);
+    for (int i = 0; i < 256; i++) for (int j = 0; j < 8; j++) z->w2[i][j] = j < NSET ? 4096 : 0;
+    for (int j = 0; j < 45; j++) z->apm1[0][j] = (uint16_t)squash(&z->t, j < 44 ? (j - 22) * 128 : LIM - 1);
+    for (int i = 1; i < 65536; i++) memcpy(z->apm1[i], z->apm1[0], sizeof z->apm1[0]);
+    memcpy(z->apm2, z->apm1, sizeof z->apm2);
     for (int i = 0; i < 4096; i++) z->msm[i] = 0x80000000u;
-    for (int i = 0; i < 65536; i++) z->o0[i] = 32768;
-    for (int i = 0; i < 65536; i++) z->fd[i] = 0xFF000000u;
-    for (int i = 0; i < 4096; i++) z->f1[i] = 0xC000;
-    for (int i = 0; i < 16384; i++) z->f3[i] = 0xF000;
-    for (int k = 0; k < 5; k++) for (int i = 0; i < 1 << FTB; i++) z->fx[k][i] = FXI;
-    for (int i = 0; i < 64; i++) { z->fw[i][0] = 8192; for (int k = 1; k < 8; k++) z->fw[i][k] = k < 2 || (k < 7 && (FX >> (k - 2) & 1)) ? 2340 : 0; }
+    for (int i = 0; i < 65536; i++) { z->o1[i] = 0x8000; z->fd[i] = 0xff000000u; }
+    for (int i = 0; i < 256; i++) z->f0[i] = 0xc000;
+    for (int i = 0; i < 8192; i++) z->f1[i] = 0xf000;
+    for (int k = 0; k < 5; k++) for (int i = 0; i < 1 << FXBITS; i++) z->fx[k][i] = 0xf000;
+    for (int i = 0; i < 32; i++) for (int k = 0; k < 8; k++) z->fw[i][k] = k == 0 ? 8192 : k < NFLAG ? 2340 : 0;
 }
 aer_cm *aer_cm_new(const aer_allocator *a, unsigned cfg)
 {
-    size_t m = aer_cm_memory(cfg);
-    if (!m) return NULL;
-    make_tables();
-    void *raw = aer_alloc(a, m);
-    if (!raw) return NULL;
-    aer_cm *z = raw;
-    memset(z, 0, sizeof *z);
+    const size_t m = aer_cm_memory(cfg);
+    aer_cm *z = m ? aer_alloc(a, m) : NULL;
+    if (!z) return NULL;
     z->a = a ? *a : (aer_allocator){0};
-    z->raw = raw; z->cfg = cfg; z->thr = 242;
+    z->cfg = cfg; z->thr = 242;
     z->ht_bits = 16 + (cfg & 15);
-    z->mm_bits = z->ht_bits > 24 ? 22 : z->ht_bits - 2;
-    z->ht = (uint8_t *)(((uintptr_t)(z + 1) + 63) & ~(uintptr_t)63);
-    z->mm = (uint32_t *)(void *)(z->ht + ((size_t)1 << z->ht_bits));
-    z->mm2 = z->mm + ((size_t)1 << z->mm_bits);
+    z->mm_bits = mm_bits_for(z->ht_bits);
+    z->ht = (uint8_t *)(((uintptr_t)(z + 1) + 127) & ~(uintptr_t)127);
+    z->ms = (uint32_t *)(void *)(z->ht + ((size_t)1 << z->ht_bits));
+    z->ml = z->ms + ((size_t)1 << z->mm_bits);
+    make_tables(&z->t);
     aer_cm_reset(z);
     return z;
 }
-void aer_cm_free(aer_cm *z) { if (z) { aer_allocator a = z->a; aer_dealloc(&a, z->raw); } }
-void aer_cm_threshold(aer_cm *z, unsigned thr) { z->thr = thr > 255 ? 255 : thr; }
-void aer_cm_counts(const aer_cm *z, uint64_t *flagged, uint64_t *mixed) { *flagged = z->nflag; *mixed = z->nfull; }
+void aer_cm_free(aer_cm *z)
+{
+    if (!z) return;
+    const aer_allocator a = z->a;
+    aer_dealloc(&a, z);
+}
 void aer_cm_slide(aer_cm *z, uint32_t delta) { z->bias += delta; }
-
-/* ---- hashed slots ---- */
-INL uint32_t mix32(uint32_t h) { h ^= h >> 15; h *= 0x9E3779B1u; return h ^ h >> 13; }
-/* Slot of 16 bytes: check byte, then 15 states of a nibble tree. Among WAYS neighbours take the one whose
-   check matches, else the one with the smallest root state, cleared. Written without branches because
-   neither outcome is predictable. Ties go to the first in probe order. */
-INL uint8_t *slot(uint8_t *ht, uint32_t mask, uint32_t h)
-{
-    uint8_t *l = ht + (size_t)((h >> 10) & mask) * 64;
-    const uint32_t chk = h & 255, first = (h >> 8) & 3;
-    uint32_t best = 0xffffffffu;
-#pragma clang loop unroll(full)
-    for (uint32_t i = 0; i < WAYS; i++) {
-        const uint8_t *s = l + (first ^ i) * 16;
-        const uint32_t key = (s[0] == chk ? 0 : 4u + s[1] * 4u) | i;
-        best = key < best ? key : best;
-    }
-    uint8_t *s = l + (first ^ (best & 3)) * 16;
-    uint64_t v[2];
-    const uint64_t keep = 0 - (uint64_t)(best < 4);
-    memcpy(v, s, 16);
-    v[0] = (v[0] & keep & ~255ull) | chk;
-    v[1] &= keep;
-    memcpy(s, v, 16);
-    return s;
-}
-
-/* ---- context registers ---- */
-INL void push(regs *z, uint32_t c, uint32_t apos)        /* apos = absolute position after c */
-{
-    z->hs = z->hs * (0x2F0B4C47u << 6) + c + 1;          /* bytes older than 6 and 16 shift out */
-    z->hl = z->hl * (0x2F0B4C47u << 2) + c + 1;
-    z->c8 = z->c8 << 8 | z->c4 >> 24;
-    z->c4 = z->c4 << 8 | c;
-    if (z->col < 4) z->first = z->first << 8 | c;
-    z->indent += (c == ' ' || c == '\t') & (z->indent == z->col);
-    z->col++;
-    if (word_t[c]) z->word = (z->word + c + 1) * 0x2F0B4C47u;
-    else {
-        if (z->word) { z->word2 = z->word1; z->word1 = z->word; z->word = 0; }
-        z->punct = (z->punct + c + 1) * 0x3D4D51CBu;
-        if (c == '\n') { z->lprev = z->lstart; z->lstart = apos; z->col = z->punct = z->indent = z->first = 0; }
-    }
-}
-
-INL void contexts(regs *z, uint32_t bias, const uint8_t *base, uint32_t lo, uint32_t pos, uint32_t *h, uint32_t mask)
-{
-    uint32_t c4 = z->c4, c8 = z->c8, c1 = c4 & 255;
-    uint32_t up = z->lprev - bias + z->col;
-    uint32_t above = z->lprev && z->lstart - z->lprev > z->col && up >= lo && up < pos ? base[up] : 0;
-    z->abv = above;
-    uint32_t above1 = above && up + 1 < pos ? base[up + 1] : 0;
-    int k = 0;
-#pragma clang loop unroll(full)
-    for (int i = 0; i < MAXC; i++) {
-        if (!(mask >> i & 1)) continue;
-        uint32_t v = 0, v2 = 0;
-        switch (i) {
-        case 0: v = c1; break;
-        case 1: v = c4 & 0xffff; break;
-        case 2: v = c4 & 0xffffff; break;
-        case 3: v = c4; break;
-        case 4: v = c4; v2 = c8 & 255; break;
-        case 5: v = c4; v2 = c8 & 0xffff; break;
-        case 6: v = z->word; v2 = c1; break;
-        case 7: v = z->word * 3 + z->word1; v2 = c1; break;
-        case 8: v = above << 8 | c1; v2 = above1; break;
-        case 9: v = above << 16 | (z->col < 255 ? z->col : 255); break;
-        case 10: v = c4 & 0xffff00; break;
-        case 11: v = z->punct; v2 = c1 | above << 8; break;
-        case 12: v = z->word + z->first * 5; v2 = c1; break;
-        case 13: v = c4; v2 = c8; break;
-        case 14: v = z->indent << 8 | c1; v2 = z->word; break;
-        case 15: v = z->first; v2 = z->word * 3 + c1; break;
-        case 16: v = z->word * 3 + z->word1; v2 = z->word2 * 5 + c1; break;
-        case 17: v = c4 & 0xff00ff00; break;
-        case 18: v = above << 24 | (c4 & 0xffff); v2 = above1; break;
-        case 19: v = c4 & 0xffffff; v2 = z->word1; break;
-        case 20: v = above; v2 = z->word; break;
-        case 21: v = z->punct; v2 = z->word; break;
-        case 22: v = z->col < 255 ? z->col : 255; v2 = z->indent << 8 | c1; break;
-        case 23: break;                                  /* order 0 */
-        default: v = z->first; v2 = z->col << 8 | c1; break;
-        }
-        if (i == ABL_CTX) v = v2 = 0;
-        h[k++] = mix32(v * 0x2C1B3C6Du + (v2 + (uint32_t)i * 0x01000193u) * 0x297A2D39u);
-    }
-}
-
-INL int lenb(uint32_t n)
-{
-    if (n < 16) return (int)n;
-    if (n < 32) return 16 + (int)((n - 16) >> 2);
-    int l = 31 - __builtin_clz(n);
-    int b = 20 + 2 * (l - 5) + (int)(n >> (l - 1) & 1);
-    return b > 31 ? 31 : b;
-}
-
-INL int apm_p(const uint16_t *t, int x, int *idx)
-{
-    int v = x + 2816, i = v >> 7, f = v & 127;
-    *idx = i + (f >> 6);
-    return (t[i] * (128 - f) + t[i + 1] * f) >> 7;
-}
-
-/* Codes one byte with the full model. y8 < 0 decodes. All inputs of a bit are read before the update for
-   the previous bit, which lets both successors be fetched while that bit is still being decoded. */
-typedef struct { uint64_t x[MAXC / 4]; uint16_t p[MAXC]; uint8_t s[MAXC]; } fetch;   /* x: four inputs a word */
-INL void gather(const aer_cm *z, uint8_t *const *sl, uint32_t node, int nc, fetch *f)
-{
-#pragma clang loop unroll(full)
-    for (int i = 0; i < nc; i += 4) {
-        uint64_t v = 0;
-#pragma clang loop unroll(full)
-        for (int k = 0; k < 4; k++) {
-            const uint32_t t = sl[i + k][node], p = z->sm[i + k][t];
-            v |= (uint64_t)(uint16_t)stretch(p) << (16 * k);
-            f->s[i + k] = (uint8_t)t;
-            f->p[i + k] = (uint16_t)p;
-        }
-        f->x[i / 4] = v;
-    }
-}
-INL int code_byte(aer_cm *z, regs *r, coder *cd, const uint8_t *base, uint32_t lo, uint32_t pos, int y8, int expb, int mctx, int fst, uint32_t ctxs)
-{
-    const int dec = y8 < 0;
-    uint32_t h[MAXC];
-    uint8_t *sl[MAXC];
-    const int nc = __builtin_popcount(ctxs), nin = (nc + 4 + 7) & ~7;
-    const uint32_t mask = (1u << (z->ht_bits - 6)) - 1;
-    uint8_t *const ht = z->ht;
-    fetch f[2];
-    memset(f, 0, sizeof f);
-    contexts(r, z->bias, base, lo, pos, h, ctxs);
-#pragma clang loop unroll(full)
-    for (int i = 0; i < nc; i++) PREFETCH(ht + ((h[i] >> 10) & mask) * 64);
-    uint32_t c0 = 1, seen = 0;
-    const uint32_t c1 = r->c4 & 255, c2 = (r->c4 >> 8) & 255;
-#pragma clang loop unroll(full)
-    for (int i = 0; i < nc; i++) { sl[i] = slot(ht, mask, h[i]); seen += sl[i][1] != 0; }
-    gather(z, sl, 1, nc, &f[0]);
-    fetch *g = &f[0];
-    const int lr1 = LR1 + (LRX > (int)(r->ncoded >> LRS) ? LRX - (int)(r->ncoded >> LRS) : 0);
-    r->ncoded += r->ncoded < 1u << 30;
-    const uint32_t ha2 = c1 | c2 << 8;
-    const uint32_t msel = expb < 0 ? 0 : mctx & 256 ? 1 : 2 + ((uint32_t)(fst + 2816) >> 7);
-    const uint32_t mbase = (mctx & 256 ? (uint32_t)mctx : (uint32_t)(fst + 2816) >> 5) * 8;
-#pragma clang loop unroll(full)
-    for (int b = 0; b < 8; b++) {
-        if (b == 4) {
-#pragma clang loop unroll(full)
-            for (int i = 0, k = 0; k < MAXC; k++) {
-                if (!(ctxs >> k & 1)) continue;
-                const uint32_t m = mix32(h[i] + c0 * 0x9E3779B1u);
-                /* Same 128-byte pair as the first slot, except for contexts with many successors. */
-                if (PAIR >> k & 1) h[i] = ((h[i] ^ 1024) & ~1023u) | (m & 1023);
-                else { h[i] = m; PREFETCH(ht + (size_t)((m >> 10) & mask) * 64); }
-                i++;
-            }
-            seen = 0;
-#pragma clang loop unroll(full)
-            for (int i = 0; i < nc; i++) { sl[i] = slot(ht, mask, h[i]); seen += sl[i][1] != 0; }
-            g = &f[0];
-            gather(z, sl, 1, nc, g);
-        }
-        const uint32_t node = b < 4 ? c0 : (c0 & ((1u << (b - 4)) - 1)) | 1u << (b - 4);
-        uint32_t *ms = NULL;
-        int eb = 0;
-        int m0 = 0, m1 = 0;
-        if (expb >= 0 && ((uint32_t)(expb | 256) >> (8 - b)) == c0) {
-            eb = expb >> (7 - b) & 1;
-            ms = &z->msm[(mbase + (uint32_t)b) & 4095];
-            int sx = stretch(sm_p(*ms));
-            m0 = eb ? sx : -sx;
-            m1 = eb ? fst : -fst;
-        }
-        uint16_t *o0 = &z->o0[c1 << 8 | c0];
-        const uint64_t tail = (uint16_t)m0 | (uint64_t)(uint16_t)m1 << 16 | (uint64_t)(uint16_t)stretch(*o0) << 32 | 256ull << 48;
-        vec8 x[MAXIN / 8];
-#pragma clang loop unroll(full)
-        for (int i = 0; i < nin / 4; i += 2)
-            x[i / 2] = v_join(i < nc / 4 ? g->x[i] : i == nc / 4 ? tail : 0, i + 1 < nc / 4 ? g->x[i + 1] : i + 1 == nc / 4 ? tail : 0);
-        int16_t *w[NSET];
-        const int sset[4] = {S0, S1, S2, S3};
-#pragma clang loop unroll(full)
-        for (int k = 0; k < NSET; k++) {
-            uint32_t v;
-            switch (sset[k]) {
-            case 0: v = c0; break;
-            case 1: v = (ms ? msel : 0) * 8 + (uint32_t)b; break;
-            case 2: v = c1 * 8 + (uint32_t)b; break;
-            case 3: v = seen * 8 + (uint32_t)b; break;
-            case 4: v = c2 * 8 + (uint32_t)b; break;
-            case 9: v = (uint32_t)b; break;
-            case 5: v = (r->col < 255 ? r->col : 255) * 8 + (uint32_t)b; break;
-            default: v = (ms ? 256u + (uint32_t)(expb >> (7 - b)) : c0); break;
-            }
-            w[k] = z->w1[k][v];
-        }
-        _Alignas(16) int16_t o[8] = {0};
-        const vec8 ov = dot4(x, w, nin, o);
-        int16_t *wf = z->w2[c0];
-        const int sf = dot(&ov, wf, 8);
-        const uint32_t pf = squash(sf);
-        int i1, i2;
-        uint16_t *a1 = z->apm1[c0 | c1 << 8];
-        uint16_t *a2 = z->apm2[A2 ? (ms ? (uint32_t)(expb + 1) << 8 & 0xff00 : 0) | c0 : (ha2 * 0x9E3779B1u + c0 * 0x2C1B3C6Du) >> 16];
-        const uint32_t p1 = (uint32_t)apm_p(a1, sf, &i1), p2 = (uint32_t)apm_p(a2, sf, &i2);
-        const uint32_t p = ABL_NOSSE ? pf : (pf * 2 + p1 + p2 + 2) >> 2;     /* 1..65535 because its parts are */
-
-        /* Fetch the likely successor before the bit is known; a wrong guess is rare and only costs time. */
-        const int more = b != 3 && b != 7;
-        fetch *const next = &f[(b & 1) ^ 1];
-        uint32_t y = dec ? (uint32_t)(sf >= 0) : (uint32_t)y8 >> (7 - b) & 1;
-        if (more) gather(z, sl, 2 * node + y, nc, next);
-        if (dec) {
-            if (__builtin_expect((uint32_t)dec_bit(cd, p) != y, 0)) {
-                y ^= 1;
-                __asm__ volatile("" : "+r"(y));          /* keep this a branch */
-                if (more) gather(z, sl, 2 * node + y, nc, next);
-            }
-        } else enc_bit(cd, (int)y, p);
-        ACCT(1, y, p);
-
-        const int t16 = (int)y << 16, t = y ? 65535 : 0;
-#pragma clang loop unroll(full)
-        for (int k = 0; k < NSET; k++) train(x, w[k], nin, ((t16 - (int)squash(o[k])) * lr1) >> 5);
-        train(&ov, wf, 8, ((t16 - (int)pf) * LR2) >> 5);
-        a1[i1] = (uint16_t)(a1[i1] + ((t - a1[i1]) >> APR));
-        a2[i2] = (uint16_t)(a2[i2] + ((t - a2[i2]) >> APR));
-#pragma clang loop unroll(full)
-        for (int i = 0; i < nc; i++) {
-            z->sm[i][g->s[i]] = (uint16_t)(g->p[i] + ((t - (int)g->p[i]) >> SMR));
-            sl[i][node] = nx_t[g->s[i]][y];
-        }
-        *o0 = (uint16_t)(*o0 + ((t - (int)*o0) >> O0R));
-        if (ms) sm_up(ms, (int)y == eb, 1023);
-        if (more) g = next;
-        c0 = c0 << 1 | y;
-    }
-    return (int)(c0 & 255);
-}
-
-INL void try_match(regs *r, uint32_t bias, const uint8_t *base, uint32_t lo, uint32_t pos, uint32_t cand, uint32_t minl)
-{
-    const uint32_t ap = pos + bias, d = ap - cand;
-    if (!cand || d - 1 >= pos - lo || cand == r->mptr) return;
-    const uint8_t *p = base + pos, *q = p - d;
-    uint32_t maxl = pos - lo - d, n = 0;
-    if (maxl > VMAX) maxl = VMAX;
-    while (n < maxl && p[-1 - (int)n] == q[-1 - (int)n]) n++;
-    if (n >= minl && n > r->mlen) { r->mptr = cand; r->mlen = n; r->miss = r->cool = 0; }
-}
-
-INL void run(aer_cm *z, coder *cd, const uint8_t *base, uint8_t *wbase, uint32_t lo, uint32_t start, uint32_t end, int dec, uint32_t ctxs)
-{
-    const uint32_t thr = z->thr << 8;
-    enum { NF = 2 + 5 };
-    const uint32_t bias = z->bias;
-    const unsigned msh = 32 - z->mm_bits;
-    regs r = z->r;
-    coder k = *cd;
-    uint32_t nflag = 0, nfull = 0;
-    if (r.mptr && r.mptr - bias - lo >= start - lo) r.mptr = r.mlen = 0;
-    for (uint32_t pos = start; pos < end; pos++) {
-        const uint32_t ap = pos + bias;
-        /* Deep inside a clean match one probability is enough. */
-        if (r.mlen >= (uint32_t)DEEP && !r.miss) {
-            const uint32_t q = base[r.mptr - bias];
-            uint32_t *f = &z->fd[DC == 0 ? (uint32_t)lenb(r.mlen) : DC == 1 ? q << 8 | (r.c4 & 255) : DC == 2 ? (uint32_t)lenb(r.mlen) << 8 | q : (r.c4 * 0x2C1B3C6Du + q * 0x297A2D39u) >> 16];
-            const uint32_t p = sm_p(*f) < 65535 ? sm_p(*f) + 1 : 65535;
-            int hit;
-            if (dec) hit = dec_bit(&k, p);
-            else { hit = base[pos] == q; if (ctxs) enc_bit(&k, hit, p); }
-            ACCT(2, hit, p);
-            sm_up(f, hit, DL);
-            z->mm[r.hs >> msh] = z->mm2[r.hl >> msh] = ap;
-            uint32_t c = q;
-            r.mptr++;
-            if (__builtin_expect(hit, 1)) { nflag++; r.mlen += r.mlen < 65535; }
-            else {
-                nfull++;
-                c = !ctxs ? base[pos] : (uint32_t)code_byte(z, &r, &k, base, lo, pos, dec ? -1 : base[pos], (int)q, lenb(r.mlen) | 256, 0, ctxs);
-                r.mlen = 0; r.miss = 1; r.cool = 16;
-            }
-            if (dec) wbase[pos] = (uint8_t)c;
-            push(&r, c, ap + 1);
-            continue;
-        }
-        uint32_t *ps = &z->mm[r.hs >> msh], *pl = &z->mm2[r.hl >> msh];
-        if (r.mlen < (uint32_t)MSW) {
-            if (!ABL_NOLONG) try_match(&r, bias, base, lo, pos, *pl, 32 / LSH - LTOL);
-            if (r.mlen < (uint32_t)MSW) try_match(&r, bias, base, lo, pos, *ps, ML1);
-        }
-        *ps = *pl = ap;
-        int expb = -1, c = -1, mctx = 0, fst = 0, sf = 0, hit = -1;
-        uint16_t *fp[NF] = {0};
-        uint32_t p = 0;
-        vec8 x = v_join(0, 0);
-        int16_t *fw = NULL;
-        if (r.mptr) {
-            expb = base[r.mptr - bias];
-            const uint32_t lb = (uint32_t)lenb(r.mlen), e = (uint32_t)expb * 0x297A2D39u;
-            mctx = (int)(lb | r.miss << 5);
-            const uint32_t fv[5] = {r.c4 << 16, r.word, r.c4, r.punct, r.c4 << 8};
-            uint64_t xw[2] = {0, 0};
-            fp[0] = &z->f1[mctx];
-            fp[1] = &z->f3[lb << 8 | (uint32_t)expb];
-#pragma clang loop unroll(full)
-            for (int i = 0; i < 5; i++)
-                fp[2 + i] = FX >> i & 1 ? &z->fx[i][(fv[i] * 0x2C1B3C6Du + e) >> (32 - FTB)] : NULL;
-#pragma clang loop unroll(full)
-            for (int i = 0; i < NF; i++) if (i < 2 || FX >> (i - 2) & 1) xw[i / 4] |= (uint64_t)(uint16_t)stretch(*fp[i]) << (i % 4 * 16);
-            x = v_join(xw[0], xw[1]);
-            fw = z->fw[lb];
-            sf = dot(&x, fw, 8);
-            p = squash(sf);
-            if (!ctxs) {
-                if (base[pos] == expb) z->hist[p >> 8]++; else nfull++;
-                c = base[pos];
-            } else if (p >= thr) {
-                if (dec) hit = dec_bit(&k, p);
-                else { hit = base[pos] == expb; enc_bit(&k, hit, p); }
-                ACCT(0, hit, p);
-                mctx |= 256;
-                nflag += (uint32_t)hit;
-                if (hit) c = expb;
-            } else fst = sf;
-        }
-        if (c < 0) {
-            nfull++;
-            c = !ctxs ? base[pos] : code_byte(z, &r, &k, base, lo, pos, dec ? -1 : base[pos], expb, mctx, fst, ctxs);
-        }
-        if (fw) {
-            hit = c == expb;
-#pragma clang loop unroll(full)
-            for (int i = 0; i < NF; i++) if (i < 2 || FX >> (i - 2) & 1) {
-                const int v = *fp[i];
-                *fp[i] = (uint16_t)(v + (((-hit & 65535) - v) >> (i < 2 ? FR1 : FR2)));
-            }
-            train(&x, fw, 8, (((hit << 16) - (int)p) * LRF) >> 5);
-            r.mptr++;
-            if (hit) {
-                r.mlen += r.mlen < 65535;
-                if (r.cool) r.cool--;
-                else if (r.miss) { r.miss--; r.cool = 16; }
-            } else {
-                r.mlen = 0;
-                r.cool = 16;
-                if (++r.miss > RECOV) r.mptr = 0;
-                if (r.miss > 7) r.miss = 7;
-            }
-        }
-        if (dec) wbase[pos] = (uint8_t)c;
-        push(&r, (uint32_t)c, ap + 1);
-    }
-    z->nflag += nflag; z->nfull += nfull;
-    z->r = r;
-    *cd = k;
-}
-
-void aer_cm_probe(aer_cm *z, const uint8_t *base, uint32_t lo, uint32_t start, uint32_t end)
-{
-    coder c = {0};
-    run(z, &c, base, NULL, lo, start, end, 0, 0);
-}
-int aer_cm_choose(const aer_cm *z, unsigned budget, unsigned *model, unsigned *thr)
-{
-    static const uint64_t mixed_cost[4] = {MC0, MC1, MC2, MC3};
-    uint64_t n = z->nflag + z->nfull, right = 0;
-    for (int i = 0; i < 256; i++) right += z->hist[i];
-    n += right;
-    for (int pass = 0; pass < 2; pass++)            /* second pass: accept any threshold */
-        for (int m = 3; m >= 0; m--) {
-            uint64_t below = 0;                      /* correct predictions under the threshold are mixed too */
-            int best = -1;
-            for (int t = 0; t <= TMAX; t++) {
-                const uint64_t x = z->nfull + below;
-                if (x * mixed_cost[m] + (n - x) * FC <= n * budget) best = t;
-                below += z->hist[t];
-            }
-            if (best >= (pass ? 0 : TMIN)) { *model = (unsigned)m; *thr = (unsigned)best; return 1; }
-        }
-    *model = 0; *thr = 0;
-    return 0;
-}
+void aer_cm_threshold(aer_cm *z, unsigned thr) { z->thr = thr > 255 ? 255 : thr; }
 int aer_cm_model(aer_cm *z, unsigned model)
 {
     if (model > 3) return 0;
@@ -699,51 +311,354 @@ int aer_cm_model(aer_cm *z, unsigned model)
     aer_cm_reset(z);
     return 1;
 }
+
+/* ---- hashed slots ---- */
+INL uint32_t mix32(uint32_t h) { h ^= h >> 15; h *= 0x9E3779B1u; return h ^ h >> 13; }
+/* A slot is a check byte and the 15 states of a nibble tree. Of the four slots in a line take the one whose
+   check matches, else the one with the smallest root state, cleared; ties go to the first in probe order.
+   Written without branches because the outcome is not predictable. */
+INL uint8_t *slot(uint8_t *ht, uint32_t mask, uint32_t h)
+{
+    uint8_t *l = ht + (size_t)((h >> 10) & mask) * 64;
+    const uint32_t chk = h & 255, first = (h >> 8) & 3;
+    uint32_t best = 0xffffffffu;
+    UNROLL for (uint32_t i = 0; i < 4; i++) {
+        const uint8_t *s = l + (first ^ i) * 16;
+        const uint32_t key = (s[0] == chk ? 0 : 4u + s[1] * 4u) | i;
+        best = key < best ? key : best;
+    }
+    uint8_t *s = l + (first ^ (best & 3)) * 16;
+    const uint8_t keep = (uint8_t)(0 - (best < 4));
+#ifdef CM_NEON
+    vst1q_u8(s, vsetq_lane_u8((uint8_t)chk, vandq_u8(vld1q_u8(s), vdupq_n_u8(keep)), 0));
+#else
+    for (int i = 1; i < 16; i++) s[i] &= keep;
+    s[0] = (uint8_t)chk;
+#endif
+    return s;
+}
+
+/* ---- history registers and contexts ---- */
+INL void push(const tables *t, regs *r, uint32_t c, uint32_t apos)     /* apos = absolute position after c */
+{
+    r->hs = r->hs * (0x2F0B4C47u << 6) + c + 1;          /* bytes older than 6 and 16 shift out */
+    r->hl = r->hl * (0x2F0B4C47u << 2) + c + 1;
+    r->c8 = r->c8 << 8 | r->c4 >> 24;
+    r->c4 = r->c4 << 8 | c;
+    if (r->col < 4) r->first = r->first << 8 | c;
+    r->indent += (c == ' ' || c == '\t') & (r->indent == r->col);
+    r->col++;
+    if (t->word[c]) r->word = (r->word + c + 1) * 0x2F0B4C47u;
+    else {
+        if (r->word) { r->word2 = r->word1; r->word1 = r->word; r->word = 0; }
+        r->punct = (r->punct + c + 1) * 0x3D4D51CBu;
+        if (c == '\n') { r->lprev = r->lstart; r->lstart = apos; r->col = r->punct = r->indent = r->first = 0; }
+    }
+}
+INL void contexts(const regs *r, uint32_t bias, const uint8_t *base, uint32_t lo, uint32_t pos, uint32_t ctxs, uint32_t *h)
+{
+    const uint32_t c4 = r->c4, c8 = r->c8, c1 = c4 & 255, col = r->col < 255 ? r->col : 255;
+    const uint32_t up = r->lprev - bias + r->col;
+    const uint32_t ab = r->lprev && r->lstart - r->lprev > r->col && up >= lo && up < pos ? base[up] : 0;
+    const uint32_t ab1 = ab && up + 1 < pos ? base[up + 1] : 0;
+    int k = 0;
+    UNROLL for (uint32_t i = 0; i < MAXC; i++) {
+        uint32_t v = 0, u = 0;
+        if (!(ctxs >> i & 1)) continue;
+        switch (i) {
+        case 0: v = c1; break;
+        case 1: v = c4 & 0xffff; break;
+        case 2: v = c4 & 0xffffff; break;
+        case 3: v = ab << 8 | c1; u = ab1; break;
+        case 4: v = ab << 16 | col; break;
+        case 5: v = c4; break;
+        case 6: v = c4; u = c8 & 0xffff; break;
+        case 7: v = r->word; u = c1; break;
+        case 8: v = r->word * 3 + r->word1; u = c1; break;
+        case 9: v = r->punct; u = c1 | ab << 8; break;
+        case 10: v = r->first; u = r->word * 3 + c1; break;
+        case 11: break;                                  /* order 0 */
+        case 12: v = c4; u = c8 & 255; break;
+        case 13: v = c4; u = c8; break;
+        case 14: v = r->indent << 8 | c1; u = r->word; break;
+        case 15: v = r->word + r->first * 5; u = c1; break;
+        case 16: v = r->word * 3 + r->word1; u = r->word2 * 5 + c1; break;
+        case 17: v = c4 & 0xff00ff00; break;
+        case 18: v = ab << 24 | (c4 & 0xffff); u = ab1; break;
+        default: v = r->punct; u = r->word; break;
+        }
+        h[k++] = mix32(v * 0x2C1B3C6Du + (u + i * 0x01000193u) * 0x297A2D39u);
+    }
+}
+
+INL uint32_t len_bucket(uint32_t n)      /* 0..31 */
+{
+    if (n < 16) return n;
+    if (n < 32) return 16 + ((n - 16) >> 2);
+    const uint32_t l = 31 - (uint32_t)__builtin_clz(n), b = 10 + 2 * l + (n >> (l - 1) & 1);
+    return b > 31 ? 31 : b;
+}
+INL uint32_t apm_p(const uint16_t *a, int x, int *cell)
+{
+    const int v = x + LIM, i = v >> 7, f = v & 127;
+    *cell = i + (f >> 6);
+    return (uint32_t)(a[i] * (128 - f) + a[i + 1] * f) >> 7;
+}
+
+/* ---- one byte through the mixer ----
+   The inputs of a bit are read before the update for the bit above it, so that the likely successor can be
+   fetched while that bit is still being decoded. */
+typedef struct { uint64_t x[MAXC / 4]; uint16_t p[MAXC]; uint8_t s[MAXC]; } fetch;     /* x: four inputs a word */
+INL void gather(const aer_cm *z, uint8_t *const *sl, uint32_t node, int nc, fetch *f)
+{
+    UNROLL for (int i = 0; i < nc; i += 4) {
+        uint64_t v = 0;
+        UNROLL for (int k = i; k < i + 4; k++) {
+            const uint32_t s = sl[k][node], p = z->sm[k][s];
+            v |= lane(stretch(&z->t, p), k - i);
+            f->s[k] = (uint8_t)s;
+            f->p[k] = (uint16_t)p;
+        }
+        f->x[i / 4] = v;
+    }
+}
+/* y8 < 0 decodes. expb: predicted byte or -1. mrow: row of the match bit predictor and msel: weight row
+   while the byte agrees with expb; msx: the flag stage's opinion, 0 after a coded miss. */
+INL uint32_t code_byte(aer_cm *z, regs *r, coder *cd, const uint8_t *base, uint32_t lo, uint32_t pos, int y8,
+                       int expb, uint32_t mrow, uint32_t msel, int msx, uint32_t ctxs)
+{
+    const tables *t = &z->t;
+    const int dec = y8 < 0, nc = __builtin_popcount(ctxs), nin = (nc + 4 + 7) & ~7;
+    const uint32_t mask = (1u << (z->ht_bits - 6)) - 1, c1 = r->c4 & 255;
+    const int rate = 7 + (r->mixed >> 12 < 8 ? 8 - (int)(r->mixed >> 12) : 0);
+    uint8_t *const ht = z->ht, *sl[MAXC];
+    uint32_t h[MAXC], c0 = 1, seen = 0;
+    fetch f[2], *g = &f[0];
+    r->mixed += r->mixed < 1u << 30;
+    contexts(r, z->bias, base, lo, pos, ctxs, h);
+    UNROLL for (int i = 0; i < nc; i++) __builtin_prefetch(ht + (size_t)((h[i] >> 10) & mask) * 64);
+    UNROLL for (int i = 0; i < nc; i++) { sl[i] = slot(ht, mask, h[i]); seen += sl[i][1] != 0; }
+    gather(z, sl, 1, nc, g);
+    UNROLL for (int b = 0; b < 8; b++) {
+        if (b == 4) {
+            int i = 0;
+            UNROLL for (int k = 0; k < MAXC; k++) {
+                if (!(ctxs >> k & 1)) continue;
+                const uint32_t m = mix32(h[i] + c0 * 0x9E3779B1u);
+                /* Contexts 5 and up have few successors: stay in the same 128 bytes, so one miss serves both. */
+                h[i] = k < 5 ? m : ((h[i] ^ 1024) & ~1023u) | (m & 1023);
+                if (k < 5) __builtin_prefetch(ht + (size_t)((m >> 10) & mask) * 64);
+                i++;
+            }
+            seen = 0;
+            UNROLL for (i = 0; i < nc; i++) { sl[i] = slot(ht, mask, h[i]); seen += sl[i][1] != 0; }
+            g = &f[0];
+            gather(z, sl, 1, nc, g);
+        }
+        const uint32_t node = b < 4 ? c0 : (c0 & ((1u << (b - 4)) - 1)) | 1u << (b - 4);
+        uint32_t *ms = NULL;
+        int eb = 0, m0 = 0, m1 = 0;
+        if (expb >= 0 && (uint32_t)(expb | 256) >> (8 - b) == c0) {
+            eb = expb >> (7 - b) & 1;
+            ms = &z->msm[mrow * 8 + (uint32_t)b];
+            const int s = stretch(t, *ms >> 16);
+            m0 = eb ? s : -s;
+            m1 = eb ? msx : -msx;
+        }
+        uint16_t *o1 = &z->o1[c1 << 8 | c0];
+        const uint64_t tail = lane(m0, 0) | lane(m1, 1) | lane(stretch(t, *o1), 2) | lane(256, 3);
+        vec8 x[MAXIN / 8];
+        UNROLL for (int i = 0; i < nin / 4; i += 2)
+            x[i / 2] = v_join(i < nc / 4 ? g->x[i] : i == nc / 4 ? tail : 0,
+                              i + 1 < nc / 4 ? g->x[i + 1] : i + 1 == nc / 4 ? tail : 0);
+        int16_t *const w[NSET] = {z->w1[0][c0], z->w1[1][(ms ? msel : 0) * 8 + (uint32_t)b],
+                                  z->w1[2][c1 * 8 + (uint32_t)b], z->w1[3][seen * 8 + (uint32_t)b]};
+        const vec8 o = dot4(x, w, nin);
+        const int sf = dot(&o, z->w2[c0], 8);
+        const uint32_t pf = squash(t, sf);
+        uint16_t *a1 = z->apm1[c1 << 8 | c0], *a2 = z->apm2[(ms ? (uint32_t)(expb + 1) << 8 & 0xff00 : 0) | c0];
+        int i1, i2;
+        const uint32_t p1 = apm_p(a1, sf, &i1), p2 = apm_p(a2, sf, &i2);
+        const uint32_t p = (pf * 2 + p1 + p2 + 2) >> 2;  /* 1..65535 because pf is */
+
+        /* Fetch the likely successor before the bit is known; a wrong guess only costs time. */
+        const int more = b != 3 && b != 7;
+        fetch *const next = &f[(b & 1) ^ 1];
+        uint32_t y = dec ? (uint32_t)(sf >= 0) : (uint32_t)y8 >> (7 - b) & 1;
+        if (more) gather(z, sl, 2 * node + y, nc, next);
+        if (dec) {
+            if (__builtin_expect(dec_bit(cd, p) != y, 0)) {
+                y ^= 1;
+                __asm__ volatile("" : "+r"(y));          /* keep this a branch */
+                if (more) gather(z, sl, 2 * node + y, nc, next);
+            }
+        } else enc_bit(cd, y, p);
+
+        const int t16 = (int)y << 16;
+        UNROLL for (int k = 0; k < NSET; k++) train(x, w[k], nin, ((t16 - (int)squash(t, v_get(o, k))) * rate) >> 5);
+        train(&o, z->w2[c0], 8, ((t16 - (int)pf) * 2) >> 5);
+        shift_up(&a1[i1], (int)y, 6);
+        shift_up(&a2[i2], (int)y, 6);
+        UNROLL for (int i = 0; i < nc; i++) {
+            z->sm[i][g->s[i]] = (uint16_t)(g->p[i] + (((-(int)y & 65535) - g->p[i]) >> 7));
+            sl[i][node] = t->nx[g->s[i]][y];
+        }
+        shift_up(o1, (int)y, 6);
+        if (ms) counter_up(t, ms, (int)y == eb);
+        if (more) g = next;
+        c0 = c0 << 1 | y;
+    }
+    return c0 & 255;
+}
+
+/* ---- blocks ---- */
+INL void try_match(regs *r, uint32_t bias, const uint8_t *base, uint32_t lo, uint32_t pos, uint32_t cand, uint32_t minl)
+{
+    const uint32_t d = pos + bias - cand;
+    if (!cand || d - 1 >= pos - lo || cand == r->mptr) return;
+    const uint8_t *p = base + pos - 1, *q = p - d;
+    const uint32_t room = pos - lo - d, maxl = room < 64 ? room : 64;
+    uint32_t n = 0;
+    while (n < maxl && *p == *q) {
+        if (++n < maxl) { p--; q--; }
+    }
+    if (n >= minl && n > r->mlen) { r->mptr = cand; r->mlen = n; r->miss = r->cool = 0; }
+}
+enum { ENC, DEC, PROBE };
+INL void run(aer_cm *z, coder *cd, const uint8_t *base, uint8_t *out, uint32_t lo, uint32_t start, uint32_t end,
+             int mode, uint32_t ctxs)
+{
+    const tables *t = &z->t;
+    const uint32_t bias = z->bias, thr = z->thr << 8;
+    const unsigned msh = 32 - z->mm_bits;
+    uint32_t nflag = 0, nfull = 0;
+    regs r = z->r;
+    coder k = *cd;
+    if (r.mptr && r.mptr - bias - lo >= start - lo) r.mptr = r.mlen = 0;     /* left the window */
+    for (uint32_t pos = start; pos < end; pos++) {
+        const uint32_t ap = pos + bias;
+        const int y8 = mode == DEC ? -1 : base[pos];
+        uint32_t *const ps = &z->ms[r.hs >> msh], *const pl = &z->ml[r.hl >> msh];
+        const int deep = r.mlen >= DEEP && !r.miss;      /* in a long clean match one predictor is enough */
+        if (r.mlen < 16) try_match(&r, bias, base, lo, pos, *pl, 14);
+        if (r.mlen < 16) try_match(&r, bias, base, lo, pos, *ps, 6);
+        *ps = *pl = ap;
+        int c = -1, sf = 0;
+        const int q = r.mptr ? base[r.mptr - bias] : -1;
+        const uint32_t lb = len_bucket(r.mlen);
+        uint32_t p = 0, mrow = 256 | r.miss << 5 | lb, msel = 1;
+        uint16_t *fp[NFLAG] = {0};
+        vec8 x = v_join(0, 0);
+        if (deep) {
+            uint32_t *f = &z->fd[(uint32_t)q << 8 | (r.c4 & 255)];
+            uint32_t hit = (uint32_t)(y8 == q);
+            p = *f >> 16;
+            p += p < 65535;
+            if (mode == DEC) hit = dec_bit(&k, p);
+            else if (mode == ENC) enc_bit(&k, hit, p);
+            counter_up(t, f, (int)hit);
+            if (hit) { c = q; nflag++; }
+        } else if (q >= 0) {
+            const uint32_t e = (uint32_t)q * 0x297A2D39u, v[5] = {r.c4 << 16, r.word, r.c4, r.punct, r.c4 << 8};
+            uint64_t xw[2] = {0, 0};
+            fp[0] = &z->f0[r.miss << 5 | lb];
+            fp[1] = &z->f1[lb << 8 | (uint32_t)q];
+            UNROLL for (int i = 0; i < 5; i++) fp[2 + i] = &z->fx[i][(v[i] * 0x2C1B3C6Du + e) >> (32 - FXBITS)];
+            UNROLL for (int i = 0; i < NFLAG; i++) xw[i / 4] |= lane(stretch(t, *fp[i]), i % 4);
+            x = v_join(xw[0], xw[1]);
+            sf = dot(&x, z->fw[lb], 8);
+            p = squash(t, sf);
+            if (mode == PROBE) {
+                if (y8 == q) { z->hist[p >> 8]++; c = q; }
+            } else if (p >= thr) {
+                uint32_t hit = (uint32_t)(y8 == q);
+                if (mode == DEC) hit = dec_bit(&k, p); else enc_bit(&k, hit, p);
+                if (hit) { c = q; nflag++; }
+                sf = 0;
+            } else { mrow = (uint32_t)(sf + LIM) >> 5; msel = 2 + ((uint32_t)(sf + LIM) >> 7); }
+        }
+        if (c < 0) {
+            nfull++;
+            c = mode == PROBE ? y8 : (int)code_byte(z, &r, &k, base, lo, pos, y8, q, mrow, msel, sf, ctxs);
+        }
+        if (q >= 0) {
+            const int hit = c == q;
+            if (!deep) {
+                UNROLL for (int i = 0; i < NFLAG; i++) shift_up(fp[i], hit, i < 2 ? 6 : 4);
+                train(&x, z->fw[lb], 8, (((hit << 16) - (int)p) * 6) >> 5);
+            }
+            r.mptr++;
+            if (hit) {
+                r.mlen += r.mlen < 65535;
+                if (r.cool) r.cool--;
+                else if (r.miss) { r.miss--; r.cool = 16; }
+            } else { r.mlen = 0; r.cool = 16; r.miss += r.miss < 7; }
+        }
+        if (mode == DEC) out[pos] = (uint8_t)c;
+        push(t, &r, (uint32_t)c, ap + 1);
+    }
+    z->nflag += nflag; z->nfull += nfull;
+    z->r = r;
+    *cd = k;
+}
+static void run_model(aer_cm *z, coder *c, const uint8_t *base, uint8_t *out, uint32_t lo, uint32_t start, uint32_t end)
+{
+#define R(m) if (out) run(z, c, base, out, lo, start, end, DEC, CTX##m); else run(z, c, base, NULL, lo, start, end, ENC, CTX##m); break
+    switch (z->cfg >> 4) {
+    case 0: R(0);
+    case 1: R(1);
+    case 2: R(2);
+    default: R(3);
+    }
+#undef R
+}
+
 size_t aer_cm_encode(aer_cm *z, const uint8_t *base, uint32_t lo, uint32_t start, uint32_t end, uint8_t *dst, size_t cap)
 {
     if (cap < 3) return 0;
     coder c = {0, 0xffffffffu, 0, NULL, NULL, dst + 2, dst + cap, 0};
     dst[0] = (uint8_t)z->cfg;
     dst[1] = (uint8_t)z->thr;
-    switch (z->cfg >> 4) {
-    case 0: run(z, &c, base, NULL, lo, start, end, 0, CTX0); break;
-    case 1: run(z, &c, base, NULL, lo, start, end, 0, CTX1); break;
-    case 2: run(z, &c, base, NULL, lo, start, end, 0, CTX2); break;
-    default: run(z, &c, base, NULL, lo, start, end, 0, CTX3); break;
-    }
-    /* Shortest tail that decodes when followed by zeros. */
-    if (c.x1) {
-        int k = 1;
-        uint32_t v;
-        for (;; k++) {
-            uint32_t m = k == 4 ? 0 : 0xffffffffu >> (8 * k);
-            v = c.x1 + m;
-            if (v < c.x1) continue;
-            v &= ~m;
-            if (v <= c.x2) break;
-        }
-        for (int i = 0; i < k; i++) { if (c.out == c.out_end) return 0; *c.out++ = (uint8_t)(v >> (24 - 8 * i)); }
-    }
-    return c.full ? 0 : (size_t)(c.out - dst);
+    run_model(z, &c, base, NULL, lo, start, end);
+    uint32_t v;
+    const int k = coder_tail(&c, &v);
+    for (int i = 0; i < k; i++) { if (c.out == c.out_end) return 0; *c.out++ = (uint8_t)(v >> (24 - 8 * i)); }
+    return c.over ? 0 : (size_t)(c.out - dst);
 }
 aer_status aer_cm_decode(aer_cm *z, const uint8_t *src, size_t n, uint8_t *base, uint32_t lo, uint32_t start, uint32_t end)
 {
     if (n < 2 || src[0] != z->cfg) return AER_E_CORRUPT;
     z->thr = src[1];
     coder c = {0, 0xffffffffu, 0, src + 2, src + n, NULL, NULL, 0};
-    for (int i = 0; i < 4; i++) c.x = c.x << 8 | (c.in < c.in_end ? *c.in++ : 0);
-    switch (z->cfg >> 4) {
-    case 0: run(z, &c, base, base, lo, start, end, 1, CTX0); break;
-    case 1: run(z, &c, base, base, lo, start, end, 1, CTX1); break;
-    case 2: run(z, &c, base, base, lo, start, end, 1, CTX2); break;
-    default: run(z, &c, base, base, lo, start, end, 1, CTX3); break;
-    }
-    return AER_OK;
+    for (int i = 0; i < 4; i++) c.x = c.x << 8 | next_byte(&c);
+    run_model(z, &c, base, base, lo, start, end);
+    /* Exactly one payload is valid: all of it used, ending in the tail the encoder would write. */
+    uint32_t v;
+    const int k = coder_tail(&c, &v);
+    return c.in == c.in_end && c.over == 4 - k && c.x == v ? AER_OK : AER_E_CORRUPT;
 }
-#ifdef AER_CM_TUNE
-void aer_cm_report(aer_cm *z)
+
+/* ---- planning ---- */
+void aer_cm_probe(aer_cm *z, const uint8_t *base, uint32_t lo, uint32_t start, uint32_t end)
 {
-    printf(" coded=%.4f flagB=%.0f cmB=%.0f st=%d", (double)z->nfull / (double)(z->nfull + z->nflag),
-           z->bits[0] / 8, z->bits[1] / 8, nstates);
+    coder c = {0};
+    run(z, &c, base, NULL, lo, start, end, PROBE, 0);
 }
-#endif
+int aer_cm_choose(const aer_cm *z, uint64_t cycles, unsigned *model, unsigned *thr)
+{
+    uint64_t n = z->nflag + z->nfull;
+    for (int i = 0; i < 256; i++) n += z->hist[i];
+    for (int least = 160; least >= 0; least -= 160)      /* prefer a weaker model to a threshold below 160 */
+        for (int m = 3; m >= 0; m--) {
+            uint64_t mixed = z->nfull;                   /* right predictions below the threshold are mixed too */
+            int best = -1;
+            for (int i = 0; i <= 250; i++) {
+                if (mixed * mixed_cost[m] + (n - mixed) * FC <= cycles) best = i;
+                mixed += z->hist[i];
+            }
+            if (best >= least) { *model = (unsigned)m; *thr = (unsigned)best; return 1; }
+        }
+    *model = *thr = 0;
+    return 0;
+}
+void aer_cm_counts(const aer_cm *z, uint64_t *flagged, uint64_t *mixed) { *flagged = z->nflag; *mixed = z->nfull; }

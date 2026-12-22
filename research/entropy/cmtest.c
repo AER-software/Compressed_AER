@@ -5,9 +5,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
-#ifdef AER_CM_TUNE
-void aer_cm_report(aer_cm *z);
-#endif
 #ifndef AER_HAVE_LIB
 void *aer_alloc(const aer_allocator *a, size_t n) { return a && a->alloc ? a->alloc(a->opaque, n) : malloc(n); }
 void aer_dealloc(const aer_allocator *a, void *p) { if (a && a->free) a->free(a->opaque, p); else free(p); }
@@ -32,12 +29,14 @@ int main(int argc, char **argv)
 {
     unsigned model = 0, cfg = 99, blog = 24;
     unsigned thr = 242, budget = 0;
+    uint64_t startup = 0;
     int enc_only = 0, a = 1;
     for (; a < argc && argv[a][0] == '-'; a++) {
         if (argv[a][1] == 'c') cfg = (unsigned)strtoul(argv[++a], NULL, 0);
         else if (argv[a][1] == 'b') blog = (unsigned)atoi(argv[++a]);
         else if (argv[a][1] == 'e') enc_only = 1;
         else if (argv[a][1] == 'B') budget = (unsigned)atoi(argv[++a]);
+        else if (argv[a][1] == 'S') startup = strtoull(argv[++a], NULL, 0);
         else if (argv[a][1] == 't') thr = (unsigned)atoi(argv[++a]);
         else if (argv[a][1] == 'm') model = (unsigned)atoi(argv[++a]) << 4;
     }
@@ -59,7 +58,7 @@ int main(int argc, char **argv)
         if (budget) {
             for (size_t p = 0; p < n; p += (size_t)1 << 24) aer_cm_probe(z, in, 0, (uint32_t)p, (uint32_t)(p + ((size_t)1 << 24) < n ? p + ((size_t)1 << 24) : n));
             unsigned m;
-            int ok = aer_cm_choose(z, budget, &m, &thr);
+            int ok = aer_cm_choose(z, (uint64_t)budget * n + startup, &m, &thr);
             aer_cm_model(z, m);
             fprintf(stderr, "%s: model %u threshold %u%s\n", argv[a], m, thr, ok ? "" : " OVER BUDGET");
         }
@@ -74,9 +73,8 @@ int main(int argc, char **argv)
         const char *name = strrchr(argv[a], '/');
         printf("%s %zu %zu", name ? name + 1 : argv[a], n, tot + 8 * nb);
         printf(" ecyc=%.0f eins=%.0f", (c1 - c0) / (double)(n ? n : 1), (i1 - i0) / (double)(n ? n : 1));
-#ifdef AER_CM_TUNE
-        aer_cm_report(z);
-#endif
+        uint64_t nf, nm; aer_cm_counts(z, &nf, &nm);
+        printf(" coded=%.4f", (double)nm / (double)(nf + nm ? nf + nm : 1));
         if (!enc_only) {
             aer_cm_reset(z);
             t1 = t1 - t0; t0 = cpu();
