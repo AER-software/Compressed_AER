@@ -79,14 +79,15 @@ fi
 
 if [ "$aerc" != - ] && [ "$ref" != - ]; then
     "$tmp/mkvec" -g "$tmp/gen" || exit 2
-    for level in default ${LEVELS:-0 1 5 9}; do
+    # The last two use small blocks, so that model state and history cross blocks and RESETs.
+    for opts in "" "-L 0" "-L 1" "-L 5" "-L 9" "-L 11" "-L 5 -w 12 -b 4096 -r 3" "-L 11 -w 12 -b 4096 -r 3"; do
         for f in "$tmp"/gen/*.raw; do
             checks=$((checks + 1))
-            what="round trip $(basename "$f" .raw) level $level"
+            what="round trip $(basename "$f" .raw) with options '$opts'"
             rm -f "$tmp/rt.aer"
-            if [ $level = default ]; then "$aerc" pack -o "$tmp/rt.aer" "$f" 2> "$tmp/msg"
-            else "$aerc" pack -L $level -o "$tmp/rt.aer" "$f" 2> "$tmp/msg"
-            fi || { fail "$what: pack failed, $(cat "$tmp/msg")"; continue; }
+            # shellcheck disable=SC2086
+            "$aerc" pack $opts -o "$tmp/rt.aer" "$f" 2> "$tmp/msg" ||
+                { fail "$what: pack failed, $(cat "$tmp/msg")"; continue; }
             "$ref" "$tmp/rt.aer" > "$tmp/out" 2> "$tmp/msg" || { fail "$what: ref $(cat "$tmp/msg")"; continue; }
             cmp -s "$tmp/out" "$f" || fail "$what: content differs"
         done

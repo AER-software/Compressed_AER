@@ -66,7 +66,7 @@ int main(int argc, char **argv)
     static uint8_t work[MAX_FRAME + 256];
     uint64_t results[IOERR + 1] = { 0 }, iterations;
     uint32_t nseeds = 0;
-    if (argc < 4 || !ref_xxh64_ok()) return 2;
+    if (argc < 4 || !self_check()) return 2;
     iterations = strtoull(argv[1], NULL, 10);
     state = strtoull(argv[2], NULL, 10) * 0x9E3779B97F4A7C15u + 1;
     for (int i = 3; i < argc && nseeds < MAX_SEEDS; i++) {

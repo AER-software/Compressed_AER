@@ -1,4 +1,5 @@
-/* Test-vector assembler, independent of both decoders (only XXH64 is shared with aer-ref).
+/* Test-vector assembler. Only XXH64 and, for the operation `cm`, the model of section 6 are shared with
+   aer-ref; the check values of FORMAT.md 6.10 (payloads made by another implementation) vouch for the model.
      mkvec DESC DIR        write NAME.hex and NAME.out or NAME.err (hex) for each vector in DESC
      mkvec -b DESC DIR     the same in binary: NAME.aer, NAME.out or NAME.err
      mkvec -x HEXDIR DIR   convert all of HEXDIR to that form, adding every proper prefix of the vectors
@@ -14,15 +15,20 @@
      {  ...  }             payload with comp_len in front
      checksum              low 32 bits of XXH64 of the expected content
      hex B..   str TEXT   fill N B   ramp N B (B, B+1, ..)   varint V..
-     rand N SEED           N pseudorandom bytes
+     rand N SEED [K]       N pseudorandom bytes, or the first K letters if given
+     spec                  the 100000 bytes of FORMAT.md 6.10
      m0 S..   m1 S         symbol stream, mode 0 or 1; symbol bV means bucket(V)
      table MAXSYM NIBBLE.. mode 2 byte and code-length table; NIBBLE.. is written as given
      code [+K|-K] S..      nbytes and the symbols in the code of the last table; nbytes is off by K
      bits V:K ..           bit string of K-bit fields, zero padded
      seqs LL,ML,OF ..      mode 0 streams and extra bits; ML is the match length, OF the offset value
+     cm CFG THR [WRITTEN]  CM payload for the expected content added since `block`. Continues the model state
+                           since the last RESET, or starts a new one if CFG differs. WRITTEN replaces the
+                           cfg byte in the frame.
+     expect N HASH         check that the frame since `{` has N bytes with this XXH64 (hex)
      xor B                 xor the last byte written with B
      cut N                 drop the last N bytes
-   The byte operations hex, str, fill, ramp and rand write the frame; with prefix `out:` they write the expected
+   The byte operations hex, str, fill, ramp, rand and spec write the frame; with prefix `out:` they write the expected
    content, and with prefix `+` both. `out:copy DIST LEN` repeats earlier expected content. */
 #include <ctype.h>
 #include <dirent.h>
@@ -30,7 +36,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "../../reference/xxh64.h"
+#define AER_REF_NO_MAIN
+#include "../../reference/aer_ref.c"
 
 typedef struct { uint8_t *p; size_t n, cap; } buf;
 typedef struct { unsigned sym, nextra; uint32_t extra; } bucket;
@@ -224,7 +231,7 @@ static void put_seqs(buf *b, char *s)
     free(ex.p);
 }
 
-static void put_block(buf *b, char *s)
+static unsigned put_block(buf *b, char *s)
 {
     static const char *const names[] = { "raw", "run", "lz", "cm" };
     char *w = next_word(&s);
@@ -239,6 +246,7 @@ static void put_block(buf *b, char *s)
     if (type == 99) type = (unsigned)number(w, &w);
     put(b, tag | type);
     put_varint(b, arg(&s));
+    return tag;
 }
 
 /* hex, str, fill, ramp, rand, copy */
@@ -261,10 +269,22 @@ static int byte_op(buf *b, const char *op, char *s)
     } else if (!strcmp(op, "rand")) {
         uint64_t n = arg(&s);
         uint32_t x = (uint32_t)arg(&s);
+        char *w = next_word(&s);
+        unsigned letters = w ? (unsigned)number(w, &w) : 0;
         while (n--) {
             x = x * 1103515245u + 12345u;
-            put(b, x >> 23);
+            put(b, letters ? 'a' + (x >> 16) % letters : x >> 23);
         }
+    } else if (!strcmp(op, "spec")) {
+        size_t base = b->n;
+        uint32_t v = 1;
+        for (size_t i = 0; i < 100000; i++) {
+            v = v * 1103515245u + 12345u;
+            uint32_t q = v >> 16;
+            if (i < 1000 || q % 200 == 0) put(b, q % 11 == 0 ? 10 : 32 + q % 64);
+            else put(b, b->p[base + i - 1000 + 7 * ((i / 5000) % 3)]);
+        }
+        if (ref_xxh64(b->p + base, 100000, 0) != 0x18159da9f9bcf0ddu) die("wrong content");
     } else if (!strcmp(op, "copy")) {
         uint64_t d = arg(&s), n = arg(&s);
         if (d < 1 || d > b->n) die("bad copy");
@@ -273,6 +293,46 @@ static int byte_op(buf *b, const char *op, char *s)
         return 0;
     }
     return 1;
+}
+
+/* ---------- CM payloads ---------- */
+
+static struct { cm *model; unsigned wlog; size_t reset_at, block_at; } cms;
+
+/* The counterpart of cm_decode: the content is known, so the event is, too. */
+static unsigned cm_encode(cm *m, uint32_t p)
+{
+    unsigned c = m->out[m->at], y = m->bit < 0 ? c == (unsigned)m->q : (c >> (7 - m->bit)) & 1;
+    uint32_t mid = (uint32_t)(m->x1 + (((uint64_t)m->x2 - m->x1) * p >> 16));
+    if (y) m->x2 = mid;
+    else m->x1 = mid + 1;
+    for (; (m->x1 ^ m->x2) < 1u << 24; m->x1 <<= 8, m->x2 = m->x2 << 8 | 255) put(m->user, m->x1 >> 24);
+    return y;
+}
+
+static void put_cm(buf *b, const buf *out, char *s)
+{
+    char *w;
+    unsigned cfg = (unsigned)arg(&s), thr = (unsigned)arg(&s), written = cfg;
+    if ((w = next_word(&s))) written = (unsigned)number(w, &w);
+    if (cms.model && cms.model->cfg != cfg) {
+        cm_free(cms.model);
+        cms.model = NULL;
+    }
+    if (!cms.model && !(cms.model = cm_new(cfg, cms.block_at))) die("out of memory");
+    cm *m = cms.model;
+    size_t window = (size_t)1 << cms.wlog, lo = cms.reset_at;
+    if (cms.block_at > lo + window) lo = cms.block_at - window;
+    m->decide = cm_encode;
+    m->user = b;
+    put(b, written);
+    put(b, thr);
+    cm_start_block(m, out->p, cms.block_at, lo);
+    for (; m->at < out->n; m->at++)
+        if (cm_byte(m, thr) != out->p[m->at]) die("CM encoder out of step");
+    uint32_t t;
+    unsigned k = cm_final(m, &t);
+    for (unsigned i = 0; i < k; i++) put(b, (t >> (24 - 8 * i)) & 255);
 }
 
 /* ---------- output ---------- */
@@ -341,13 +401,18 @@ static void assemble(const char *desc, const char *dir, int binary)
         } else if (!strcmp(op, "frame")) {
             put(&fr, 'A'), put(&fr, 'E'), put(&fr, 'R'), put(&fr, 1);
             put(&fr, (unsigned)arg(&s));
-            put(&fr, (unsigned)arg(&s));
+            put(&fr, cms.wlog = (unsigned)arg(&s));
             if ((w = next_word(&s))) put_varint(&fr, number(w, &w));
             put(&fr, (unsigned)(ref_xxh64(fr.p, fr.n, 0) & 255));
         } else if (!strcmp(op, "hcheck")) {
             put(&fr, (unsigned)(ref_xxh64(fr.p, fr.n, 0) & 255));
         } else if (!strcmp(op, "block")) {
-            put_block(&fr, s);
+            cms.block_at = out.n;
+            if (put_block(&fr, s) & 8) {
+                cms.reset_at = out.n;
+                cm_free(cms.model);
+                cms.model = NULL;
+            }
         } else if (!strcmp(op, "{")) {
             payload_at = fr.n;
         } else if (!strcmp(op, "}")) {
@@ -382,6 +447,12 @@ static void assemble(const char *desc, const char *dir, int binary)
             flush_bits(&o);
         } else if (!strcmp(op, "seqs")) {
             put_seqs(&fr, s);
+        } else if (!strcmp(op, "cm")) {
+            put_cm(&fr, &out, s);
+        } else if (!strcmp(op, "expect")) {
+            uint64_t n = arg(&s);
+            if (fr.n - payload_at != n || !(w = next_word(&s))
+                || ref_xxh64(fr.p + payload_at, (size_t)n, 0) != strtoull(w, NULL, 16)) die("payload differs");
         } else if (!strcmp(op, "xor")) {
             if (!fr.n) die("nothing to change");
             fr.p[fr.n - 1] ^= (uint8_t)arg(&s);
@@ -506,7 +577,7 @@ static void generate(const char *dir)
 
 int main(int argc, char **argv)
 {
-    if (!ref_xxh64_ok()) die("XXH64 self-check failed");
+    if (!self_check()) die("self-check failed");
     if (argc == 3 && !strcmp(argv[1], "-g")) generate(argv[2]);
     else if (argc == 4 && !strcmp(argv[1], "-x")) convert(argv[2], argv[3]);
     else if (argc == 4 && !strcmp(argv[1], "-b")) assemble(argv[2], argv[3], 1);

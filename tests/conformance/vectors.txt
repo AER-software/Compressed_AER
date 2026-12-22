@@ -407,6 +407,335 @@ checksum
 
 # A decoder may report any one of several faults, so every invalid vector has a single kind of fault.
 
+### CM (section 6)
+vec cm-spec-1             # FORMAT.md 6.10, vector 1
+frame 3 16 68
+block RL cm 68
+{
+hex 10 f2 ae 61 a6 97 c0 b6 82 75 d6 6f 03 70 57 7b f7 75 88 21 cc 22 99 2f
+hex 53 2d d3 ef 15 63 32 d9 67
+}
+out:str for (i = 0; i < 9; i++) a[i] = 0;
+out:hex 0a
+out:str for (i = 0; i < 9; i++) b[i] = 1;
+out:hex 0a
+checksum
+
+vec cm-spec-1-made        # the same through the assembler's encoder
+frame 3 16 68
+block RL cm 68
+out:str for (i = 0; i < 9; i++) a[i] = 0;
+out:hex 0a
+out:str for (i = 0; i < 9; i++) b[i] = 1;
+out:hex 0a
+{
+cm 0x10 242
+}
+checksum
+
+vec cm-model-0-size-0-thr-0
+frame 3 12 700
+block RL cm 700
+out:str 	if (ptr_1 == NULL) return -1; // caf
+out:hex c3 a9 0a
+out:str 	if (ptr_2 == NULL) return -2; // 0x1F
+out:hex 0a
+out:rand 40 3
+out:copy 119 581
+{
+cm 0 0
+}
+checksum
+
+vec cm-model-1-size-11-thr-255
+frame 3 12 700
+block RL cm 700
+out:str 	if (ptr_1 == NULL) return -1; // caf
+out:hex c3 a9 0a
+out:str 	if (ptr_2 == NULL) return -2; // 0x1F
+out:hex 0a
+out:rand 40 4
+out:copy 119 581
+{
+cm 27 255
+}
+checksum
+
+vec cm-model-2-size-9-thr-128
+frame 3 12 700
+block RL cm 700
+out:str 	if (ptr_1 == NULL) return -1; // caf
+out:hex c3 a9 0a
+out:str 	if (ptr_2 == NULL) return -2; // 0x1F
+out:hex 0a
+out:rand 40 5
+out:copy 119 581
+{
+cm 41 128
+}
+checksum
+
+vec cm-model-3-size-8-thr-242
+frame 3 12 700
+block RL cm 700
+out:str 	if (ptr_1 == NULL) return -1; // caf
+out:hex c3 a9 0a
+out:str 	if (ptr_2 == NULL) return -2; // 0x1F
+out:hex 0a
+out:rand 40 6
+out:copy 119 581
+{
+cm 56 242
+}
+checksum
+
+vec trunc-cm-blocks       # state across blocks, thr changes
+frame 3 10 90
+block R cm 30
+out:str abcabcabcabdabcabcabcabdabcabc
+{
+cm 0x10 0
+}
+block . cm 30
+out:str abcabcabcabdabcabcabcabdabcabc
+{
+cm 0x10 255
+}
+block L cm 30
+out:str abcabcabcabdabcabcabcabdabcabc
+{
+cm 0x10 200
+}
+checksum
+
+vec cm-between-raw-run-lz # other blocks only advance the position
+frame 3 12 580
+block R raw 100           # before the state exists; matches of the CM block reach back into it
++rand 40 9
++copy 40 60
+block . cm 120
+out:copy 40 120
+{
+cm 0x31 220
+}
+block . raw 50
++rand 50 10
+block . cm 100
+out:copy 170 100
+{
+cm 0x31 220
+}
+block . run 30
+hex 0a
+out:fill 30 10
+block . lz 80
+{
+varint 1 0
+seqs 0,80,202
+}
+out:copy 200 80
+block L cm 100
+out:copy 210 100
+{
+cm 0x31 220
+}
+checksum
+
+vec cm-reset-new-cfg
+frame 3 12 300
+block R cm 100
+out:rand 25 1
+out:copy 25 75
+{
+cm 0x12 230
+}
+block R cm 100
+out:copy 100 100
+{
+cm 0x21 230
+}
+block R raw 20
++copy 100 20
+block L cm 80             # first CM block after a RESET on a RAW block
+out:copy 100 80
+{
+cm 0x10 230
+}
+checksum
+
+vec cm-window             # W = 1024, period 1030: the match is lost at every block start
+frame 3 10 4000
+block R cm 1000
+out:rand 1000 40 16
+{
+cm 0x30 220
+}
+block . cm 1000
+out:rand 30 41 16
+out:copy 1030 970
+{
+cm 0x30 220
+}
+block . cm 1000
+out:copy 1030 1000
+{
+cm 0x30 220
+}
+block L cm 1000
+out:copy 1030 1000
+{
+cm 0x30 220
+}
+checksum
+
+vec cm-line-above         # lines longer than, equal to and shorter than the one before; one beyond W
+frame 3 10 2048
+block R cm 1024
+out:ramp 30 65
+out:hex 0a
+out:ramp 30 65
+out:hex 0a
+out:ramp 60 40
+out:hex 0a
+out:ramp 5 65
+out:hex 0a 0a 0a
+out:ramp 200 60
+out:fill 693 0x78
+{
+cm 0x30 242
+}
+block L cm 1024
+out:fill 600 0x79
+out:hex 0a
+out:fill 423 0x78
+{
+cm 0x30 242
+}
+checksum
+
+vec cm-deep-and-misses    # ml passes 512; then ms rises to 7 and falls again
+frame 3 13 4000
+block RL cm 4000
+out:rand 64 50
+out:copy 64 936
+out:hex 00
+out:copy 65 100
+out:hex 01
+out:copy 66 20
+out:hex 02
+out:copy 67 20
+out:hex 03
+out:copy 68 20
+out:hex 04
+out:copy 69 20
+out:hex 05
+out:copy 70 20
+out:hex 06
+out:copy 71 20
+out:hex 07
+out:copy 72 20
+out:hex 08
+out:copy 73 2751
+{
+cm 0x20 235
+}
+checksum
+
+vec cm-match-14           # hl ignores bit 4 of the 15th byte back, so TL finds a match of exactly 14
+frame 3 12 350
+block RL cm 350
+out:rand 60 60 6
+out:str ..aBCDEFGHIJKLMNO123456789
+out:rand 20 61 6
+out:str xIJKLMNO987654321
+out:rand 20 62 6
+out:str BCDEFGHIJKLM%%%%
+out:rand 20 63 6
+out:str ..qBCDEFGHIJKLMNO123456789
+out:rand 45 64 3
+out:copy 1 100
+{
+cm 0x10 200
+}
+checksum
+
+vec cm-deep-buckets       # misses at match lengths of about 600, 1100, 2100, 5000 and 1100 again
+frame 3 14 10300
+block RL cm 10300
+out:rand 64 70
+out:copy 64 600
+out:hex 00
+out:copy 65 1200
+out:hex 00
+out:copy 66 2200
+out:hex 00
+out:copy 67 5000
+out:hex 00
+out:copy 68 1232
+{
+cm 0x20 242
+}
+checksum
+
+vec cm-above-out-of-window   # lines of 1300 bytes with W = 1024
+frame 3 10 4096
+block R cm 1024
+out:rand 1024 80 8
+{
+cm 0x30 242
+}
+block . cm 1024
+out:rand 276 81 8
+out:hex 0a
+out:rand 747 82 8
+{
+cm 0x30 242
+}
+block . cm 1024
+out:rand 553 83 8
+out:hex 0a
+out:rand 470 84 8
+{
+cm 0x30 242
+}
+block L cm 1024
+out:rand 830 85 8
+out:hex 0a
+out:rand 193 86 8
+{
+cm 0x30 242
+}
+checksum
+
+vec cm-bytes-0-and-255    # both as expected and as unexpected bytes
+frame 3 12 600
+block RL cm 600
+out:hex 00 ff ff 00 00 00 ff 00 ff ff ff 00 fe 01 ff 80 00 7f ff 00
+out:copy 20 90
+out:hex 00 ff 00
+out:copy 23 90
+out:hex ff 00 ff ff
+out:copy 27 393
+{
+cm 0x10 242
+}
+checksum
+
+vec cm-empty-code         # the second block needs no code bytes at all
+frame 3 13 4100
+block R cm 4000
+out:fill 4000 0xff
+{
+cm 0x10 128
+}
+block L cm 100
+out:fill 100 0xff
+{
+cm 0x10 128
+expect 2 e0317316f4d431e0
+}
+checksum
+
 ### invalid: header
 vec bad-magic
 err UNSUPPORTED
@@ -522,14 +851,6 @@ err UNSUPPORTED
 frame 0 16
 block RL 7 1
 hex 00
-
-vec bad-type-cm           # draft 0.2 only: section 6 is still reserved
-err UNSUPPORTED
-frame 0 16
-block RL cm 4
-{
-hex 00
-}
 
 vec bad-tag-bit4
 err CORRUPT
@@ -1232,3 +1553,176 @@ code 0
 }
 out:copy 1 3
 out:fill 27 9
+
+### invalid: CM
+
+vec bad-cm-payload-1
+err CORRUPT
+frame 0 16
+block RL cm 90
+out:rand 20 6
+out:copy 20 70
+{
+hex 10
+}
+
+vec bad-cm-cfg-bit-6
+err CORRUPT
+frame 0 16
+block RL cm 90
+out:rand 20 6
+out:copy 20 70
+{
+cm 0x10 242 0x50
+}
+
+vec bad-cm-cfg-bit-7
+err CORRUPT
+frame 0 16
+block RL cm 90
+out:rand 20 6
+out:copy 20 70
+{
+cm 0x10 242 0x90
+}
+
+vec bad-cm-size-12   # otherwise a valid payload for S = 12
+err CORRUPT
+frame 0 16
+block RL cm 90
+out:rand 20 6
+out:copy 20 70
+{
+cm 0x1c 242
+}
+
+vec bad-cm-code-long
+err CORRUPT
+frame 0 16
+block RL cm 90
+out:rand 20 6
+out:copy 20 70
+{
+cm 0x10 242
+hex 00
+}
+
+vec bad-cm-code-very-long
+err CORRUPT
+frame 0 16
+block RL cm 90
+out:rand 20 6
+out:copy 20 70
+{
+cm 0x10 242
+hex 00 00 00 00 00
+}
+
+vec bad-cm-code-short
+err CORRUPT
+frame 0 16
+block RL cm 90
+out:rand 20 6
+out:copy 20 70
+{
+cm 0x10 242
+cut 1
+}
+
+vec bad-cm-code-end-value # the last code byte is 1 too large, which decodes to the same content
+err CORRUPT
+frame 0 16
+block RL cm 90
+out:rand 20 2
+out:copy 20 70
+{
+cm 0x10 242
+xor 1
+}
+
+vec bad-cm-no-code
+err CORRUPT
+frame 0 16
+block RL cm 90
+out:rand 20 6
+out:copy 20 70
+{
+hex 10 f2
+}
+
+vec bad-cm-raw-len-long   # code for 90 bytes
+err CORRUPT
+frame 0 16
+block RL cm 200             # a slightly larger raw_len can be valid, for a longer content
+out:rand 20 6
+out:copy 20 60
+out:rand 10 8
+{
+cm 0x10 242
+}
+
+vec bad-cm-raw-len-short   # code for 90 bytes
+err CORRUPT
+frame 0 16
+block RL cm 89
+out:rand 20 6
+out:copy 20 60
+out:rand 10 8
+{
+cm 0x10 242
+}
+
+vec bad-cm-cfg-change-model   # valid if the second block could start a new state
+err CORRUPT
+frame 0 16
+block R cm 90
+out:rand 20 6
+out:copy 20 70
+{
+cm 0x10 242
+}
+block . run 5
+hex 00
+out:fill 5 0
+block L cm 90
+out:rand 20 7
+out:copy 20 70
+{
+cm 0x20 242
+}
+
+vec bad-cm-cfg-change-size   # valid if the second block could start a new state
+err CORRUPT
+frame 0 16
+block R cm 90
+out:rand 20 6
+out:copy 20 70
+{
+cm 0x10 242
+}
+block . run 5
+hex 00
+out:fill 5 0
+block L cm 90
+out:rand 20 7
+out:copy 20 70
+{
+cm 0x11 242
+}
+
+vec bad-cm-reset-state    # the second block is coded as if its RESET had not cleared the state
+err CORRUPT
+frame 0 16
+block R cm 90
+out:rand 20 6
+out:copy 20 70
+{
+cm 0x10 242
+}
+block . cm 90
+cut 2
+hex 8b 5a                 # the same block header with RESET and LAST
+out:copy 90 90
+{
+cm 0x10 242
+}
