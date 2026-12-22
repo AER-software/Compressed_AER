@@ -1,0 +1,511 @@
+/* Frame layer: header, blocks, checksum, streaming. Format: FORMAT.md sections 1, 2, 5. */
+#include <stdlib.h>
+#include <string.h>
+#include "internal.h"
+#define XXH_INLINE_ALL
+#include "xxhash.h"
+
+#define BLOCK_LIMIT (1u << 24)
+#define UNKNOWN UINT64_MAX
+enum { T_RAW, T_RUN, T_LZ, T_CM };
+enum { F_SIZE = 1, F_SUM = 2, TAG_RESET = 8, TAG_LAST = 128 };
+
+const char *aer_version(void) { return AER_VERSION; }
+
+const char *aer_strerror(aer_status st) {
+    switch (st) {
+    case AER_OK: return "OK";
+    case AER_MORE: return "MORE";
+    case AER_E_TRUNCATED: return "TRUNCATED";
+    case AER_E_CORRUPT: return "CORRUPT";
+    case AER_E_CHECKSUM: return "CHECKSUM";
+    case AER_E_UNSUPPORTED: return "UNSUPPORTED";
+    case AER_E_OUTPUT_LIMIT: return "OUTPUT_LIMIT";
+    case AER_E_MEMORY_LIMIT: return "MEMORY_LIMIT";
+    case AER_E_NOMEM: return "NOMEM";
+    case AER_E_PARAM: return "PARAM";
+    }
+    return "UNKNOWN";
+}
+
+void *aer_alloc(const aer_allocator *a, size_t n) {
+    if (!n) n = 1;
+    return a->alloc ? a->alloc(a->opaque, n) : malloc(n);
+}
+void aer_dealloc(const aer_allocator *a, void *p) {
+    if (!p) return;
+    if (a->alloc) a->free(a->opaque, p); else free(p);
+}
+static int allocator_ok(const aer_allocator *a) { return !a->alloc == !a->free; }
+
+static size_t min_sz(size_t a, size_t b) { return a < b ? a : b; }
+
+/* ---- varint ---- */
+static size_t put_varint(uint8_t *p, uint64_t v) {
+    size_t n = 0;
+    while (v >= 128) { p[n++] = (uint8_t)(v | 128); v >>= 7; }
+    p[n++] = (uint8_t)v;
+    return n;
+}
+static aer_status get_varint(const uint8_t *p, size_t n, size_t *pos, uint64_t *out) {
+    uint64_t v = 0;
+    for (unsigned shift = 0;; shift += 7) {
+        if (*pos >= n) return AER_E_TRUNCATED;
+        uint8_t b = p[(*pos)++];
+        if (shift == 63 && b > 1) return AER_E_CORRUPT;
+        v |= (uint64_t)(b & 127) << shift;
+        if (b < 128) {
+            if (!b && shift) return AER_E_CORRUPT;
+            *out = v;
+            return AER_OK;
+        }
+    }
+}
+
+/* ---- headers ---- */
+static const uint8_t MAGIC[4] = {'A', 'E', 'R', 1};
+
+aer_status aer_read_frame_info(const void *src, size_t n, aer_frame_info *out) {
+    const uint8_t *p = src;
+    for (size_t i = 0; i < 4 && i < n; i++)
+        if (p[i] != MAGIC[i]) return AER_E_UNSUPPORTED;
+    if (n < 5) return AER_E_TRUNCATED;
+    if (p[4] & ~(F_SIZE | F_SUM)) return AER_E_UNSUPPORTED;
+    if (n < 6) return AER_E_TRUNCATED;
+    if (p[5] < 10 || p[5] > 30) return AER_E_CORRUPT;
+    size_t pos = 6;
+    uint64_t size = UNKNOWN;
+    if (p[4] & F_SIZE) {
+        aer_status st = get_varint(p, n, &pos, &size);
+        if (st) return st;
+        if (size == UNKNOWN) return AER_E_CORRUPT;
+    }
+    if (pos >= n) return AER_E_TRUNCATED;
+    if (p[pos] != (uint8_t)XXH64(p, pos, 0)) return AER_E_CORRUPT;
+    *out = (aer_frame_info){size, p[5], (p[4] & F_SUM) != 0, pos + 1};
+    return AER_OK;
+}
+
+aer_status aer_read_block_info(const void *src, size_t n, aer_block_info *out) {
+    const uint8_t *p = src;
+    if (!n) return AER_E_TRUNCATED;
+    unsigned type = p[0] & 7;
+    if (type > T_CM) return AER_E_UNSUPPORTED;
+    if (p[0] & 0x70) return AER_E_CORRUPT;
+    int last = (p[0] & TAG_LAST) != 0;
+    size_t pos = 1;
+    uint64_t raw, comp;
+    aer_status st = get_varint(p, n, &pos, &raw);
+    if (st) return st;
+    if (raw > BLOCK_LIMIT || (!raw && !(type == T_RAW && last))) return AER_E_CORRUPT;
+    comp = type == T_RAW ? raw : 1;
+    if (type >= T_LZ) {
+        st = get_varint(p, n, &pos, &comp);
+        if (st) return st;
+        if (!comp || comp >= raw) return AER_E_CORRUPT;
+    }
+    *out = (aer_block_info){type, (p[0] & TAG_RESET) != 0, last, (uint32_t)raw, (uint32_t)comp, pos};
+    return AER_OK;
+}
+
+/* ---- sliding buffer shared by both directions ---- */
+typedef struct {
+    uint8_t *p;
+    size_t cap, window;
+    size_t origin;   /* first byte since the last RESET that is still held */
+    size_t start;    /* start of the current block */
+} hist;
+
+/* Slack of a quarter window keeps the memmove cost at 4 bytes per input byte. */
+static size_t hist_capacity(size_t window, size_t block, uint64_t content) {
+    size_t slack = window / 4 > block ? window / 4 : block;
+    return content < window + slack ? (size_t)content : window + slack;
+}
+static size_t hist_lo(const hist *h) {
+    size_t w = h->start > h->window ? h->start - h->window : 0;
+    return w > h->origin ? w : h->origin;
+}
+/* Makes room for `need` bytes after start; returns how far everything moved. `held` is the end of data. */
+static size_t hist_reserve(hist *h, size_t need, size_t held) {
+    if (h->start + need <= h->cap) return 0;
+    size_t d = hist_lo(h);
+    memmove(h->p, h->p + d, held - d);
+    h->origin = h->origin > d ? h->origin - d : 0;
+    h->start -= d;
+    return d;
+}
+
+/* ---- encoder ---- */
+struct aer_enc {
+    aer_params p;
+    size_t block;
+    hist h;
+    size_t fill;         /* end of buffered input */
+    uint8_t *obuf;
+    size_t olen, opos;
+    uint64_t total;
+    uint32_t since_reset;
+    int finishing;
+    aer_status err;
+    XXH64_state_t sum;
+    aer_lz *lz;
+};
+
+void aer_params_init(aer_params *p) {
+    *p = (aer_params){.level = 9, .checksum = 1, .content_size = UNKNOWN};
+}
+
+static aer_status resolve(aer_params *p) {
+    if (p->level < 0 || p->level > 9 || !allocator_ok(&p->allocator)) return AER_E_PARAM;
+    if (!p->window_log) {
+        unsigned w = p->level < 4 ? 20 : p->level < 9 ? 24 : 27;
+        while (w > 10 && p->content_size <= (uint64_t)1 << (w - 1)) w--;
+        p->window_log = w;
+    }
+    if (p->window_log < 10 || p->window_log > 30) return AER_E_PARAM;
+    uint32_t bmax = p->window_log < 24 ? 1u << p->window_log : BLOCK_LIMIT;
+    if (!p->block_size) p->block_size = bmax < (1u << 18) ? bmax : 1u << 18;
+    return p->block_size > bmax ? AER_E_PARAM : AER_OK;
+}
+
+size_t aer_compress_bound(size_t n) {
+    /* Default blocks hold at least 1024 bytes. */
+    size_t extra = 21 + 5 * (n / 1024 + 2);
+    return n > SIZE_MAX - extra ? SIZE_MAX : n + extra;
+}
+
+static size_t enc_obuf_size(size_t block) { return block + 32; }
+
+size_t aer_encoder_memory(const aer_params *in) {
+    aer_params p = *in;
+    if (resolve(&p)) return 0;
+    return sizeof(aer_enc) + hist_capacity((size_t)1 << p.window_log, p.block_size, p.content_size) +
+           enc_obuf_size(p.block_size) + (p.level ? aer_lz_memory(p.level, p.window_log) : 0);
+}
+
+void aer_enc_free(aer_enc *e) {
+    if (!e) return;
+    aer_allocator a = e->p.allocator;
+    if (e->lz) aer_lz_free(e->lz);
+    aer_dealloc(&a, e->h.p);
+    aer_dealloc(&a, e->obuf);
+    aer_dealloc(&a, e);
+}
+
+aer_status aer_enc_new(aer_enc **out, const aer_params *in) {
+    *out = NULL;
+    aer_params p = *in;
+    aer_status st = resolve(&p);
+    if (st) return st;
+    aer_enc *e = aer_alloc(&p.allocator, sizeof *e);
+    if (!e) return AER_E_NOMEM;
+    memset(e, 0, sizeof *e);
+    e->p = p;
+    e->block = p.block_size;
+    e->h.window = (size_t)1 << p.window_log;
+    e->h.cap = hist_capacity(e->h.window, e->block, p.content_size);
+    e->h.p = aer_alloc(&p.allocator, e->h.cap);
+    e->obuf = aer_alloc(&p.allocator, enc_obuf_size(e->block));
+    if (p.level) e->lz = aer_lz_new(&p.allocator, p.level, p.window_log);
+    if (!e->h.p || !e->obuf || (p.level && !e->lz)) { aer_enc_free(e); return AER_E_NOMEM; }
+    XXH64_reset(&e->sum, 0);
+
+    /* A single-block frame states its size in the block header already. */
+    int with_size = p.content_size != UNKNOWN && p.content_size > e->block;
+    uint8_t *o = e->obuf;
+    memcpy(o, MAGIC, 4);
+    o[4] = (uint8_t)((with_size ? F_SIZE : 0) | (p.checksum ? F_SUM : 0));
+    o[5] = (uint8_t)p.window_log;
+    e->olen = 6;
+    if (with_size) e->olen += put_varint(o + 6, p.content_size);
+    o[e->olen] = (uint8_t)XXH64(o, e->olen, 0);
+    e->olen++;
+    *out = e;
+    return AER_OK;
+}
+
+static void enc_block(aer_enc *e, int last) {
+    hist *h = &e->h;
+    size_t n = e->fill - h->start;
+    int reset = e->total == n || (e->p.reset_blocks && e->since_reset == e->p.reset_blocks);
+    if (reset) {
+        h->origin = h->start;
+        e->since_reset = 0;
+        if (e->lz) aer_lz_reset(e->lz);
+    }
+    e->since_reset++;
+    const uint8_t *x = h->p + h->start;
+    uint8_t *o = e->obuf;
+    unsigned type = T_RAW;
+    size_t comp = 0, pos = 1 + put_varint(o + 1, n);
+    if (n > 1 && !memcmp(x, x + 1, n - 1)) {
+        type = T_RUN;
+        o[pos++] = x[0];
+    } else if (e->lz && n > 1) {
+        /* Encode after the widest length field, then close the gap. */
+        comp = aer_lz_encode(e->lz, h->p, (uint32_t)hist_lo(h), (uint32_t)h->start, (uint32_t)e->fill,
+                             o + 16, n - 1);
+        size_t k = comp ? put_varint(o + pos, comp) : 0;
+        if (comp && comp + k < n) {
+            type = T_LZ;
+            pos += k;
+            memmove(o + pos, o + 16, comp);
+            pos += comp;
+        }
+    }
+    if (type == T_RAW && n) { memcpy(o + pos, x, n); pos += n; }
+    o[0] = (uint8_t)(type | (reset ? TAG_RESET : 0) | (last ? TAG_LAST : 0));
+    h->start = e->fill;
+    if (last && e->p.checksum) {
+        uint32_t s = (uint32_t)XXH64_digest(&e->sum);
+        for (int i = 0; i < 4; i++) o[pos++] = (uint8_t)(s >> (8 * i));
+    }
+    e->olen = pos;
+    e->opos = 0;
+}
+
+static size_t drain(aer_enc *e, uint8_t *out, size_t cap) {
+    size_t n = min_sz(e->olen - e->opos, cap);
+    if (n) memcpy(out, e->obuf + e->opos, n);
+    e->opos += n;
+    return n;
+}
+
+aer_status aer_enc_update(aer_enc *e, const void *in, size_t in_len, size_t *consumed,
+                          void *out, size_t out_cap, size_t *produced) {
+    const uint8_t *src = in;
+    *consumed = *produced = 0;
+    if (e->err) return e->err;
+    if (e->finishing || in_len > e->p.content_size - e->total) return e->err = AER_E_PARAM;
+    for (;;) {
+        if (e->opos < e->olen) {
+            *produced += drain(e, (uint8_t *)out + *produced, out_cap - *produced);
+            if (e->opos < e->olen) return AER_MORE;
+        }
+        size_t left = in_len - *consumed;
+        if (!left) return AER_OK;
+        /* A full block waits for one more byte, so that the final block can carry LAST. */
+        if (e->fill - e->h.start == e->block) { enc_block(e, 0); continue; }
+        size_t n = min_sz(left, e->block - (e->fill - e->h.start));
+        size_t d = hist_reserve(&e->h, e->fill - e->h.start + n, e->fill);
+        if (d) {
+            e->fill -= d;
+            if (e->lz) aer_lz_slide(e->lz, (uint32_t)d);
+        }
+        memcpy(e->h.p + e->fill, src + *consumed, n);
+        XXH64_update(&e->sum, src + *consumed, n);
+        e->fill += n;
+        e->total += n;
+        *consumed += n;
+    }
+}
+
+aer_status aer_enc_finish(aer_enc *e, void *out, size_t out_cap, size_t *produced) {
+    *produced = 0;
+    if (e->err) return e->err;
+    if (e->p.content_size != UNKNOWN && e->total != e->p.content_size) return e->err = AER_E_PARAM;
+    for (;;) {
+        *produced += drain(e, out ? (uint8_t *)out + *produced : NULL, out_cap - *produced);
+        if (e->opos < e->olen) return AER_MORE;
+        if (e->finishing) return AER_OK;
+        e->finishing = 1;
+        enc_block(e, 1);
+    }
+}
+
+aer_status aer_encode(void *dst, size_t dst_cap, size_t *dst_len, const void *src, size_t src_len,
+                      const aer_params *in) {
+    aer_params p = *in;
+    aer_enc *e;
+    size_t used, n1 = 0, n2 = 0;
+    *dst_len = 0;
+    if (p.content_size == UNKNOWN) p.content_size = src_len;
+    aer_status st = aer_enc_new(&e, &p);
+    if (st) return st;
+    st = aer_enc_update(e, src, src_len, &used, dst, dst_cap, &n1);
+    if (!st) st = aer_enc_finish(e, dst ? (uint8_t *)dst + n1 : NULL, dst_cap - n1, &n2);
+    aer_enc_free(e);
+    if (st == AER_MORE) return AER_E_OUTPUT_LIMIT;
+    if (!st) *dst_len = n1 + n2;
+    return st;
+}
+
+/* ---- decoder ---- */
+enum { S_FRAME, S_BLOCK, S_PAYLOAD, S_FLUSH, S_SUM, S_DONE };
+struct aer_dec {
+    aer_limits lim;
+    int state;
+    aer_status err;
+    uint8_t head[24];        /* partial frame header, block header or checksum */
+    size_t have;
+    aer_frame_info info;
+    aer_block_info b;
+    hist h;
+    size_t out;              /* next byte to deliver */
+    uint8_t *ibuf;
+    size_t icap;
+    size_t got;              /* payload bytes received */
+    uint64_t total;
+    XXH64_state_t sum;
+};
+
+void aer_limits_init(aer_limits *l) {
+    *l = (aer_limits){.max_output = (uint64_t)1 << 32, .max_memory = (size_t)256 << 20};
+}
+
+aer_status aer_dec_new(aer_dec **out, const aer_limits *l) {
+    *out = NULL;
+    if (!allocator_ok(&l->allocator)) return AER_E_PARAM;
+    if (l->max_memory < sizeof(aer_dec)) return AER_E_MEMORY_LIMIT;
+    aer_dec *d = aer_alloc(&l->allocator, sizeof *d);
+    if (!d) return AER_E_NOMEM;
+    memset(d, 0, sizeof *d);
+    d->lim = *l;
+    XXH64_reset(&d->sum, 0);
+    *out = d;
+    return AER_OK;
+}
+
+void aer_dec_free(aer_dec *d) {
+    if (!d) return;
+    aer_allocator a = d->lim.allocator;
+    aer_dealloc(&a, d->h.p);
+    aer_dealloc(&a, d->ibuf);
+    aer_dealloc(&a, d);
+}
+
+static aer_status dec_frame(aer_dec *d) {
+    aer_status st = aer_read_frame_info(d->head, d->have, &d->info);
+    if (st) return st;
+    uint64_t size = d->info.content_size;
+    if (size != UNKNOWN && size > d->lim.max_output) return AER_E_OUTPUT_LIMIT;
+    size_t w = (size_t)1 << d->info.window_log;
+    size_t cap = hist_capacity(w, min_sz(w, BLOCK_LIMIT), size);
+    if (cap > d->lim.max_memory - sizeof *d) return AER_E_MEMORY_LIMIT;
+    d->h.p = aer_alloc(&d->lim.allocator, cap);
+    if (!d->h.p) return AER_E_NOMEM;
+    d->h.cap = cap;
+    d->h.window = w;
+    return AER_OK;
+}
+
+static aer_status dec_block_header(aer_dec *d) {
+    aer_status st = aer_read_block_info(d->head, d->have, &d->b);
+    if (st) return st;
+    const aer_block_info *b = &d->b;
+    if (b->raw_len > d->h.window || (!d->total && !b->reset)) return AER_E_CORRUPT;
+    uint64_t size = d->info.content_size, sum = d->total + b->raw_len;
+    if (size != UNKNOWN && (sum > size || (b->last && sum != size))) return AER_E_CORRUPT;
+    if (sum > d->lim.max_output) return AER_E_OUTPUT_LIMIT;
+    if (b->type == T_CM) return AER_E_UNSUPPORTED;
+    if (b->type == T_LZ && b->payload_len > d->icap) {
+        if (b->payload_len > d->lim.max_memory - sizeof *d - d->h.cap) return AER_E_MEMORY_LIMIT;
+        aer_dealloc(&d->lim.allocator, d->ibuf);
+        d->icap = 0;
+        d->ibuf = aer_alloc(&d->lim.allocator, b->payload_len);
+        if (!d->ibuf) return AER_E_NOMEM;
+        d->icap = b->payload_len;
+    }
+    hist_reserve(&d->h, b->raw_len, d->h.start);
+    if (b->reset) d->h.origin = d->h.start;
+    d->got = 0;
+    return AER_OK;
+}
+
+static aer_status dec_payload(aer_dec *d) {
+    hist *h = &d->h;
+    const aer_block_info *b = &d->b;
+    uint8_t *x = h->p + h->start;
+    if (b->type == T_RUN) memset(x, d->head[0], b->raw_len);
+    if (b->type == T_LZ) {
+        aer_status st = aer_lz_decode(d->ibuf, b->payload_len, h->p, (uint32_t)hist_lo(h),
+                                      (uint32_t)h->start, (uint32_t)(h->start + b->raw_len));
+        if (st) return st;
+    }
+    if (b->raw_len) XXH64_update(&d->sum, x, b->raw_len);
+    d->total += b->raw_len;
+    d->out = h->start;
+    h->start += b->raw_len;
+    return AER_OK;
+}
+
+aer_status aer_dec_update(aer_dec *d, const void *in, size_t in_len, size_t *consumed,
+                          void *out, size_t out_cap, size_t *produced) {
+    const uint8_t *src = in;
+    size_t ip = 0, op = 0;
+    aer_status st = d->err;
+    while (!st) {
+        switch (d->state) {
+        case S_FRAME:
+        case S_BLOCK:
+            /* Headers are at most 17 bytes, so reparsing after each byte is cheap. */
+            if (ip == in_len) { st = AER_MORE; break; }
+            d->head[d->have++] = src[ip++];
+            st = d->state == S_FRAME ? dec_frame(d) : dec_block_header(d);
+            if (st == AER_E_TRUNCATED) { st = AER_OK; break; }
+            d->have = 0;
+            d->state = d->state == S_FRAME ? S_BLOCK : S_PAYLOAD;
+            break;
+        case S_PAYLOAD: {
+            uint8_t *to = d->b.type == T_RAW ? d->h.p + d->h.start : d->b.type == T_RUN ? d->head : d->ibuf;
+            size_t n = min_sz(d->b.payload_len - d->got, in_len - ip);
+            if (n) memcpy(to + d->got, src + ip, n);
+            d->got += n;
+            ip += n;
+            if (d->got < d->b.payload_len) { st = AER_MORE; break; }
+            st = dec_payload(d);
+            d->state = S_FLUSH;
+            break;
+        }
+        case S_FLUSH: {
+            size_t n = min_sz(d->h.start - d->out, out_cap - op);
+            if (n) memcpy((uint8_t *)out + op, d->h.p + d->out, n);
+            d->out += n;
+            op += n;
+            if (d->out < d->h.start) { st = AER_MORE; break; }
+            d->state = !d->b.last ? S_BLOCK : d->info.has_checksum ? S_SUM : S_DONE;
+            break;
+        }
+        case S_SUM:
+            if (ip == in_len) { st = AER_MORE; break; }
+            d->head[d->have++] = src[ip++];
+            if (d->have == 4) {
+                uint32_t s = (uint32_t)XXH64_digest(&d->sum);
+                for (int i = 0; i < 4; i++)
+                    if (d->head[i] != (uint8_t)(s >> (8 * i))) st = AER_E_CHECKSUM;
+                d->state = S_DONE;
+            }
+            break;
+        default:
+            *consumed = ip;
+            *produced = op;
+            return AER_OK;
+        }
+    }
+    if (st < 0) d->err = st;
+    *consumed = ip;
+    *produced = op;
+    return st;
+}
+
+aer_status aer_dec_finish(aer_dec *d) {
+    if (d->err) return d->err;
+    return d->state == S_DONE ? AER_OK : AER_E_TRUNCATED;
+}
+
+aer_status aer_decode(void *dst, size_t dst_cap, size_t *dst_len, const void *src, size_t src_len,
+                      size_t *consumed, const aer_limits *l) {
+    aer_dec *d;
+    aer_limits lim = *l;
+    size_t used = 0, n = 0;
+    *dst_len = 0;
+    if (lim.max_output > dst_cap) lim.max_output = dst_cap;
+    aer_status st = aer_dec_new(&d, &lim);
+    if (st) return st;
+    st = aer_dec_update(d, src, src_len, &used, dst, dst_cap, &n);
+    if (st == AER_MORE) st = aer_dec_finish(d);
+    aer_dec_free(d);
+    if (consumed) *consumed = used;
+    if (!st) *dst_len = n;
+    return st;
+}

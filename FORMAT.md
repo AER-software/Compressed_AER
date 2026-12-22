@@ -1,4 +1,4 @@
-# .aer format, draft 0.1 (contract C-0.1)
+# .aer format, draft 0.2 (contract C-0.2)
 
 Experimental. Sections 1-5 are the contract for workers C and D. Section 6 is reserved for the
 context-mixing block and is filled in before the freeze. Any change bumps the draft number here.
@@ -42,7 +42,9 @@ There are no external dictionaries in v1. A future one needs a new flag bit, whi
 raw_len = 0 is valid only for a RAW block with LAST set. Empty content is exactly that one block.
 
 RESET discards all history and all persistent model state before the block. The first block MUST have
-RESET. History at a position is the decoded bytes since the last RESET, limited to the last W bytes.
+RESET. The available history begins at `lo`, the later of the last RESET and the point W bytes before the
+start of the current block; everything decoded since `lo`, including earlier output of this block, may be
+referenced. (Distances inside a block can thus exceed W by up to the block length.)
 RAW and RUN blocks extend history. A run of blocks starting at a RESET is independently decodable, and
 payloads can be skipped using their lengths, so no separate seek table exists.
 
@@ -100,17 +102,22 @@ remaining literals are copied. The output MUST be exactly raw_len bytes and use 
 **Distances.** Three recent distances R0,R1,R2 start as 1,4,8 in every block. Offset value 0, 1, 2 selects
 R0, R1, R2, and moves it to the front, keeping the order of the others. A value v >= 3 is distance v-2,
 which is pushed to the front, dropping R2. The distance MUST be >= 1 and <= the available history,
-i.e. min(W, bytes since RESET, including those already decoded in this block).
+i.e. the bytes from `lo` (section 2) up to the current position.
 
 ## 5. Errors
 
 TRUNCATED, CORRUPT, CHECKSUM, UNSUPPORTED (magic, version, flag or type), OUTPUT_LIMIT, MEMORY_LIMIT, NOMEM,
-PARAM. OUTPUT_LIMIT and MEMORY_LIMIT are checked from declared lengths before allocating or writing.
+PARAM.
+
+Fields are checked in stream order and the first violation decides the error. A violation that is already
+determined by the bytes present wins over TRUNCATED. Payloads are examined only when complete. Wrong magic
+or version, reserved flag bits and block types 4..7 are UNSUPPORTED; reserved tag bits are CORRUPT.
+OUTPUT_LIMIT and MEMORY_LIMIT are checked from declared lengths before allocating or writing.
 In stream mode bytes already delivered are unverified until the trailer has been checked.
 
 ## 6. CM payload (type 3)
 
-Reserved. Decoders of draft 0.1 reject type 3 as UNSUPPORTED.
+Reserved. Decoders of draft 0.2 reject type 3 as UNSUPPORTED.
 
 ## 7. Test-vector convention
 
