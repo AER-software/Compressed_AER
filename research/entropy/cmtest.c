@@ -31,11 +31,13 @@ static double cpu(void) { struct timespec t; clock_gettime(CLOCK_PROCESS_CPUTIME
 int main(int argc, char **argv)
 {
     unsigned model = 0, cfg = 99, blog = 24;
+    unsigned thr = 242;
     int enc_only = 0, a = 1;
     for (; a < argc && argv[a][0] == '-'; a++) {
         if (argv[a][1] == 'c') cfg = (unsigned)strtoul(argv[++a], NULL, 0);
         else if (argv[a][1] == 'b') blog = (unsigned)atoi(argv[++a]);
         else if (argv[a][1] == 'e') enc_only = 1;
+        else if (argv[a][1] == 't') thr = (unsigned)atoi(argv[++a]);
         else if (argv[a][1] == 'm') model = (unsigned)atoi(argv[++a]) << 4;
     }
     for (; a < argc; a++) {
@@ -50,6 +52,7 @@ int main(int argc, char **argv)
         if (cfg == 99) c |= model;
         aer_cm *z = aer_cm_new(NULL, c);
         if (!z) { fprintf(stderr, "no model\n"); return 1; }
+        aer_cm_threshold(z, thr);
         static size_t len[65536]; size_t nb = 0, tot = 0;
         double c0, i0, c1, i1; counters(&c0, &i0);
         double t0 = cpu();

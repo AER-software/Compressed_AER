@@ -12,6 +12,11 @@ aer_cm *aer_cm_new(const aer_allocator *a, unsigned cfg);   /* NULL = no memory 
 void aer_cm_free(aer_cm *z);
 void aer_cm_reset(aer_cm *z);
 void aer_cm_slide(aer_cm *z, uint32_t delta);
+/* Flag bytes whose hit probability is >= thr/256 (0..255, default 242). Lower = faster and larger.
+   May change before any block. */
+void aer_cm_threshold(aer_cm *z, unsigned thr);
+/* Bytes coded by a flag and by the full mixer since the last reset: the basis of a decode-cost estimate. */
+void aer_cm_counts(const aer_cm *z, uint64_t *flagged, uint64_t *mixed);
 /* After encode returns 0 the model is out of step with the decoder: the next block needs RESET. */
 size_t aer_cm_encode(aer_cm *z, const uint8_t *base, uint32_t lo, uint32_t start, uint32_t end,
                      uint8_t *dst, size_t cap);

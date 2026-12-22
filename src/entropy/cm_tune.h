@@ -26,14 +26,8 @@
 #ifndef W0A
 #define W0A 256
 #endif
-#ifndef W0B
-#define W0B 32
-#endif
 #ifndef W0M
 #define W0M 256
-#endif
-#ifndef CSH
-#define CSH 6
 #endif
 #ifndef LR1
 #define LR1 7
@@ -47,17 +41,11 @@
 #ifndef APR
 #define APR 6
 #endif
-#ifndef CTX
-#define CTX 0x8fef
-#endif
 #ifndef ML1
 #define ML1 6
 #endif
 #ifndef MSW
 #define MSW 16
-#endif
-#ifndef FTH
-#define FTH 62000
 #endif
 #ifndef RECOV
 #define RECOV 8
@@ -107,7 +95,13 @@
 #ifndef S3
 #define S3 3
 #endif
-/* NC must be even; 2 NC + 4 inputs are padded to a multiple of 8, so 6, 10 and 14 waste nothing */
+/* Context sets per model. The count plus 4 is a multiple of 8. */
 #ifndef CTX0
-#define CTX0 0xa4e
+#define CTX0 0x846
+#endif
+#ifndef CTX1
+#define CTX1 0x8fef
+#endif
+#ifndef CTX2
+#define CTX2 0x27ffff
 #endif
