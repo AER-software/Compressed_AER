@@ -5,9 +5,9 @@ Resume point. Update after every stage.
 | Stage | State | Output |
 |---|---|---|
 | 1 format review | done against C-0.2 (main eb5426e) | findings F1..F11 below, sent to the lead |
-| 2 proofs 01..04 | next | |
-| 3 tests/math/*.c | queued | |
-| 4 05-cm.md | queued | |
+| 2 proofs 01..04 | done | 01-counting, 02-reversibility, 03-parsing, 04-partition |
+| 3 tests/math/*.c | done | primitives.c, parsing.c, selection.c; `make test-math` exits 0 |
+| 4 05-cm.md | next | f-cm had no commits beyond C-0.1 when stage 3 ended |
 
 ## Stage 1 findings against FORMAT.md 0.2
 
