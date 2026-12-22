@@ -23,12 +23,6 @@
 #ifndef HBITS
 #define HBITS 4
 #endif
-#ifndef SMN0
-#define SMN0 2
-#endif
-#ifndef SMLIM
-#define SMLIM 255
-#endif
 #ifndef W0A
 #define W0A 256
 #endif
@@ -68,14 +62,8 @@
 #ifndef RECOV
 #define RECOV 8
 #endif
-#ifndef LONGM
-#define LONGM 1
-#endif
 #ifndef LSH
 #define LSH 2
-#endif
-#ifndef LSW
-#define LSW 32
 #endif
 #ifndef LTOL
 #define LTOL 2
@@ -94,24 +82,6 @@
 #endif
 #ifndef SMR
 #define SMR 7
-#endif
-#ifndef Z0
-#define Z0 0
-#endif
-#ifndef CH
-#define CH 0
-#endif
-#ifndef CHL
-#define CHL 32
-#endif
-#ifndef CHI
-#define CHI 1
-#endif
-#ifndef ERRT
-#define ERRT 600
-#endif
-#ifndef CHP
-#define CHP 0
 #endif
 #ifndef FLIM
 #define FLIM 127
