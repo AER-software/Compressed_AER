@@ -150,7 +150,45 @@ static void test_recall(void) {
     }
 }
 
+/* Every cached match must be real. Regions end inside long near-repeats, which is where a tree
+   ordered by bytes that are not known yet would go wrong. */
+static void test_regions(void) {
+    enum { N = 1 << 16, PHRASE = 700 };
+    static const uint16_t nice[] = {128, 192, 512};
+    uint8_t *s = malloc(N), phrase[PHRASE];
+    CHECK(s);
+    for (int c = 0; c < 60; c++) {
+        for (int i = 0; i < PHRASE; i++) phrase[i] = (uint8_t)('a' + rnd(c % 2 ? 2 : 20));
+        for (uint32_t i = 0; i < N;) {      /* copies of one phrase with a few changed bytes */
+            uint32_t from = rnd(PHRASE / 2), len = 1 + rnd(PHRASE - from);
+            for (uint32_t k = 0; k < len && i < N; k++)
+                s[i++] = rnd(150) ? phrase[from + k] : (uint8_t)('a' + rnd(20));
+        }
+        lz_tuning t = {.hash_log = 14, .chain_log = 17, .depth = 128, .nice = nice[c % 3],
+                       .arrivals = 1, .passes = 1};
+        aer_lz *z = lz_new_tuned(&heap, &t, 16);
+        CHECK(z);
+        for (uint32_t pos = 0; pos < N;) {
+            uint32_t n = 1 + rnd(c % 4 ? 3000 : 300);
+            if (n > N - pos) n = N - pos;
+            search_region(z, s, 0, pos, n, pos + n);
+            const work *w = z->opt;
+            const found *pool = pool_of(z);
+            for (uint32_t i = 0; i < n; i++)
+                for (uint32_t m = w->first[i]; m < w->first[i + 1]; m++) {
+                    uint32_t p = pos + i, d = pool[m].dist, len = pool[m].len;
+                    CHECK(d >= 1 && d <= p && len <= pos + n - p);
+                    CHECK(!memcmp(s + p, s + p - d, len));
+                }
+            pos += n;
+        }
+        aer_lz_free(z);
+    }
+    free(s);
+}
+
 int main(void) {
+    test_regions();
     test_parse();
     test_recall();
     puts("oracle: ok");
