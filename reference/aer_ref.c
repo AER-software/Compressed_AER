@@ -136,11 +136,12 @@ static err get_nibble(nibbles *s, unsigned *v)
     return OK;
 }
 
-/* Reads the table; len[] of absent symbols is 0. */
-static err get_code_lengths(input *in, uint8_t len[256])
+/* Reads the table; len[] of absent symbols is 0. `largest` is the last symbol of the alphabet. */
+static err get_code_lengths(input *in, unsigned largest, uint8_t len[256])
 {
     uint8_t maxsym;
     TRY(get_byte(in, &maxsym));
+    REQUIRE(maxsym <= largest, CORRUPT);
     memset(len, 0, 256);
 
     nibbles s = { in, 0, 0 };
@@ -203,8 +204,8 @@ static err get_coded_symbol(bitinput *b, const uint8_t len[256], const unsigned 
     return CORRUPT;                          /* not reachable: the code is complete */
 }
 
-/* Reads `count` symbols into out[], which has room for them. */
-static err get_symbols(input *in, size_t count, uint8_t *out)
+/* Reads `count` symbols of the alphabet 0..largest into out[], which has room for them. */
+static err get_symbols(input *in, unsigned largest, size_t count, uint8_t *out)
 {
     uint8_t mode, value;
     input span;
@@ -223,7 +224,7 @@ static err get_symbols(input *in, size_t count, uint8_t *out)
         uint8_t len[256];
         unsigned ncodes[13] = { 0 };
         uint64_t nbytes;
-        TRY(get_code_lengths(in, len));
+        TRY(get_code_lengths(in, largest, len));
         for (int i = 0; i < 256; i++) ncodes[len[i]]++;
         TRY(get_varint(in, &nbytes));
         TRY(get_span(in, nbytes, &span));
@@ -249,10 +250,10 @@ static err lz_payload(input *in, uint32_t raw_len, size_t lo, bytes *out, uint8_
     REQUIRE(nlit <= raw_len && nseq <= (raw_len - nlit) / 3, CORRUPT);
 
     uint8_t *lit = sym, *ll = lit + nlit, *ml = ll + nseq, *of = ml + nseq;
-    TRY(get_symbols(in, (size_t)nlit, lit));
-    TRY(get_symbols(in, (size_t)nseq, ll));
-    TRY(get_symbols(in, (size_t)nseq, ml));
-    TRY(get_symbols(in, (size_t)nseq, of));
+    TRY(get_symbols(in, 255, (size_t)nlit, lit));
+    TRY(get_symbols(in, 123, (size_t)nseq, ll));
+    TRY(get_symbols(in, 123, (size_t)nseq, ml));
+    TRY(get_symbols(in, 123, (size_t)nseq, of));
     bitinput extra = { in->p + in->pos, (uint64_t)(in->n - in->pos) * 8, 0 };
 
     const size_t end = out->n + raw_len;
@@ -325,11 +326,12 @@ static err get_header(input *in, uint64_t max_output, header *h)
     h->size = 0;
     if (h->has_size) {
         TRY(get_varint(in, &h->size));
+        REQUIRE(h->size >> 63 == 0, CORRUPT);
         REQUIRE(h->size <= max_output, OUTPUT_LIMIT);
     }
     uint64_t hash = ref_xxh64(in->p + start, in->pos - start, 0);
     TRY(get_byte(in, &b));
-    REQUIRE(b == (hash & 0xFF), CHECKSUM);
+    REQUIRE(b == (hash & 0xFF), CORRUPT);
     return OK;
 }
 

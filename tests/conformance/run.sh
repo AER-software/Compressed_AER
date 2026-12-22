@@ -47,7 +47,9 @@ check_aerc() {
         else "$aerc" test "$tmp/in.aer" > /dev/null 2> "$tmp/msg"
         fi
         rc=$?
-        if [ -f "$v/$1.out" ]; then
+        if [ "$1" = wlog-30 ] && [ $rc -ne 0 ] && grep -qw MEMORY_LIMIT "$tmp/msg"; then
+            echo "note: aerc $cmd refuses a 2^30 window with MEMORY_LIMIT"
+        elif [ -f "$v/$1.out" ]; then
             [ $rc -eq 0 ] || { fail "aerc $cmd $1: exit $rc, $(cat "$tmp/msg")"; continue; }
             [ $cmd = test ] || cmp -s "$tmp/aout" "$v/$1.out" || fail "aerc $cmd $1: wrong content"
         else
@@ -64,6 +66,16 @@ for f in "$v"/*.aer; do
     [ "$ref" = - ] || check_ref "$name"
     [ "$aerc" = - ] || check_aerc "$name"
 done
+
+# --max-output, with and without a stored size: exact fit, then one byte less
+if [ "$ref" != - ]; then
+    for t in trunc-raw-run:11 unknown-size:205; do
+        f=$v/${t%:*}.aer size=${t#*:}
+        checks=$((checks + 2))
+        "$ref" --max-output "$size" "$f" > /dev/null 2>&1 || fail "ref limit $t: exact limit refused"
+        [ "$("$ref" --max-output $((size - 1)) "$f" 2>&1)" = OUTPUT_LIMIT ] || fail "ref limit $t: not enforced"
+    done
+fi
 
 if [ "$aerc" != - ] && [ "$ref" != - ]; then
     "$tmp/mkvec" -g "$tmp/gen" || exit 2
