@@ -1,0 +1,49 @@
+backend,split,policy,bytes,vs_raw_pct,regret_bytes,regret_pct
+zstd,train,exhaustive,2291324,-2.07,0,0.00
+zstd,train,forced off,2339853,+0.00,48529,2.12
+zstd,train,forced on: mode 5,2351063,+0.48,59739,2.61
+zstd,train,gate hit>=0.7534: mode 5,2327962,-0.51,36638,1.60
+zstd,val,exhaustive,2007084,-3.27,0,0.00
+zstd,val,forced off,2075002,+0.00,67918,3.38
+zstd,val,forced on: mode 5,2066323,-0.42,59239,2.95
+zstd,val,gate hit>=0.7534: mode 5,2073066,-0.09,65982,3.29
+zstd,val-file,caddy.tar hit=0.0863 digit=0.0256 best=0 gate=0,181630,+0.00,0,0.00
+zstd,val-file,clap.tar hit=0.1561 digit=0.0576 best=0 gate=0,216153,+0.00,0,0.00
+zstd,val-file,deb-bash.log hit=0.5139 digit=0.0512 best=0 gate=0,44506,+0.00,0,0.00
+zstd,val-file,deb-coreutils.log hit=0.6099 digit=0.0432 best=0 gate=0,55865,+0.00,0,0.00
+zstd,val-file,deb-nginx.log hit=0.5133 digit=0.0664 best=0 gate=0,31758,+0.00,0,0.00
+zstd,val-file,gtk-ci.log hit=0.7238 digit=0.2518 best=6 gate=0,95382,+0.00,25003,35.53
+zstd,val-file,hadoop.log hit=0.7183 digit=0.2437 best=0 gate=0,13993,+0.00,0,0.00
+zstd,val-file,hermes.jsonl hit=0.0145 digit=0.1026 best=6 gate=0,106066,+0.00,7347,7.44
+zstd,val-file,hono.tar hit=0.0643 digit=0.0502 best=0 gate=0,400057,+0.00,0,0.00
+zstd,val-file,hpc.log hit=0.9064 digit=0.3038 best=2 gate=5,56648,-3.30,20161,55.26
+zstd,val-file,leveldb.tar hit=0.13 digit=0.0297 best=0 gate=0,177311,+0.00,0,0.00
+zstd,val-file,libuv.log hit=0.1505 digit=0.0461 best=0 gate=0,187779,+0.00,0,0.00
+zstd,val-file,tornado.patch hit=0.1401 digit=0.0491 best=0 gate=0,190626,+0.00,0,0.00
+zstd,val-file,wikimedia.jsonl hit=0.6429 digit=0.1108 best=0 gate=0,58324,+0.00,0,0.00
+zstd,val-file,zlib.tar hit=0.1209 digit=0.0291 best=0 gate=0,232005,+0.00,0,0.00
+zstd,val-file,zookeeper.log hit=0.5802 digit=0.2807 best=6 gate=0,24963,+0.00,13471,117.22
+xz,train,exhaustive,2206428,-1.45,0,0.00
+xz,train,forced off,2238856,+0.00,32428,1.47
+xz,train,forced on: mode 5,2272068,+1.48,65640,2.97
+xz,train,gate hit>=0.7534: mode 5,2231840,-0.31,25412,1.15
+xz,val,exhaustive,1948296,-2.52,0,0.00
+xz,val,forced off,1998632,+0.00,50336,2.58
+xz,val,forced on: mode 5,2009860,+0.56,61564,3.16
+xz,val,gate hit>=0.7534: mode 5,2000184,+0.08,51888,2.66
+xz,val-file,caddy.tar hit=0.0863 digit=0.0256 best=0 gate=0,177960,+0.00,0,0.00
+xz,val-file,clap.tar hit=0.1561 digit=0.0576 best=0 gate=0,211928,+0.00,0,0.00
+xz,val-file,deb-bash.log hit=0.5139 digit=0.0512 best=0 gate=0,42524,+0.00,0,0.00
+xz,val-file,deb-coreutils.log hit=0.6099 digit=0.0432 best=0 gate=0,52824,+0.00,0,0.00
+xz,val-file,deb-nginx.log hit=0.5133 digit=0.0664 best=0 gate=0,30348,+0.00,0,0.00
+xz,val-file,gtk-ci.log hit=0.7238 digit=0.2518 best=6 gate=0,83908,+0.00,20036,31.37
+xz,val-file,hadoop.log hit=0.7183 digit=0.2437 best=0 gate=0,12852,+0.00,0,0.00
+xz,val-file,hermes.jsonl hit=0.0145 digit=0.1026 best=6 gate=0,99984,+0.00,4940,5.20
+xz,val-file,hono.tar hit=0.0643 digit=0.0502 best=0 gate=0,397968,+0.00,0,0.00
+xz,val-file,hpc.log hit=0.9064 digit=0.3038 best=2 gate=5,53352,+3.00,18164,51.62
+xz,val-file,leveldb.tar hit=0.13 digit=0.0297 best=0 gate=0,173088,+0.00,0,0.00
+xz,val-file,libuv.log hit=0.1505 digit=0.0461 best=0 gate=0,180108,+0.00,0,0.00
+xz,val-file,tornado.patch hit=0.1401 digit=0.0491 best=0 gate=0,182544,+0.00,0,0.00
+xz,val-file,wikimedia.jsonl hit=0.6429 digit=0.1108 best=0 gate=0,53940,+0.00,0,0.00
+xz,val-file,zlib.tar hit=0.1209 digit=0.0291 best=0 gate=0,227272,+0.00,0,0.00
+xz,val-file,zookeeper.log hit=0.5802 digit=0.2807 best=6 gate=0,19584,+0.00,8748,80.73

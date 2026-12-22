@@ -1,0 +1,17 @@
+apache.log,5
+ci-fd.log,6
+ci-ripgrep.log,5
+click.tar,0
+express.tar,0
+fmt.tar,0
+fzf.tar,0
+ghe-a.jsonl,0
+ghe-b.jsonl,0
+gin.tar,5
+jq.patch,0
+linux.log,0
+lua.tar,0
+openstack.log,0
+requests.log,0
+swesmith-a.jsonl,6
+swesmith-b.jsonl,6
