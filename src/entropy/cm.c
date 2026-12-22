@@ -18,6 +18,9 @@
 #define NC __builtin_popcount(CTX)
 #define NSET 5                           /* first-layer weight sets */
 #define INL static inline __attribute__((always_inline))
+#ifndef NOACCT
+#define NOACCT 0
+#endif
 #define PREFETCH(p) __builtin_prefetch(p)
 
 typedef struct { uint32_t x1, x2, x; const uint8_t *in, *in_end; uint8_t *out, *out_end; int full; } coder;
@@ -159,7 +162,7 @@ INL int dec_bit(coder *c, uint32_t p)
 }
 #ifdef AER_CM_TUNE
 #include <math.h>
-#define ACCT(k, y, p) if (!dec) (z->bits[k] -= log2(((y) ? (double)(p) : 65536.0 - (p)) / 65536.0))
+#define ACCT(k, y, p) if (!dec && !NOACCT) (z->bits[k] -= log2(((y) ? (double)(p) : 65536.0 - (p)) / 65536.0))
 #else
 #define ACCT(k, y, p) ((void)0)
 #endif
