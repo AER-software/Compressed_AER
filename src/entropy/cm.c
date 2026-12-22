@@ -321,22 +321,32 @@ int aer_cm_model(aer_cm *z, unsigned model)
 INL uint32_t mix32(uint32_t h) { h ^= h >> 15; h *= 0x9E3779B1u; return h ^ h >> 13; }
 /* A slot is a check byte and the 15 states of a nibble tree. Of the four slots in a line take the one whose
    check matches, else the one with the smallest root state, cleared; ties go to the first in probe order.
-   Written without branches because the outcome is not predictable. */
+   Written without branches because the outcome is not predictable. A key holds the root state + 1 (0 for a match)
+   in the high byte, the place in probe order in bits 6..7 and the slot's offset in bits 4..5. */
 INL uint8_t *slot(uint8_t *ht, uint32_t mask, uint32_t h)
 {
     uint8_t *l = ht + (size_t)((h >> 10) & mask) * 64;
     const uint32_t chk = h & 255, first = (h >> 8) & 3;
+#ifdef CM_NEON
+    static const uint16_t order[4][4] = {{0x00, 0x50, 0xa0, 0xf0}, {0x40, 0x10, 0xe0, 0xb0},
+                                         {0x80, 0xd0, 0x20, 0x70}, {0xc0, 0x90, 0x60, 0x30}};
+    const uint16x8_t a = vzip1q_u16(vreinterpretq_u16_u8(vld1q_u8(l)), vreinterpretq_u16_u8(vld1q_u8(l + 16)));
+    const uint16x8_t b = vzip1q_u16(vreinterpretq_u16_u8(vld1q_u8(l + 32)), vreinterpretq_u16_u8(vld1q_u8(l + 48)));
+    const uint16x4_t v = veor_u16(vget_low_u16(vreinterpretq_u16_u32(vzip1q_u32(vreinterpretq_u32_u16(a), vreinterpretq_u32_u16(b)))),
+                                  vdup_n_u16((uint16_t)chk));
+    const uint16x4_t miss = vtst_u16(v, vdup_n_u16(255));
+    const uint32_t best = vminv_u16(vorr_u16(vand_u16(vsub_u16(vorr_u16(v, vdup_n_u16(255)), miss), miss), vld1_u16(order[first])));
+    uint8_t *s = l + (best & 0x30);
+    const uint8x16_t keep = vdupq_n_u8((uint8_t)(0 - (best < 256)));
+    vst1q_u8(s, vsetq_lane_u8((uint8_t)chk, vandq_u8(vld1q_u8(s), keep), 0));
+#else
     uint32_t best = 0xffffffffu;
-    UNROLL for (uint32_t i = 0; i < 4; i++) {
-        const uint8_t *s = l + (first ^ i) * 16;
-        const uint32_t key = (s[0] == chk ? 0 : 4u + s[1] * 4u) | i;
+    for (uint32_t i = 0; i < 4; i++) {
+        const uint32_t o = (first ^ i) * 16, key = (l[o] == chk ? 0 : (l[o + 1] + 1u) << 8) | i << 6 | o;
         best = key < best ? key : best;
     }
-    uint8_t *s = l + (first ^ (best & 3)) * 16;
-    const uint8_t keep = (uint8_t)(0 - (best < 4));
-#ifdef CM_NEON
-    vst1q_u8(s, vsetq_lane_u8((uint8_t)chk, vandq_u8(vld1q_u8(s), vdupq_n_u8(keep)), 0));
-#else
+    uint8_t *s = l + (best & 0x30);
+    const uint8_t keep = (uint8_t)(0 - (best < 256));
     for (int i = 1; i < 16; i++) s[i] &= keep;
     s[0] = (uint8_t)chk;
 #endif
