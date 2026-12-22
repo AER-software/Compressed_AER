@@ -57,7 +57,7 @@ typedef struct {
     uint16_t sq[2 * LIM];                /* squash(x) for x = i - LIM */
     int16_t st[4096];                    /* stretch(p) for p = 16 i + 8 */
     uint32_t rec[1024];                  /* 2^17 / (2 n + 3) */
-    uint8_t nx[256][2];                  /* bit-history automaton */
+    uint8_t nx[2][256];                  /* bit-history automaton: successor by bit and state */
     uint16_t init[256];                  /* starting probability of each state */
     uint8_t word[256];
 } tables;
@@ -72,7 +72,7 @@ struct aer_cm {
     regs r;
     uint64_t nflag, nfull, hist[256];    /* probe counts; hist: right predictions by probability / 256 */
     tables t;
-    uint16_t sm[MAXC][256];              /* state -> probability */
+    uint32_t sm[MAXC][256];              /* state -> probability | stretch(probability) << 16 */
     int16_t w1[NSET][2048][MAXIN];
     int16_t w2[256][8];
     uint16_t apm1[65536][45], apm2[65536][45];
@@ -100,7 +100,7 @@ static void make_states(tables *t)
             int j = 0;
             while (j < n && !(s[j].n[y] == c && s[j].n[1 - y] == o && s[j].last == last)) j++;
             if (j == n) { s[n].n[y] = c; s[n].n[1 - y] = o; s[n++].last = last; }
-            t->nx[i][y] = (uint8_t)j;
+            t->nx[y][i] = (uint8_t)j;
         }
         t->init[i] = (uint16_t)((uint32_t)(s[i].n[1] * 2 + 1) * 65536u / (uint32_t)(2 * (s[i].n[0] + s[i].n[1]) + 2));
     }
@@ -125,6 +125,7 @@ static void make_tables(tables *t)
 }
 INL uint32_t squash(const tables *t, int x) { return t->sq[x + LIM]; }
 INL int stretch(const tables *t, uint32_t p16) { return t->st[p16 >> 4]; }
+INL uint32_t pair(const tables *t, uint32_t p16) { return p16 | (uint32_t)stretch(t, p16) << 16; }
 INL uint64_t lane(int v, int i) { return (uint64_t)(uint16_t)v << (16 * i); }
 
 INL void counter_up(const tables *t, uint32_t *s, int y)       /* rate 1/(n + 1.5), n <= 1023 */
@@ -173,80 +174,88 @@ static int coder_tail(const coder *c, uint32_t *v)
 
 /* ---- mixer: inputs in the logistic domain, weights Q14 ----
    Inputs travel in registers: assembling them from narrow stores would defeat store forwarding. */
+INL int clampx(int32_t s) { return s > LIM - 1 ? LIM - 1 : s < -LIM ? -LIM : (int)s; }
 #ifdef CM_NEON
 typedef int16x8_t vec8;
 INL vec8 v_join(uint64_t lo, uint64_t hi) { return vcombine_s16(vcreate_s16(lo), vcreate_s16(hi)); }
-#else
-typedef struct { int16_t e[8]; } vec8;
-INL vec8 v_join(uint64_t lo, uint64_t hi)
+INL uint64_t v_low(vec8 v) { return vgetq_lane_u64(vreinterpretq_u64_s16(v), 0); }
+INL uint64_t v_high(vec8 v) { return vgetq_lane_u64(vreinterpretq_u64_s16(v), 1); }
+INL vec8 v_load(const int16_t *p) { return vld1q_s16(p); }
+INL void v_store(int16_t *p, vec8 v) { vst1q_s16(p, v); }
+/* Four 32-bit words. */
+INL vec8 v_quad(uint32_t a, uint32_t b, uint32_t c, uint32_t d)
 {
-    vec8 v;
-    for (int i = 0; i < 4; i++) { v.e[i] = (int16_t)(uint16_t)(lo >> 16 * i); v.e[i + 4] = (int16_t)(uint16_t)(hi >> 16 * i); }
-    return v;
+    const uint32x4_t z = vdupq_n_u32(0);
+    const uint32x4_t ab = vzip1q_u32(vsetq_lane_u32(a, z, 0), vsetq_lane_u32(b, z, 0));
+    const uint32x4_t cd = vzip1q_u32(vsetq_lane_u32(c, z, 0), vsetq_lane_u32(d, z, 0));
+    return vreinterpretq_s16_u64(vzip1q_u64(vreinterpretq_u64_u32(ab), vreinterpretq_u64_u32(cd)));
 }
-#endif
-INL int clampx(int32_t s) { return s > LIM - 1 ? LIM - 1 : s < -LIM ? -LIM : (int)s; }
-/* The inputs of a model satisfy sum |x| < 2^16, so 32-bit sums cannot overflow. n is a multiple of 8. */
-INL int dot(const vec8 *x, const int16_t *w, int n)
+INL vec8 v_even(vec8 a, vec8 b) { return vuzp1q_s16(a, b); }
+INL vec8 v_odd(vec8 a, vec8 b) { return vuzp2q_s16(a, b); }
+/* The upper halves of four words, then lo. */
+INL vec8 v_odd_join(vec8 a, uint64_t lo) { return vcombine_s16(vshrn_n_s32(vreinterpretq_s32_s16(a), 16), vcreate_s16(lo)); }
+/* p + ((m - p) >> 7) in unsigned lanes, for m = 0 or 65535 */
+INL vec8 v_shift7(vec8 p, uint32_t m)
 {
-#ifdef CM_NEON
-    int32x4_t a = vdupq_n_s32(0);
-    UNROLL for (int i = 0; i < n; i += 8) {
-        const int16x8_t wv = vld1q_s16(w + i);
-        a = vmlal_high_s16(vmlal_s16(a, vget_low_s16(x[i / 8]), vget_low_s16(wv)), x[i / 8], wv);
-    }
-    return clampx(vaddvq_s32(a) >> 14);
-#else
-    int32_t s = 0;
-    for (int i = 0; i < n; i++) s += x[i / 8].e[i % 8] * w[i];
-    return clampx(s >> 14);
-#endif
+    const uint16x8_t d = vhsubq_u16(vdupq_n_u16((uint16_t)m), vreinterpretq_u16_s16(p));
+    return vsraq_n_s16(p, vreinterpretq_s16_u16(d), 6);
 }
-/* Four rows at once; results in lanes 0..3, the rest 0. */
-INL vec8 dot4(const vec8 *x, int16_t *const *w, int n)
+INL vec8 v_train(vec8 w, vec8 x, vec8 e) { return vqaddq_s16(w, vqrdmulhq_s16(x, e)); }
+INL vec8 v_dup(int e) { return vdupq_n_s16((int16_t)e); }
+/* Dot products of four rows of n inputs; clamped results in lanes 0..3, the rest 0. */
+INL vec8 v_dot4(const vec8 *x, vec8 w[4][MAXIN / 8], int n)
 {
-#ifdef CM_NEON
     int32x4_t a[4];
     UNROLL for (int k = 0; k < 4; k++) {
-        a[k] = vdupq_n_s32(0);
-        UNROLL for (int i = 0; i < n; i += 8) {
-            const int16x8_t wv = vld1q_s16(w[k] + i);
-            a[k] = vmlal_high_s16(vmlal_s16(a[k], vget_low_s16(x[i / 8]), vget_low_s16(wv)), x[i / 8], wv);
-        }
+        a[k] = vmull_s16(vget_low_s16(x[0]), vget_low_s16(w[k][0]));
+        UNROLL for (int i = 4; i < n; i += 4)
+            a[k] = i & 4 ? vmlal_high_s16(a[k], x[i / 8], w[k][i / 8])
+                         : vmlal_s16(a[k], vget_low_s16(x[i / 8]), vget_low_s16(w[k][i / 8]));
     }
     const int32x4_t s = vpaddq_s32(vpaddq_s32(a[0], a[1]), vpaddq_s32(a[2], a[3]));
     const int16x4_t t = vmin_s16(vmax_s16(vqshrn_n_s32(s, 14), vdup_n_s16(-LIM)), vdup_n_s16(LIM - 1));
     return vcombine_s16(t, vdup_n_s16(0));
+}
+INL int v_dot(vec8 x, vec8 w)
+{
+    const int32x4_t a = vmlal_high_s16(vmull_s16(vget_low_s16(x), vget_low_s16(w)), x, w);
+    return clampx(vaddvq_s32(a) >> 14);
+}
 #else
+typedef struct { int16_t e[8]; } vec8;
+#define EACH(expr) vec8 r; for (int i = 0; i < 8; i++) r.e[i] = (int16_t)(expr); return r
+INL vec8 v_join(uint64_t lo, uint64_t hi) { EACH(i < 4 ? lo >> 16 * i : hi >> 16 * (i - 4)); }
+INL uint64_t v_low(vec8 v) { return lane(v.e[0], 0) | lane(v.e[1], 1) | lane(v.e[2], 2) | lane(v.e[3], 3); }
+INL uint64_t v_high(vec8 v) { return lane(v.e[4], 0) | lane(v.e[5], 1) | lane(v.e[6], 2) | lane(v.e[7], 3); }
+INL vec8 v_load(const int16_t *p) { EACH(p[i]); }
+INL void v_store(int16_t *p, vec8 v) { for (int i = 0; i < 8; i++) p[i] = v.e[i]; }
+INL vec8 v_quad(uint32_t a, uint32_t b, uint32_t c, uint32_t d) { return v_join(a | (uint64_t)b << 32, c | (uint64_t)d << 32); }
+INL vec8 v_even(vec8 a, vec8 b) { EACH(i < 4 ? a.e[2 * i] : b.e[2 * i - 8]); }
+INL vec8 v_odd(vec8 a, vec8 b) { EACH(i < 4 ? a.e[2 * i + 1] : b.e[2 * i - 7]); }
+INL vec8 v_odd_join(vec8 a, uint64_t lo) { EACH(i < 4 ? (uint64_t)a.e[2 * i + 1] : lo >> 16 * (i - 4)); }
+INL vec8 v_shift7(vec8 p, uint32_t m) { EACH((uint16_t)p.e[i] + (((int)m - (uint16_t)p.e[i]) >> 7)); }
+INL int sat16(int v) { return v > 32767 ? 32767 : v < -32768 ? -32768 : v; }
+INL vec8 v_train(vec8 w, vec8 x, vec8 e) { EACH(sat16(w.e[i] + ((x.e[i] * e.e[i] + (1 << 14)) >> 15))); }
+INL vec8 v_dup(int e) { EACH(e); }
+INL int v_dot(vec8 x, vec8 w)
+{
+    int32_t s = 0;
+    for (int i = 0; i < 8; i++) s += x.e[i] * w.e[i];
+    return clampx(s >> 14);
+}
+INL vec8 v_dot4(const vec8 *x, vec8 w[4][MAXIN / 8], int n)
+{
     uint64_t v = 0;
-    for (int k = 0; k < 4; k++) v |= lane(dot(x, w[k], n), k);
-    return v_join(v, 0);
-#endif
-}
-INL int v_get(vec8 v, int k)
-{
-#ifdef CM_NEON
-    int16_t e[8];
-    vst1q_s16(e, v);
-    return e[k];
-#else
-    return v.e[k];
-#endif
-}
-/* w += (x e + 2^14) >> 15, saturating; |e| < 2^15 */
-INL void train(const vec8 *x, int16_t *w, int n, int e)
-{
-#ifdef CM_NEON
-    const int16x8_t ev = vdupq_n_s16((int16_t)e);
-    UNROLL for (int i = 0; i < n; i += 8)
-        vst1q_s16(w + i, vqaddq_s16(vld1q_s16(w + i), vqrdmulhq_s16(x[i / 8], ev)));
-#else
-    for (int i = 0; i < n; i++) {
-        const int v = w[i] + ((x[i / 8].e[i % 8] * e + (1 << 14)) >> 15);
-        w[i] = (int16_t)(v > 32767 ? 32767 : v < -32768 ? -32768 : v);
+    for (int k = 0; k < 4; k++) {
+        int32_t s = 0;
+        for (int i = 0; i < n; i++) s += x[i / 8].e[i % 8] * w[k][i / 8].e[i % 8];
+        v |= lane(clampx(s >> 14), k);
     }
-#endif
+    return v_join(v, 0);
 }
+#endif
+/* Shared by all: sums of |x| stay below 2^16 for every model, so 32-bit sums cannot overflow, and training is
+   w += (x e + 2^14) >> 15, saturating, with |e| < 2^15. */
 
 /* ---- memory ---- */
 static size_t body_size(unsigned ht_bits, unsigned mm_bits) { return ((size_t)1 << ht_bits) + ((size_t)8 << mm_bits); }
@@ -271,7 +280,7 @@ void aer_cm_reset(aer_cm *z)
     memset(z->hist, 0, sizeof z->hist);
     z->nflag = z->nfull = 0;
     z->fresh = 1;
-    for (int i = 0; i < MAXC; i++) memcpy(z->sm[i], z->t.init, sizeof z->sm[i]);
+    for (int i = 0; i < MAXC; i++) for (int j = 0; j < 256; j++) z->sm[i][j] = pair(&z->t, z->t.init[j]);
     for (int j = 0; j < MAXIN; j++) z->w1[0][0][j] = j < nc + 4 ? 4096 : 0;
     for (int i = 1; i < NSET * 2048; i++) memcpy(z->w1[i >> 11][i & 2047], z->w1[0][0], sizeof z->w1[0][0]);
     for (int i = 0; i < 256; i++) for (int j = 0; j < 8; j++) z->w2[i][j] = j < NSET ? 4096 : 0;
@@ -423,18 +432,13 @@ INL uint32_t apm_p(const uint16_t *a, int x, int *cell)
 /* ---- one byte through the mixer ----
    The inputs of a bit are read before the update for the bit above it, so that the likely successor can be
    fetched while that bit is still being decoded. */
-typedef struct { uint64_t x[MAXC / 4]; uint16_t p[MAXC]; uint8_t s[MAXC]; } fetch;     /* x: four inputs a word */
+typedef struct { vec8 e[MAXC / 4]; uint8_t s[MAXC]; } fetch;     /* e: four sm entries each */
 INL void gather(const aer_cm *z, uint8_t *const *sl, uint32_t node, int nc, fetch *f)
 {
     UNROLL for (int i = 0; i < nc; i += 4) {
-        uint64_t v = 0;
-        UNROLL for (int k = i; k < i + 4; k++) {
-            const uint32_t s = sl[k][node], p = z->sm[k][s];
-            v |= lane(stretch(&z->t, p), k - i);
-            f->s[k] = (uint8_t)s;
-            f->p[k] = (uint16_t)p;
-        }
-        f->x[i / 4] = v;
+        const uint32_t s0 = sl[i][node], s1 = sl[i + 1][node], s2 = sl[i + 2][node], s3 = sl[i + 3][node];
+        f->s[i] = (uint8_t)s0; f->s[i + 1] = (uint8_t)s1; f->s[i + 2] = (uint8_t)s2; f->s[i + 3] = (uint8_t)s3;
+        f->e[i / 4] = v_quad(z->sm[i][s0], z->sm[i + 1][s1], z->sm[i + 2][s2], z->sm[i + 3][s3]);
     }
 }
 /* y8 < 0 decodes. expb: predicted byte or -1. mrow: row of the match bit predictor and msel: weight row
@@ -443,7 +447,7 @@ INL uint32_t code_byte(aer_cm *z, regs *r, coder *cd, const uint8_t *base, uint3
                        int expb, uint32_t mrow, uint32_t msel, int msx, uint32_t ctxs)
 {
     const tables *t = &z->t;
-    const int dec = y8 < 0, nc = __builtin_popcount(ctxs), nin = (nc + 4 + 7) & ~7;
+    const int dec = y8 < 0, nc = __builtin_popcount(ctxs), nin = nc + 4;
     const uint32_t mask = (1u << (z->ht_bits - 6)) - 1, c1 = r->c4 & 255;
     const int rate = 7 + (r->mixed >> 12 < 8 ? 8 - (int)(r->mixed >> 12) : 0);
     uint8_t *const ht = z->ht, *sl[MAXC];
@@ -482,14 +486,15 @@ INL uint32_t code_byte(aer_cm *z, regs *r, coder *cd, const uint8_t *base, uint3
         }
         uint16_t *o1 = &z->o1[c1 << 8 | c0];
         const uint64_t tail = lane(m0, 0) | lane(m1, 1) | lane(stretch(t, *o1), 2) | lane(256, 3);
-        vec8 x[MAXIN / 8];
-        UNROLL for (int i = 0; i < nin / 4; i += 2)
-            x[i / 2] = v_join(i < nc / 4 ? g->x[i] : i == nc / 4 ? tail : 0,
-                              i + 1 < nc / 4 ? g->x[i + 1] : i + 1 == nc / 4 ? tail : 0);
+        vec8 x[MAXIN / 8], wv[NSET][MAXIN / 8];
+        UNROLL for (int i = 0; i < nin; i += 8)
+            x[i / 8] = i + 8 <= nc ? v_odd(g->e[i / 4], g->e[i / 4 + 1]) : i < nc ? v_odd_join(g->e[i / 4], tail) : v_join(tail, 0);
         int16_t *const w[NSET] = {z->w1[0][c0], z->w1[1][(ms ? msel : 0) * 8 + (uint32_t)b],
                                   z->w1[2][c1 * 8 + (uint32_t)b], z->w1[3][seen * 8 + (uint32_t)b]};
-        const vec8 o = dot4(x, w, nin);
-        const int sf = dot(&o, z->w2[c0], 8);
+        UNROLL for (int k = 0; k < NSET; k++) UNROLL for (int i = 0; i < nin; i += 8) wv[k][i / 8] = v_load(w[k] + i);
+        const vec8 o = v_dot4(x, wv, nin), wo = v_load(z->w2[c0]);
+        const uint64_t ob = v_low(o);
+        const int sf = v_dot(o, wo);
         const uint32_t pf = squash(t, sf);
         uint16_t *a1 = z->apm1[c1 << 8 | c0], *a2 = z->apm2[(ms ? (uint32_t)(expb + 1) << 8 & 0xff00 : 0) | c0];
         int i1, i2;
@@ -510,13 +515,21 @@ INL uint32_t code_byte(aer_cm *z, regs *r, coder *cd, const uint8_t *base, uint3
         } else enc_bit(cd, y, p);
 
         const int t16 = (int)y << 16;
-        UNROLL for (int k = 0; k < NSET; k++) train(x, w[k], nin, ((t16 - (int)squash(t, v_get(o, k))) * rate) >> 5);
-        train(&o, z->w2[c0], 8, ((t16 - (int)pf) * 2) >> 5);
+        UNROLL for (int k = 0; k < NSET; k++) {
+            const vec8 e = v_dup(((t16 - (int)squash(t, (int16_t)(ob >> 16 * k))) * rate) >> 5);
+            UNROLL for (int i = 0; i < nin; i += 8) v_store(w[k] + i, v_train(wv[k][i / 8], x[i / 8], e));
+        }
+        v_store(z->w2[c0], v_train(wo, o, v_dup(((t16 - (int)pf) * 2) >> 5)));
         shift_up(&a1[i1], (int)y, 6);
         shift_up(&a2[i2], (int)y, 6);
-        UNROLL for (int i = 0; i < nc; i++) {
-            z->sm[i][g->s[i]] = (uint16_t)(g->p[i] + (((-(int)y & 65535) - g->p[i]) >> 7));
-            sl[i][node] = t->nx[g->s[i]][y];
+        UNROLL for (int i = 0; i < nc; i += 8) {
+            const vec8 p8 = v_shift7(v_even(g->e[i / 4], g->e[i + 8 <= nc ? i / 4 + 1 : i / 4]), -y & 65535);
+            const uint64_t pv[2] = {v_low(p8), v_high(p8)};
+            UNROLL for (int k = i; k < i + 8 && k < nc; k++) {
+                const uint32_t s = g->s[k];
+                z->sm[k][s] = pair(t, pv[(k - i) / 4] >> 16 * (k % 4) & 65535);
+                sl[k][node] = t->nx[y][s];
+            }
         }
         shift_up(o1, (int)y, 6);
         if (ms) counter_up(t, ms, (int)y == eb);
@@ -583,7 +596,7 @@ INL void run(aer_cm *z, coder *cd, const uint8_t *base, uint8_t *out, uint32_t l
             UNROLL for (int i = 0; i < 5; i++) fp[2 + i] = &z->fx[i][(v[i] * 0x2C1B3C6Du + e) >> (32 - FXBITS)];
             UNROLL for (int i = 0; i < NFLAG; i++) xw[i / 4] |= lane(stretch(t, *fp[i]), i % 4);
             x = v_join(xw[0], xw[1]);
-            sf = dot(&x, z->fw[lb], 8);
+            sf = v_dot(x, v_load(z->fw[lb]));
             p = squash(t, sf);
             if (mode == PROBE) {
                 if (y8 == q) { z->hist[p >> 8]++; c = q; }
@@ -602,7 +615,7 @@ INL void run(aer_cm *z, coder *cd, const uint8_t *base, uint8_t *out, uint32_t l
             const int hit = c == q;
             if (!deep) {
                 UNROLL for (int i = 0; i < NFLAG; i++) shift_up(fp[i], hit, i < 2 ? 6 : 4);
-                train(&x, z->fw[lb], 8, (((hit << 16) - (int)p) * 6) >> 5);
+                v_store(z->fw[lb], v_train(v_load(z->fw[lb]), x, v_dup((((hit << 16) - (int)p) * 6) >> 5)));
             }
             r.mptr++;
             if (hit) {
