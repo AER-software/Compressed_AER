@@ -1,4 +1,5 @@
 /* Payload bytes per stream for one tuning. Not part of `make test`; see tests/lz/RESULTS.md.
+   A negative BLOCK_KIB lets aer_lz_split cut blocks of that size.
    usage: ablate WLOG BLOCK_KIB HASH_LOG CHAIN_LOG DEPTH NICE LAZY ARRIVALS PASSES FILE... */
 #include "lz/lz.h"
 #include <stdio.h>
@@ -57,7 +58,8 @@ int main(int argc, char **argv) {
     for (int i = 1; i < 10; i++) v[i] = atoi(argv[i]);
     lz_tuning t = {(uint8_t)v[3], (uint8_t)v[4], (uint16_t)v[5], (uint16_t)v[6], (uint8_t)v[7],
                    (uint8_t)v[8], (uint8_t)v[9]};
-    uint32_t wlog = (uint32_t)v[1], block = (uint32_t)v[2] << 10;
+    uint32_t wlog = (uint32_t)v[1], block = (uint32_t)abs(v[2]) << 10;
+    int split = v[2] < 0;
     static const aer_allocator heap;
     uint64_t part[PARTS] = {0}, in = 0, out = 0, seqs = 0, lits = 0;
     double sec = 0;
@@ -72,10 +74,12 @@ int main(int argc, char **argv) {
         fclose(fp);
         aer_lz_reset(z);
         uint64_t size = 0;
-        for (uint32_t pos = 0; pos < n;) {
-            uint32_t end = n - pos < block ? (uint32_t)n : pos + block;
+        for (uint32_t pos = 0, stop = 0; pos < n;) {
+            if (pos >= stop) stop = n - pos < block ? (uint32_t)n : pos + block;
+            uint32_t end = stop;
             uint32_t lo = pos > 1u << wlog ? pos - (1u << wlog) : 0;
             clock_t c = clock();
+            if (split) end = aer_lz_split(z, src, lo, pos, stop);
             size_t k = aer_lz_encode(z, src, lo, pos, end, pay, end - pos - 1);
             sec += (double)(clock() - c) / CLOCKS_PER_SEC;
             if (k) {

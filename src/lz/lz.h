@@ -71,6 +71,7 @@ struct aer_lz {
     uint32_t *head, *head3; /* newest position per hash; tree roots for the optimal parser */
     uint32_t *chain;        /* previous position, or two tree children per position */
     void *opt;              /* workspace of opt.c */
+    uint32_t region;        /* end of the positions whose matches opt has cached, 0 = none */
     int warm;               /* opt holds prices from an earlier block */
     lz_seq *seq;
     uint8_t *scratch;
@@ -110,4 +111,9 @@ uint32_t lz_parse(aer_lz *z, const uint8_t *base, uint32_t lo, uint32_t start, u
 /* Binary-tree finder and price-based parser (opt.c). */
 size_t lz_opt_memory(const lz_tuning *t, uint32_t max_block);
 uint32_t lz_parse_opt(aer_lz *z, const uint8_t *base, uint32_t lo, uint32_t start, uint32_t end);
+uint32_t lz_split_opt(aer_lz *z, const uint8_t *base, uint32_t lo, uint32_t start, uint32_t end);
+
+/* End of the block that should begin at start, in (start, end]. Optional: a caller that uses it must
+   then encode exactly that block, and pass the same end until it is reached. */
+uint32_t aer_lz_split(aer_lz *z, const uint8_t *base, uint32_t lo, uint32_t start, uint32_t end);
 #endif
