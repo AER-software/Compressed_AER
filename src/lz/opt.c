@@ -13,8 +13,8 @@ enum {
     LEN_PRICES = 1 << 11,   /* match lengths with a tabulated price */
     CHUNK_LOG = 12,         /* split points are multiples of this from the region start */
     CHUNKS = UNIT >> CHUNK_LOG,
-    SHORT = 48,             /* lengths up to this are all tried, */
-    TAIL = 12,              /* and of longer matches the last few */
+    SHORT = 16,             /* lengths up to this are all tried, */
+    TAIL = 6,               /* and of longer matches the last few */
     ONE = 64,               /* price of one bit */
     BASE = 64 * ONE,        /* a path can cost less than its start by one run-length price at most */
     SLACK = 7 * ONE         /* arrivals this much above the cheapest are dropped */
