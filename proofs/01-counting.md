@@ -38,7 +38,7 @@ Let the encoder split x, |x| = n, into K blocks of raw lengths n_1..n_K, sum n_i
 n_i >= 1 except possibly the last.
 
 **Encoder rule (R).** A type 2 or 3 payload of c bytes is used only if c + v(c) <= n_i. Otherwise the block
-is RAW or RUN.
+is RAW or RUN. (FORMAT.md 0.3 asks for the slightly stricter c + v(c) < n_i, which implies (R).)
 
 **Theorem 3.** Under (R), |F(x)| <= n + 7 + s + t + K + sum v(n_i) <= n + 21 + 5K, where s is v(n) if SIZE
 is present and 0 otherwise, and t is 4 if CHECKSUM is present and 0 otherwise.

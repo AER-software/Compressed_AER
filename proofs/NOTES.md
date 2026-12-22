@@ -7,7 +7,9 @@ Resume point. Update after every stage.
 | 1 format review | done against C-0.2 (main eb5426e) | findings F1..F11 below, sent to the lead |
 | 2 proofs 01..04 | done | 01-counting, 02-reversibility, 03-parsing, 04-partition |
 | 3 tests/math/*.c | done | primitives.c, parsing.c, selection.c; `make test-math` exits 0 |
-| 4 05-cm.md | next | f-cm had no commits beyond C-0.1 when stage 3 ended |
+| 4 05-cm.md | done | coder.c. Open: compare with F's code once f-cm has commits |
+
+C-0.3 (main) resolves F1-F10; F11 is left as a performance note.
 
 ## Stage 1 findings against FORMAT.md 0.2
 
