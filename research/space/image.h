@@ -146,12 +146,18 @@ static inline void wav_inv(int32_t *v, size_t n, int f, int32_t *t) {
     }
     memcpy(v, t, n * sizeof *v);
 }
+#define COEF_MAX ((int32_t)1 << 24) /* PROOFS.md section 6: one inverse level from here stays inside int32 */
+static inline int wav_range(const int32_t *v, size_t w, size_t ww, size_t hh) {
+    for (size_t y = 0; y < hh; y++) for (size_t x = 0; x < ww; x++) if (v[y * w + x] > COEF_MAX || v[y * w + x] < -COEF_MAX) return -1;
+    return 0;
+}
 static inline int wav2d(int32_t *v, size_t w, size_t h, unsigned levels, int f, int inverse) {
     size_t m = w > h ? w : h; int32_t *t = malloc((2 * m + 1) * sizeof *t); if (!t) return -1;
     int32_t *c = t + m;
     for (unsigned s = 0; s < levels; s++) {
         unsigned l = inverse ? levels - 1 - s : s; size_t ww = w, hh = h;
         for (unsigned j = 0; j < l; j++) { ww = (ww + 1) / 2; hh = (hh + 1) / 2; }
+        if (wav_range(v, w, ww, hh)) { free(t); return -1; }
         for (int pass = 0; pass < 2; pass++) {
             if (pass == inverse) for (size_t y = 0; y < hh; y++) (inverse ? wav_inv : wav_fwd)(v + y * w, ww, f, t);
             else for (size_t x = 0; x < ww; x++) {
@@ -172,7 +178,7 @@ static inline int coef_code(int32_t *v, size_t w, size_t x0, size_t y0, size_t w
         if (x) act += 2 * AB(p[-1]);
         if (y) { act += 2 * AB(*(p - w)); if (x + 1 < ww) act += AB(*(p - w + 1)); if (x) act += AB(*(p - w - 1)); }
         unsigned i = act ? 1 + ilog2_u64(act) : 0; LCtx *t = &c[i > 15 ? 15 : i]; unsigned k = gol_k(t->a, t->n, 20);
-        if (bw) gol_put(bw, zz(*p), k, 32); else { uint32_t u = gol_get(br, k, 32); if (br->err || u > 1u << 24) return -1; *p = unzz(u); }
+        if (bw) { if (AB(*p) > 1u << 23) return -1; gol_put(bw, zz(*p), k, 32); } else { uint32_t u = gol_get(br, k, 32); if (br->err || u > 1u << 24) return -1; *p = unzz(u); }
         t->a += (int32_t)AB(*p); if (t->n == 64) { t->a >>= 1; t->n >>= 1; } t->n++;
 #undef AB
     }
@@ -186,7 +192,7 @@ static inline int wav_code(int32_t *v, size_t w, size_t h, unsigned levels, BitW
 #define NB(x, y) ((x) ? v[(y) * w + (x) - 1] : (y) ? v[((y) - 1) * w] : 0)
     if (bw) for (size_t y = b; y-- > 0;) for (size_t x = a; x-- > 0;) v[y * w + x] -= NB(x, y);
     if (coef_code(v, w, 0, 0, a, b, bw, br)) return -1;
-    if (br) for (size_t y = 0; y < b; y++) for (size_t x = 0; x < a; x++) v[y * w + x] += NB(x, y);
+    if (br) for (size_t y = 0; y < b; y++) for (size_t x = 0; x < a; x++) { int32_t *p = &v[y * w + x]; *p += NB(x, y); if (*p > COEF_MAX || *p < -COEF_MAX) return -1; }
 #undef NB
     for (unsigned l = levels; l-- > 0;) {
         size_t a1 = lw[l + 1], b1 = lh[l + 1], dw = lw[l] - a1, dh = lh[l] - b1;

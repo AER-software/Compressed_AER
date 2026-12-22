@@ -84,6 +84,13 @@ static void corruption(void) {
     for (size_t b = 0; b < bw.n * 8; b++) { uint8_t *g = malloc(bw.n); CHECK(g); memcpy(g, o, bw.n); g[b / 8] ^= (uint8_t)(1 << b % 8); BitR r = {.p = g, .n = bw.n}; if (loco_code(y, W, H, 8, 7, NULL, &r)) bad++; else ok++; free(g); checks++; }
     for (size_t b = 0; b < w2.n * 8; b++) { uint8_t *g = malloc(w2.n); CHECK(g); memcpy(g, p, w2.n); g[b / 8] ^= (uint8_t)(1 << b % 8); BitR r = {.p = g, .n = w2.n}; if (!wav_code(v, W, H, 3, NULL, &r)) CHECK(!wav2d(v, W, H, 3, W_53, 1)); free(g); checks++; }
     for (int t = 0; t < 100000; t++) { uint8_t g[64]; for (int i = 0; i < 64; i++) g[i] = (uint8_t)rnd(); BitR r = {.p = g, .n = 64}; (void)loco_code(y, W, H, 8, 7, NULL, &r); r = (BitR){.p = g, .n = 64}; (void)wav_code(v, W, H, 3, NULL, &r); checks++; }
+    { /* legal-looking streams with extreme coefficients must be rejected without signed overflow */
+        enum { N = 4096 }; static int32_t a[N]; static uint8_t q[N * 8]; int rej = 0;
+        for (int i = 0; i < N; i++) a[i] = 1 << 23;
+        BitW b = {.p = q, .cap = sizeof q}; CHECK(!coef_code(a, N, 0, 0, N, 1, &b, NULL)); bw_flush(&b); CHECK(!b.err);
+        BitR r = {.p = q, .n = b.n}; CHECK(wav_code(a, N, 1, 0, NULL, &r)); checks++;
+        for (int f = 0; f < W_COUNT; f++) for (int t = 0; t < 20; t++) { for (int i = 0; i < N; i++) a[i] = (rnd() & 1 ? 1 : -1) * (1 << 23); rej += wav2d(a, 64, 64, 6, f, 1) != 0; checks++; }
+        CHECK(rej); }
     { /* lost segment: four strips, strip 2 destroyed. The others stay exact; the image does NOT count as recovered. */
         uint8_t q[4][2048]; size_t n[4]; memset(y, 0, sizeof y);
         for (int s = 0; s < 4; s++) { BitW b = {.p = q[s], .cap = 2048}; CHECK(!loco_code(x + s * 4 * W, W, 4, 8, 7, &b, NULL)); bw_flush(&b); n[s] = b.n; }
