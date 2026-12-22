@@ -670,3 +670,4 @@ int aer_cm_choose(const aer_cm *z, uint64_t cycles, unsigned *model, unsigned *t
     return 0;
 }
 void aer_cm_counts(const aer_cm *z, uint64_t *flagged, uint64_t *mixed) { *flagged = z->nflag; *mixed = z->nfull; }
+uint64_t aer_cm_cycles(const aer_cm *z) { return z->nflag * FC + z->nfull * mixed_cost[z->cfg >> 4]; }

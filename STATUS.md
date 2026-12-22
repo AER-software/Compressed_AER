@@ -4,10 +4,10 @@ Goal: section 0 of AER_COMPRESSION.md. Lead session `t-1797952012-c3f5a8`.
 
 | Gate | State |
 |---|---|
-| G0 Control | in progress |
+| G0 Control | **pass**: bench/PLATFORM.md, bench/PROTOCOL.md, bench/results/, manifests/, FORMAT.md, tasks.csv |
 | G1 First useful release | **pass** at tag `g1`: `make test`, `make sanitize` (without test-reference) and the section 0.4 demo exit 0 |
-| G2 Trust | not started |
-| G3 Research | not started |
+| G2 Trust | in progress: reference decoder needs section 6, format not frozen |
+| G3 Research | in progress: A, E, G done; structure contexts being ported into the mixer |
 | G4 Optimization | not started |
 | G5 Evaluation | not started |
 | G6 Handoff | not started |
@@ -23,7 +23,8 @@ The machine carries other work (load about 8), so timings are exploratory and us
 - `../scratch/SEALED_HOLDOUT` is not opened by anyone before the candidate freeze.
 
 ## Last green revision
-Tag `g1` (raw, run, LZ levels 1-9, framing, CLI). dev-smoke at level 9: 4-31% larger than xz -9e on every file.
+CM integrated (level 10 default). `make test` and the sanitizer build pass. `make test-reference` fails on CM frames until D implements section 6.
+Best eligible rival on val: xz lc=4,pb=0,dict=64MiB,nice=273 at 7,163,948 bytes; 3% target means at most 6,949,029.
 
 ## Resume
 Read tasks.csv, run `git worktree list`, call `diri_list_children`, then continue the active rows.

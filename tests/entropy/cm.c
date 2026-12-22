@@ -11,6 +11,7 @@
 #define aer_cm_choose s_choose
 #define aer_cm_model s_model
 #define aer_cm_counts s_counts
+#define aer_cm_cycles s_cycles
 #define aer_cm_encode s_encode
 #define aer_cm_decode s_decode
 #define AER_CM_SCALAR
@@ -26,6 +27,8 @@
 #undef aer_cm_choose
 #undef aer_cm_model
 #undef aer_cm_counts
+#undef aer_cm_cycles
+#undef aer_cm_cycles
 #undef aer_cm_encode
 #undef aer_cm_decode
 #undef AER_CM_H

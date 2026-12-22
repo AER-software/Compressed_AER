@@ -27,8 +27,9 @@ void aer_cm_threshold(aer_cm *z, unsigned thr);
 void aer_cm_probe(aer_cm *z, const uint8_t *base, uint32_t lo, uint32_t start, uint32_t end);
 int aer_cm_choose(const aer_cm *z, uint64_t cycles, unsigned *model, unsigned *thr);
 int aer_cm_model(aer_cm *z, unsigned model);
-/* Bytes coded by flag alone and by the mixer since the last reset. */
+/* Bytes coded by flag alone and by the mixer since the last reset, and the decode-cost estimate for them. */
 void aer_cm_counts(const aer_cm *z, uint64_t *flagged, uint64_t *mixed);
+uint64_t aer_cm_cycles(const aer_cm *z);
 
 /* After encode returns 0 the model is out of step with the decoder: the next block needs RESET. */
 size_t aer_cm_encode(aer_cm *z, const uint8_t *base, uint32_t lo, uint32_t start, uint32_t end,
