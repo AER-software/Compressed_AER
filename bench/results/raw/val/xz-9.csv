@@ -1,0 +1,17 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+xz-9,1,caddy.tar,caddyserver/caddy,repo-snapshots,val,21196800,896256,5.068,4.734,260210688,0,0.088,0.082,22904832,0,1,71.4
+xz-9,1,clap.tar,clap-rs/clap,repo-snapshots,val,12400640,496144,2.390,2.048,181026816,0,0.069,0.053,14106624,0,1,74.7
+xz-9,1,deb-bash.log,debian-buildd/bash,ci-log,val,544051,42660,0.076,0.064,70696960,0,0.014,0.007,2260992,0,1,74.7
+xz-9,1,deb-coreutils.log,debian-buildd/coreutils,ci-log,val,803676,53592,0.141,0.099,72761344,0,0.018,0.009,2523136,0,1,74.7
+xz-9,1,deb-nginx.log,debian-buildd/nginx,ci-log,val,384678,30648,0.068,0.051,66469888,0,0.014,0.006,2080768,0,1,74.7
+xz-9,1,gtk-ci.log,GNOME/gtk,ci-log,val,1062271,89808,0.232,0.202,71499776,0,0.013,0.011,2752512,0,1,74.7
+xz-9,1,hadoop.log,loghub/Hadoop,logs,val,239767,14016,0.033,0.025,43286528,0,0.017,0.008,1933312,0,1,74.7
+xz-9,1,hermes.jsonl,lambda/hermes-agent-reasoning-traces,agent-transcripts,val,10260373,623180,2.412,1.733,161759232,0,0.061,0.055,11960320,0,1,74.7
+xz-9,1,hono.tar,honojs/hono,repo-snapshots,val,22999040,1597104,5.362,3.701,276430848,0,0.108,0.105,24690688,0,1,74.6
+xz-9,1,hpc.log,loghub/HPC,logs,val,7999989,357120,2.560,1.937,101515264,0,0.049,0.047,9715712,0,1,78.7
+xz-9,1,leveldb.tar,google/leveldb,source-tree,val,1013760,173660,0.196,0.185,78249984,0,0.024,0.016,2703360,0,1,78.7
+xz-9,1,libuv.log,libuv/libuv,patches,val,3722857,516328,1.129,0.910,102907904,0,0.034,0.031,5423104,0,1,78.7
+xz-9,1,tornado.patch,tornadoweb/tornado,patches,val,1440255,246176,0.346,0.338,82329600,0,0.017,0.016,3129344,0,1,78.7
+xz-9,1,wikimedia.jsonl,wikimedia/recentchange,jsonl-events,val,8998943,673400,1.687,1.296,150224896,0,0.065,0.055,10715136,0,1,79.9
+xz-9,1,zlib.tar,madler/zlib,source-tree,val,3829760,1325360,1.149,0.841,103907328,0,0.076,0.065,5521408,0,1,79.9
+xz-9,1,zookeeper.log,loghub/Zookeeper,logs,val,10426438,351888,1.859,1.398,131284992,0,0.039,0.037,12140544,0,1,79.9

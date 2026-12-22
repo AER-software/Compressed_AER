@@ -1,0 +1,17 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+7z-ppmd-o32-m1g,1,caddy.tar,caddyserver/caddy,repo-snapshots,val,21196800,2170530,1.949,1.940,542441472,0,2.094,2.067,541491200,0,1,22.7
+7z-ppmd-o32-m1g,1,clap.tar,clap-rs/clap,repo-snapshots,val,12400640,957866,0.777,0.771,273956864,0,0.804,0.799,272957440,0,1,22.7
+7z-ppmd-o32-m1g,1,deb-bash.log,debian-buildd/bash,ci-log,val,544051,46080,0.029,0.027,20905984,0,0.030,0.029,20414464,0,1,22.7
+7z-ppmd-o32-m1g,1,deb-coreutils.log,debian-buildd/coreutils,ci-log,val,803676,43798,0.025,0.023,19431424,0,0.026,0.025,18661376,0,1,22.7
+7z-ppmd-o32-m1g,1,deb-nginx.log,debian-buildd/nginx,ci-log,val,384678,28473,0.017,0.016,12337152,0,0.017,0.015,12025856,0,1,22.7
+7z-ppmd-o32-m1g,1,gtk-ci.log,GNOME/gtk,ci-log,val,1062271,94924,0.053,0.052,38207488,0,0.058,0.056,37224448,0,1,22.7
+7z-ppmd-o32-m1g,1,hadoop.log,loghub/Hadoop,logs,val,239767,12750,0.011,0.010,7995392,0,0.011,0.010,7847936,0,1,22.7
+7z-ppmd-o32-m1g,1,hermes.jsonl,lambda/hermes-agent-reasoning-traces,agent-transcripts,val,10260373,605816,0.542,0.538,273580032,0,0.576,0.569,272613376,0,1,22.7
+7z-ppmd-o32-m1g,1,hono.tar,honojs/hono,repo-snapshots,val,22999040,4700412,2.362,2.355,542507008,0,2.550,2.534,541507584,0,1,21.7
+7z-ppmd-o32-m1g,1,hpc.log,loghub/HPC,logs,val,7999989,499806,0.303,0.293,139280384,0,0.310,0.307,138280960,0,1,21.7
+7z-ppmd-o32-m1g,1,leveldb.tar,google/leveldb,source-tree,val,1013760,159154,0.063,0.062,21446656,0,0.070,0.069,20529152,0,1,21.7
+7z-ppmd-o32-m1g,1,libuv.log,libuv/libuv,patches,val,3722857,489144,0.262,0.260,72187904,0,0.284,0.282,71172096,0,1,20.5
+7z-ppmd-o32-m1g,1,tornado.patch,tornadoweb/tornado,patches,val,1440255,232771,0.108,0.106,38404096,0,0.121,0.119,37371904,0,1,20.5
+7z-ppmd-o32-m1g,1,wikimedia.jsonl,wikimedia/recentchange,jsonl-events,val,8998943,563827,0.375,0.372,155484160,0,0.443,0.422,154517504,0,1,20.5
+7z-ppmd-o32-m1g,1,zlib.tar,madler/zlib,source-tree,val,3829760,1360678,0.413,0.409,72744960,0,0.454,0.452,71745536,0,1,20.5
+7z-ppmd-o32-m1g,1,zookeeper.log,loghub/Zookeeper,logs,val,10426438,243277,0.215,0.212,158400512,0,0.227,0.226,157466624,0,1,20.5

@@ -69,12 +69,12 @@ static void stream_decode(size_t z, size_t n, unsigned chunk) {
 
 static void round_trips(void) {
     static const size_t sizes[] = {0, 1, 2, 3, 255, 1023, 1024, 1025, 4096, 65537, MAXN};
-    static const int levels[] = {0, 1, 5, 9};
+    static const int levels[] = {0, 1, 5, 9, 10, 11};
     aer_limits l;
     aer_limits_init(&l);
     for (int kind = 0; kind < 5; kind++)
         for (size_t s = 0; s < sizeof sizes / sizeof *sizes; s++)
-            for (int v = 0; v < 4; v++)
+            for (int v = 0; v < 6; v++)
                 for (int shape = 0; shape < 4; shape++) {
                     size_t n = sizes[s], z, m, used;
                     aer_params p;
@@ -96,20 +96,21 @@ static void round_trips(void) {
                 }
 }
 
-static void failures(void) {
+static void failures(int level, unsigned step) {
     size_t z, m, used;
     aer_params p;
     aer_limits l;
     aer_params_init(&p);
     aer_limits_init(&l);
+    p.level = level;
     p.block_size = 1024;
     fill(2, 5000);
     CHECK(aer_encode(y, sizeof y, &z, x, 5000, &p) == AER_OK && z < 1000);
-    for (size_t k = 0; k < z; k++) {
+    for (size_t k = 0; k < z; k += step) {
         CHECK(aer_decode(w, 5000, &m, y, k, NULL, &l) == AER_E_TRUNCATED && !m);
         checks++;
     }
-    for (size_t k = 0; k < z; k++)          /* the checksum or an earlier check catches every flipped bit */
+    for (size_t k = 0; k < z; k += step)    /* the checksum or an earlier check catches every flipped bit */
         for (int b = 0; b < 8; b++) {
             y[k] ^= (uint8_t)(1 << b);
             aer_status s = aer_decode(w, 5000, &m, y, z, &used, &l);
@@ -126,7 +127,7 @@ static void failures(void) {
     aer_limits_init(&l);
     l.max_memory = 4096;
     CHECK(aer_decode(w, 5000, &m, y, z, NULL, &l) == AER_E_MEMORY_LIMIT);
-    CHECK(aer_encode(y, 100, &z, x, 5000, &p) == AER_E_OUTPUT_LIMIT && !z);
+    CHECK(aer_encode(y, 20, &z, x, 5000, &p) == AER_E_OUTPUT_LIMIT && !z);
 
     aer_params bad = p;
     bad.level = 99;
@@ -149,12 +150,13 @@ static void *t_alloc(void *o, size_t n) {
 }
 static void t_free(void *o, void *q) { (void)o; live--; free(q); }
 
-static void allocators(void) {
+static void allocators(int level) {
     size_t z = 0, m;
     aer_params p;
     aer_limits l;
     aer_params_init(&p);
     aer_limits_init(&l);
+    p.level = level;
     p.allocator = l.allocator = (aer_allocator){t_alloc, t_free, NULL};
     fill(2, 5000);
     aer_status s;
@@ -178,8 +180,10 @@ static void allocators(void) {
 
 int main(void) {
     round_trips();
-    failures();
-    allocators();
+    failures(9, 1);
+    failures(10, 11);
+    allocators(9);
+    allocators(10);
     printf("frame: %lu checks passed\n", checks);
     return 0;
 }

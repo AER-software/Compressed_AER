@@ -1,0 +1,7 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+kanzi-l5,1,express.tar,expressjs/express,repo-snapshots,train,4648960,263592,0.346,0.150,33751040,0,0.284,0.093,38879232,0,1,135.2
+kanzi-l5,1,jq.patch,jqlang/jq,patches,train,2387396,644594,0.372,0.115,23740416,0,0.393,0.059,27869184,0,1,134.3
+kanzi-l5,1,linux.log,loghub/Linux,logs,train,2349686,178229,0.541,0.075,21577728,0,0.219,0.037,26181632,0,1,134.3
+kanzi-l5,1,ghe-a.jsonl,gharchive,jsonl-events,train,1499686,195528,0.848,0.085,12369920,0,0.195,0.033,11796480,0,1,134.3
+kanzi-l5,1,swesmith-a.jsonl,SWE-bench/SWE-smith-trajectories,agent-transcripts,train,1516364,185605,0.241,0.059,19038208,0,0.352,0.037,23281664,0,1,134.3
+kanzi-l5,1,ci-fd.log,sharkdp/fd,ci-log,train,166977,26478,0.194,0.013,12304384,0,0.147,0.010,16072704,0,1,134.3

@@ -1,0 +1,2 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+zpaq-m3,1,val.solid,val,solid,solid-val,107323298,9042441,24.462,22.371,385351680,0,37.326,33.820,407437312,0,1,9.5

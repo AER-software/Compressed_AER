@@ -1,0 +1,4 @@
+# Unconstrained / very slow contenders, measured on dev-smoke only.
+zopfli-i15|1|{b}/zopfli -c {i} >|gzip -dc < >
+lpaq8-7|1|{b}/lpaq8 7 {i} {o}|{b}/lpaq8 d {i} {o}
+paq8px-5|1|{b}/paq8px -5 {i} {o}|{b}/paq8px -d {i} {o}

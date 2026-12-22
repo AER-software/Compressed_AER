@@ -1,0 +1,17 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+xz-3,1,caddy.tar,caddyserver/caddy,repo-snapshots,val,21196800,3671636,1.960,1.897,34111488,0,0.214,0.194,5898240,0,1,67.7
+xz-3,1,clap.tar,clap-rs/clap,repo-snapshots,val,12400640,548852,0.258,0.246,34127872,0,0.046,0.044,5914624,0,1,67.7
+xz-3,1,deb-bash.log,debian-buildd/bash,ci-log,val,544051,45824,0.030,0.022,13238272,0,0.010,0.008,2244608,0,1,67.7
+xz-3,1,deb-coreutils.log,debian-buildd/coreutils,ci-log,val,803676,57028,0.022,0.019,14565376,0,0.007,0.006,2506752,0,1,67.7
+xz-3,1,deb-nginx.log,debian-buildd/nginx,ci-log,val,384678,33108,0.020,0.016,12419072,0,0.007,0.005,2080768,0,1,67.7
+xz-3,1,gtk-ci.log,GNOME/gtk,ci-log,val,1062271,110592,0.034,0.031,15843328,0,0.013,0.011,2752512,0,1,67.7
+xz-3,1,hadoop.log,loghub/Hadoop,logs,val,239767,14976,0.012,0.008,11649024,0,0.007,0.005,1949696,0,1,67.7
+xz-3,1,hermes.jsonl,lambda/hermes-agent-reasoning-traces,agent-transcripts,val,10260373,755972,0.495,0.473,34127872,0,0.065,0.057,5914624,0,1,67.7
+xz-3,1,hono.tar,honojs/hono,repo-snapshots,val,22999040,6559232,2.053,1.963,34127872,0,0.333,0.314,5914624,0,1,68.4
+xz-3,1,hpc.log,loghub/HPC,logs,val,7999989,476272,0.392,0.378,33947648,0,0.049,0.041,5898240,0,1,68.4
+xz-3,1,leveldb.tar,google/leveldb,source-tree,val,1013760,192440,0.073,0.063,15564800,0,0.016,0.013,2703360,0,1,68.4
+xz-3,1,libuv.log,libuv/libuv,patches,val,3722857,608508,0.270,0.258,29130752,0,0.044,0.036,5423104,0,1,68.4
+xz-3,1,tornado.patch,tornadoweb/tornado,patches,val,1440255,279184,0.113,0.107,17727488,0,0.024,0.018,3162112,0,1,68.4
+xz-3,1,wikimedia.jsonl,wikimedia/recentchange,jsonl-events,val,8998943,768772,0.456,0.432,34111488,0,0.060,0.051,5898240,0,1,68.4
+xz-3,1,zlib.tar,madler/zlib,source-tree,val,3829760,1397800,0.479,0.405,29671424,0,0.065,0.062,5521408,0,1,68.4
+xz-3,1,zookeeper.log,loghub/Zookeeper,logs,val,10426438,276916,0.226,0.209,34062336,0,0.038,0.036,5914624,0,1,68.4

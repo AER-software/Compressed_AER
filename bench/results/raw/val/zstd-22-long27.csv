@@ -1,0 +1,17 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+zstd-22-long27,1,caddy.tar,caddyserver/caddy,repo-snapshots,val,21196800,913031,4.024,3.758,445857792,0,0.021,0.021,26509312,0,1,44.5
+zstd-22-long27,1,clap.tar,clap-rs/clap,repo-snapshots,val,12400640,496551,2.959,2.711,294043648,0,0.039,0.017,17285120,0,1,44.3
+zstd-22-long27,1,deb-bash.log,debian-buildd/bash,ci-log,val,544051,44379,0.224,0.204,21266432,0,0.010,0.004,3178496,0,1,44.3
+zstd-22-long27,1,deb-coreutils.log,debian-buildd/coreutils,ci-log,val,803676,55110,0.548,0.449,21823488,0,0.007,0.004,3702784,0,1,44.3
+zstd-22-long27,1,deb-nginx.log,debian-buildd/nginx,ci-log,val,384678,31450,0.285,0.254,12255232,0,0.011,0.006,2818048,0,1,44.3
+zstd-22-long27,1,gtk-ci.log,GNOME/gtk,ci-log,val,1062271,96272,0.699,0.643,39665664,0,0.011,0.007,4227072,0,1,44.3
+zstd-22-long27,1,hadoop.log,loghub/Hadoop,logs,val,239767,13989,0.169,0.151,7602176,0,0.012,0.005,2506752,0,1,44.3
+zstd-22-long27,1,hermes.jsonl,lambda/hermes-agent-reasoning-traces,agent-transcripts,val,10260373,643253,2.092,1.912,291946496,0,0.036,0.015,15269888,0,1,44.3
+zstd-22-long27,1,hono.tar,honojs/hono,repo-snapshots,val,22999040,1598583,3.266,3.016,428261376,0,0.020,0.019,28901376,0,1,50.6
+zstd-22-long27,1,hpc.log,loghub/HPC,logs,val,7999989,393593,3.806,3.567,150962176,0,0.030,0.013,12746752,0,1,48.8
+zstd-22-long27,1,leveldb.tar,google/leveldb,source-tree,val,1013760,176979,0.497,0.408,22364160,0,0.009,0.005,4276224,0,1,48.8
+zstd-22-long27,1,libuv.log,libuv/libuv,patches,val,3722857,533551,1.440,1.336,77709312,0,0.015,0.011,8601600,0,1,48.8
+zstd-22-long27,1,tornado.patch,tornadoweb/tornado,patches,val,1440255,255034,0.543,0.478,40468480,0,0.016,0.005,4816896,0,1,48.8
+zstd-22-long27,1,wikimedia.jsonl,wikimedia/recentchange,jsonl-events,val,8998943,642154,7.275,7.069,290586624,0,0.016,0.012,14024704,0,1,44.3
+zstd-22-long27,1,zlib.tar,madler/zlib,source-tree,val,3829760,1334500,0.955,0.918,78594048,0,0.013,0.010,9191424,0,1,44.3
+zstd-22-long27,1,zookeeper.log,loghub/Zookeeper,logs,val,10426438,268768,18.486,18.102,288718848,0,0.011,0.010,13828096,0,1,36.7

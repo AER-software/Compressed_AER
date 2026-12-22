@@ -1,0 +1,17 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+brotli-4,1,caddy.tar,caddyserver/caddy,repo-snapshots,val,21196800,1126155,0.069,0.064,67289088,0,0.020,0.014,19841024,0,1,36.7
+brotli-4,1,clap.tar,clap-rs/clap,repo-snapshots,val,12400640,618009,0.036,0.035,31653888,0,0.011,0.010,15351808,0,1,36.7
+brotli-4,1,deb-bash.log,debian-buildd/bash,ci-log,val,544051,49375,0.008,0.005,4161536,0,0.004,0.003,2965504,0,1,36.7
+brotli-4,1,deb-coreutils.log,debian-buildd/coreutils,ci-log,val,803676,61465,0.007,0.005,4505600,0,0.004,0.003,3244032,0,1,36.7
+brotli-4,1,deb-nginx.log,debian-buildd/nginx,ci-log,val,384678,35389,0.005,0.004,3784704,0,0.004,0.003,2670592,0,1,36.7
+brotli-4,1,gtk-ci.log,GNOME/gtk,ci-log,val,1062271,134116,0.010,0.009,8929280,0,0.005,0.004,3522560,0,1,36.7
+brotli-4,1,hadoop.log,loghub/Hadoop,logs,val,239767,17233,0.005,0.004,3309568,0,0.003,0.003,2326528,0,1,36.7
+brotli-4,1,hermes.jsonl,lambda/hermes-agent-reasoning-traces,agent-transcripts,val,10260373,804886,0.044,0.042,40681472,0,0.016,0.011,13402112,0,1,36.7
+brotli-4,1,hono.tar,honojs/hono,repo-snapshots,val,22999040,1752682,0.060,0.057,47661056,0,0.023,0.016,19841024,0,1,36.7
+brotli-4,1,hpc.log,loghub/HPC,logs,val,7999989,641847,0.045,0.043,44908544,0,0.011,0.010,10911744,0,1,36.7
+brotli-4,1,leveldb.tar,google/leveldb,source-tree,val,1013760,215481,0.014,0.011,6701056,0,0.005,0.004,3604480,0,1,36.7
+brotli-4,1,libuv.log,libuv/libuv,patches,val,3722857,678394,0.031,0.029,23920640,0,0.009,0.008,6635520,0,1,36.7
+brotli-4,1,tornado.patch,tornadoweb/tornado,patches,val,1440255,309412,0.016,0.014,11223040,0,0.006,0.005,4063232,0,1,36.7
+brotli-4,1,wikimedia.jsonl,wikimedia/recentchange,jsonl-events,val,8998943,832733,0.044,0.042,29458432,0,0.012,0.010,11862016,0,1,36.7
+brotli-4,1,zlib.tar,madler/zlib,source-tree,val,3829760,1446474,0.037,0.034,19447808,0,0.012,0.010,6930432,0,1,36.7
+brotli-4,1,zookeeper.log,loghub/Zookeeper,logs,val,10426438,380110,0.032,0.031,27623424,0,0.011,0.008,13139968,0,1,36.7

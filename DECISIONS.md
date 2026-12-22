@@ -11,3 +11,8 @@
 | 7 | 2026-12-22 | No seek table; RESET blocks are skippable restart points. | Block lengths already allow skipping, so a table would only cost bytes. |
 | 8 | 2026-12-22 | History starts W bytes before the current block, not before each position (C-0.2). | One bound check per match and one `lo` for encoder and decoder; the per-position rule contradicted `src/internal.h`. |
 | 9 | 2026-12-22 | Workers A and F moved from Fable 5.2 to Opus 5.6. | Fable 5.2 asked for paid usage credits; section 0.2 forbids enabling paid overages. |
+| 10 | 2026-12-22 | CM block adopted as section 6 (C-0.4). Level 10 (default) plans model and threshold to 300 cycles per byte plus 600 M cycles per file; level 11 has no plan. | The primary budget is 10 s per 100 MiB plus the 0.25 s start-up allowance that bench/PROTOCOL.md fixed before any measurement. No limit was relaxed. |
+| 11 | 2026-12-22 | If even the fastest CM setting exceeds the plan, level 10 still uses it. | The protocol judges CPU over a split. Such files are reported individually, not hidden. |
+| 12 | 2026-12-22 | H1 revised: no LZ tokens in front of the mixer; the decoder predicts the match and one flag codes the byte. | F measured explicit tokens larger on 5 of 5 files (ABLATION.md). |
+| 13 | 2026-12-22 | No second static entropy coder in the format. | rANS o0 saves 0.9% over Huffman in LZ blocks, o1 loses 7% (BACKENDS.md). |
+| 14 | 2026-12-22 | Rice, wavelets, LOCO and lane transforms stay out of the codec; structure enters only as mixer contexts. | research/space/DECISION.md and research/structure/RESULTS.md. |

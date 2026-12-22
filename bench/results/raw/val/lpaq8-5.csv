@@ -1,0 +1,17 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+lpaq8-5,1,caddy.tar,caddyserver/caddy,repo-snapshots,val,21196800,703349,10.552,9.842,109101056,0,13.546,12.809,109101056,0,1,13.5
+lpaq8-5,1,clap.tar,clap-rs/clap,repo-snapshots,val,12400640,388500,5.022,4.867,104742912,0,6.725,6.442,104710144,0,1,13.7
+lpaq8-5,1,deb-bash.log,debian-buildd/bash,ci-log,val,544051,33388,0.235,0.224,92848128,0,0.306,0.293,92848128,0,1,14.6
+lpaq8-5,1,deb-coreutils.log,debian-buildd/coreutils,ci-log,val,803676,36377,0.291,0.285,93110272,0,0.354,0.351,93126656,0,1,14.6
+lpaq8-5,1,deb-nginx.log,debian-buildd/nginx,ci-log,val,384678,21766,0.139,0.135,92700672,0,0.174,0.172,92667904,0,1,14.6
+lpaq8-5,1,gtk-ci.log,GNOME/gtk,ci-log,val,1062271,56710,0.348,0.345,93372416,0,0.455,0.453,93388800,0,1,14.6
+lpaq8-5,1,hadoop.log,loghub/Hadoop,logs,val,239767,9032,0.083,0.080,92487680,0,0.106,0.104,92487680,0,1,14.6
+lpaq8-5,1,hermes.jsonl,lambda/hermes-agent-reasoning-traces,agent-transcripts,val,10260373,454051,3.502,3.487,102580224,0,6.088,5.803,102580224,0,1,14.8
+lpaq8-5,1,hono.tar,honojs/hono,repo-snapshots,val,22999040,1468058,13.074,12.054,108642304,0,17.197,15.776,109117440,0,1,16.3
+lpaq8-5,1,hpc.log,loghub/HPC,logs,val,7999989,214687,2.849,2.758,100286464,0,3.563,3.406,100270080,0,1,17.1
+lpaq8-5,1,leveldb.tar,google/leveldb,source-tree,val,1013760,131833,0.449,0.444,93339648,0,0.584,0.579,93306880,0,1,17.1
+lpaq8-5,1,libuv.log,libuv/libuv,patches,val,3722857,389783,1.530,1.524,96043008,0,2.085,2.074,96075776,0,1,16.9
+lpaq8-5,1,tornado.patch,tornadoweb/tornado,patches,val,1440255,193089,0.653,0.647,93732864,0,0.838,0.830,93765632,0,1,16.9
+lpaq8-5,1,wikimedia.jsonl,wikimedia/recentchange,jsonl-events,val,8998943,486459,3.072,3.053,101351424,0,4.340,4.264,101335040,0,1,16.3
+lpaq8-5,1,zlib.tar,madler/zlib,source-tree,val,3829760,1222186,1.883,1.872,96223232,0,2.465,2.455,96223232,0,1,15.7
+lpaq8-5,1,zookeeper.log,loghub/Zookeeper,logs,val,10426438,92138,2.752,2.725,102727680,0,3.762,3.747,102727680,0,1,15.0

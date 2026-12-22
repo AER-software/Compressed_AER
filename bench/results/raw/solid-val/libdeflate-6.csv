@@ -1,0 +1,2 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+libdeflate-6,1,val.solid,val,solid,solid-val,107323298,21163935,0.897,0.743,130449408,0,0.118,0.100,129957888,0,1,8.0

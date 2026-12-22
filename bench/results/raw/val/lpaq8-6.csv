@@ -1,0 +1,17 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+lpaq8-6,1,caddy.tar,caddyserver/caddy,repo-snapshots,val,21196800,699824,10.264,9.683,197443584,0,15.044,13.536,194084864,0,1,15.0
+lpaq8-6,1,clap.tar,clap-rs/clap,repo-snapshots,val,12400640,387226,5.853,5.459,188121088,0,7.319,6.802,187383808,0,1,14.5
+lpaq8-6,1,deb-bash.log,debian-buildd/bash,ci-log,val,544051,33343,0.352,0.292,176750592,0,0.355,0.324,176750592,0,1,14.5
+lpaq8-6,1,deb-coreutils.log,debian-buildd/coreutils,ci-log,val,803676,36328,0.332,0.317,176996352,0,0.527,0.462,177029120,0,1,14.5
+lpaq8-6,1,deb-nginx.log,debian-buildd/nginx,ci-log,val,384678,21732,0.185,0.169,176586752,0,0.308,0.250,176586752,0,1,14.5
+lpaq8-6,1,gtk-ci.log,GNOME/gtk,ci-log,val,1062271,56607,0.495,0.470,177291264,0,0.609,0.584,177274880,0,1,14.5
+lpaq8-6,1,hadoop.log,loghub/Hadoop,logs,val,239767,9020,0.118,0.108,176275456,0,0.154,0.143,176275456,0,1,14.3
+lpaq8-6,1,hermes.jsonl,lambda/hermes-agent-reasoning-traces,agent-transcripts,val,10260373,451805,5.480,5.086,186482688,0,6.896,6.469,183451648,0,1,14.0
+lpaq8-6,1,hono.tar,honojs/hono,repo-snapshots,val,22999040,1464141,16.213,12.935,198705152,0,23.827,16.900,191512576,0,1,16.0
+lpaq8-6,1,hpc.log,loghub/HPC,logs,val,7999989,214705,4.440,3.108,184123392,0,5.770,4.137,184139776,0,1,17.9
+lpaq8-6,1,leveldb.tar,google/leveldb,source-tree,val,1013760,131579,0.771,0.616,177176576,0,0.837,0.704,177209344,0,1,17.9
+lpaq8-6,1,libuv.log,libuv/libuv,patches,val,3722857,388526,2.173,1.800,179945472,0,2.478,2.215,179961856,0,1,18.3
+lpaq8-6,1,tornado.patch,tornadoweb/tornado,patches,val,1440255,192605,0.741,0.686,177668096,0,0.945,0.885,177651712,0,1,17.4
+lpaq8-6,1,wikimedia.jsonl,wikimedia/recentchange,jsonl-events,val,8998943,485727,3.965,3.534,185221120,0,7.245,5.561,183402496,0,1,16.4
+lpaq8-6,1,zlib.tar,madler/zlib,source-tree,val,3829760,1219262,3.066,2.435,180092928,0,4.332,3.278,180043776,0,1,17.1
+lpaq8-6,1,zookeeper.log,loghub/Zookeeper,logs,val,10426438,92103,4.574,3.654,186597376,0,6.388,5.081,186613760,0,1,16.5

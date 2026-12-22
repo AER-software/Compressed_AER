@@ -1,0 +1,7 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+brotli-9,1,express.tar,expressjs/express,repo-snapshots,train,4648960,146584,0.650,0.060,42876928,0,0.424,0.007,7454720,0,1,128.4
+brotli-9,1,jq.patch,jqlang/jq,patches,train,2387396,496652,0.720,0.200,43466752,0,0.161,0.014,5668864,0,1,128.4
+brotli-9,1,linux.log,loghub/Linux,logs,train,2349686,152849,0.585,0.100,40550400,0,0.283,0.012,5013504,0,1,128.4
+brotli-9,1,ghe-a.jsonl,gharchive,jsonl-events,train,1499686,161592,0.250,0.055,39682048,0,0.103,0.008,4341760,0,1,128.4
+brotli-9,1,swesmith-a.jsonl,SWE-bench/SWE-smith-trajectories,agent-transcripts,train,1516364,163050,0.374,0.057,39862272,0,0.154,0.008,4407296,0,1,130.4
+brotli-9,1,ci-fd.log,sharkdp/fd,ci-log,train,166977,22838,0.223,0.018,36241408,0,0.020,0.006,2211840,0,1,130.4

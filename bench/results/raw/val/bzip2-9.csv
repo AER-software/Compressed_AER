@@ -1,0 +1,17 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+bzip2-9,1,caddy.tar,caddyserver/caddy,repo-snapshots,val,21196800,3752483,1.861,1.246,7979008,0,0.617,0.436,4964352,0,1,53.9
+bzip2-9,1,clap.tar,clap-rs/clap,repo-snapshots,val,12400640,1541489,0.755,0.642,7979008,0,0.227,0.185,4964352,0,1,59.1
+bzip2-9,1,deb-bash.log,debian-buildd/bash,ci-log,val,544051,49218,0.056,0.044,5406720,0,0.017,0.012,3473408,0,1,59.1
+bzip2-9,1,deb-coreutils.log,debian-buildd/coreutils,ci-log,val,803676,53127,0.098,0.075,7258112,0,0.088,0.014,4554752,0,1,59.1
+bzip2-9,1,deb-nginx.log,debian-buildd/nginx,ci-log,val,384678,31475,0.062,0.031,4358144,0,0.047,0.013,2883584,0,1,59.1
+bzip2-9,1,gtk-ci.log,GNOME/gtk,ci-log,val,1062271,104646,0.128,0.064,7979008,0,0.017,0.016,4964352,0,1,59.1
+bzip2-9,1,hadoop.log,loghub/Hadoop,logs,val,239767,13757,0.025,0.024,3358720,0,0.009,0.005,2326528,0,1,59.1
+bzip2-9,1,hermes.jsonl,lambda/hermes-agent-reasoning-traces,agent-transcripts,val,10260373,1233914,0.965,0.694,7979008,0,0.241,0.191,4964352,0,1,59.1
+bzip2-9,1,hono.tar,honojs/hono,repo-snapshots,val,22999040,6848527,2.094,1.498,7979008,0,0.584,0.498,4964352,0,1,59.1
+bzip2-9,1,hpc.log,loghub/HPC,logs,val,7999989,525087,0.677,0.647,7979008,0,0.104,0.097,4964352,0,1,65.9
+bzip2-9,1,leveldb.tar,google/leveldb,source-tree,val,1013760,168314,0.076,0.064,7946240,0,0.033,0.025,4964352,0,1,65.9
+bzip2-9,1,libuv.log,libuv/libuv,patches,val,3722857,599336,0.230,0.215,7979008,0,0.086,0.080,4947968,0,1,65.9
+bzip2-9,1,tornado.patch,tornadoweb/tornado,patches,val,1440255,265527,0.088,0.081,7995392,0,0.042,0.037,4980736,0,1,65.9
+bzip2-9,1,wikimedia.jsonl,wikimedia/recentchange,jsonl-events,val,8998943,764511,0.715,0.693,7995392,0,0.160,0.144,4964352,0,1,65.9
+bzip2-9,1,zlib.tar,madler/zlib,source-tree,val,3829760,1448194,0.244,0.233,7979008,0,0.104,0.097,4964352,0,1,65.9
+bzip2-9,1,zookeeper.log,loghub/Zookeeper,logs,val,10426438,288375,0.881,0.852,7962624,0,0.112,0.103,4964352,0,1,65.9

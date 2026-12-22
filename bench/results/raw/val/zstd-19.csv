@@ -1,0 +1,17 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+zstd-19,1,caddy.tar,caddyserver/caddy,repo-snapshots,val,21196800,966302,1.668,1.669,97583104,0,0.013,0.015,13942784,0,1,56.5
+zstd-19,1,clap.tar,clap-rs/clap,repo-snapshots,val,12400640,503688,1.026,1.024,97157120,0,0.009,0.010,13418496,0,1,56.5
+zstd-19,1,deb-bash.log,debian-buildd/bash,ci-log,val,544051,44509,0.077,0.075,20692992,0,0.005,0.004,3162112,0,1,56.5
+zstd-19,1,deb-coreutils.log,debian-buildd/coreutils,ci-log,val,803676,55918,0.124,0.123,21250048,0,0.005,0.004,3702784,0,1,56.5
+zstd-19,1,deb-nginx.log,debian-buildd/nginx,ci-log,val,384678,31764,0.062,0.061,11943936,0,0.005,0.004,2818048,0,1,56.5
+zstd-19,1,gtk-ci.log,GNOME/gtk,ci-log,val,1062271,96347,0.317,0.316,38551552,0,0.005,0.004,4227072,0,1,56.5
+zstd-19,1,hadoop.log,loghub/Hadoop,logs,val,239767,13990,0.102,0.101,7421952,0,0.004,0.004,2506752,0,1,56.5
+zstd-19,1,hermes.jsonl,lambda/hermes-agent-reasoning-traces,agent-transcripts,val,10260373,660427,1.180,1.179,97206272,0,0.011,0.011,13615104,0,1,56.5
+zstd-19,1,hono.tar,honojs/hono,repo-snapshots,val,22999040,1613384,1.346,1.335,97910784,0,0.016,0.017,14565376,0,1,56.5
+zstd-19,1,hpc.log,loghub/HPC,logs,val,7999989,393818,2.410,2.353,96370688,0,0.009,0.009,11960320,0,1,53.3
+zstd-19,1,leveldb.tar,google/leveldb,source-tree,val,1013760,177324,0.189,0.187,21823488,0,0.007,0.005,4276224,0,1,53.3
+zstd-19,1,libuv.log,libuv/libuv,patches,val,3722857,533861,0.966,0.949,58736640,0,0.007,0.007,7847936,0,1,53.3
+zstd-19,1,tornado.patch,tornadoweb/tornado,patches,val,1440255,255063,0.333,0.331,39387136,0,0.006,0.005,4816896,0,1,53.3
+zstd-19,1,wikimedia.jsonl,wikimedia/recentchange,jsonl-events,val,8998943,648582,3.658,3.369,97107968,0,0.033,0.015,13664256,0,1,52.1
+zstd-19,1,zlib.tar,madler/zlib,source-tree,val,3829760,1335023,0.950,0.836,59686912,0,0.031,0.012,9699328,0,1,52.1
+zstd-19,1,zookeeper.log,loghub/Zookeeper,logs,val,10426438,267422,8.496,7.556,96731136,0,0.021,0.012,12058624,0,1,52.0

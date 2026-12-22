@@ -1,0 +1,17 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+bsc-b48-e2-lzp,1,caddy.tar,caddyserver/caddy,repo-snapshots,val,21196800,960490,0.634,0.518,106971136,0,0.296,0.273,162988032,0,1,17.6
+bsc-b48-e2-lzp,1,clap.tar,clap-rs/clap,repo-snapshots,val,12400640,483744,0.237,0.220,114376704,0,0.172,0.159,114130944,0,1,18.1
+bsc-b48-e2-lzp,1,deb-bash.log,debian-buildd/bash,ci-log,val,544051,44932,0.021,0.018,71581696,0,0.018,0.017,71335936,0,1,18.1
+bsc-b48-e2-lzp,1,deb-coreutils.log,debian-buildd/coreutils,ci-log,val,803676,50452,0.020,0.017,71892992,0,0.030,0.022,73121792,0,1,18.1
+bsc-b48-e2-lzp,1,deb-nginx.log,debian-buildd/nginx,ci-log,val,384678,29976,0.016,0.014,71368704,0,0.020,0.012,71155712,0,1,18.1
+bsc-b48-e2-lzp,1,gtk-ci.log,GNOME/gtk,ci-log,val,1062271,98494,0.036,0.031,74678272,0,0.030,0.027,74121216,0,1,18.1
+bsc-b48-e2-lzp,1,hadoop.log,loghub/Hadoop,logs,val,239767,13600,0.009,0.007,29786112,0,0.010,0.008,29392896,0,1,18.1
+bsc-b48-e2-lzp,1,hermes.jsonl,lambda/hermes-agent-reasoning-traces,agent-transcripts,val,10260373,649564,0.164,0.151,104955904,0,0.166,0.153,105545728,0,1,18.1
+bsc-b48-e2-lzp,1,hono.tar,honojs/hono,repo-snapshots,val,22999040,1672274,0.549,0.532,109363200,0,0.607,0.516,166739968,0,1,18.1
+bsc-b48-e2-lzp,1,hpc.log,loghub/HPC,logs,val,7999989,531506,0.212,0.151,93847552,0,0.138,0.119,94486528,0,1,18.1
+bsc-b48-e2-lzp,1,leveldb.tar,google/leveldb,source-tree,val,1013760,156202,0.054,0.042,75759616,0,0.059,0.045,74891264,0,1,18.1
+bsc-b48-e2-lzp,1,libuv.log,libuv/libuv,patches,val,3722857,480300,0.124,0.097,88473600,0,0.150,0.125,89047040,0,1,18.1
+bsc-b48-e2-lzp,1,tornado.patch,tornadoweb/tornado,patches,val,1440255,226724,0.073,0.068,77938688,0,0.059,0.054,78807040,0,1,18.1
+bsc-b48-e2-lzp,1,wikimedia.jsonl,wikimedia/recentchange,jsonl-events,val,8998943,583666,0.141,0.135,95207424,0,0.146,0.130,94912512,0,1,18.1
+bsc-b48-e2-lzp,1,zlib.tar,madler/zlib,source-tree,val,3829760,1345976,0.230,0.203,91095040,0,0.219,0.216,91947008,0,1,18.1
+bsc-b48-e2-lzp,1,zookeeper.log,loghub/Zookeeper,logs,val,10426438,234742,0.068,0.062,87654400,0,0.061,0.057,88883200,0,1,18.1

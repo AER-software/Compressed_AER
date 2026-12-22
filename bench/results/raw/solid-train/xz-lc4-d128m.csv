@@ -1,0 +1,2 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+xz-lc4-d128m,1,train.solid,train,solid,solid-train,79667908,5305648,30.334,29.353,845365248,0,0.455,0.406,81362944,0,1,11.3

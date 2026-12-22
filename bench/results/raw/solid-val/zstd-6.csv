@@ -1,0 +1,2 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+zstd-6,1,val.solid,val,solid,solid-val,107323298,17816400,0.747,0.772,10076160,0,0.096,0.107,8290304,0,1,9.3
