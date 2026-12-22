@@ -145,6 +145,27 @@ static void sliding(void)
     }
     aer_cm_free(e); aer_cm_free(d);
 }
+/* Positions are 32-bit and wrap after 4 GiB. A huge slide brings the wrap near; encoder and decoder keep the
+   block at different buffer offsets, as real ones do. */
+static void wrapping(void)
+{
+  for (int kind = 0; kind < 2; kind++) {
+    enum { B = 6000, OFF = 777 };
+    static uint8_t eb[2 * B], db[2 * B + OFF];
+    /* a run keeps one match alive across the wrap; edited repeats make its length matter to the output */
+    for (int i = 0; i < 2 * B; i++)
+        eb[i] = (uint8_t)(!kind ? 'a' : i % B < 700 ? rnd() : rnd() % 80 == 0 ? rnd() : eb[i - 700]);
+    aer_cm *e = aer_cm_new(&heap, 0), *d = aer_cm_new(&heap, 0);
+    for (int i = 0; i < 2; i++) {
+        const uint32_t p = (uint32_t)i * B;
+        const size_t k = aer_cm_encode(e, eb, 0, p, p + B, buf, sizeof buf);
+        CHECK(k && aer_cm_decode(d, buf, k, db, OFF, OFF + p, OFF + p + B) == AER_OK);
+        CHECK(!memcmp(db + OFF, eb, p + B));
+        aer_cm_slide(e, 0u - B - 3000); aer_cm_slide(d, 0u - B - 3000);
+    }
+    aer_cm_free(e); aer_cm_free(d);
+  }
+}
 static void planning(void)
 {
     make(3, N);
@@ -179,6 +200,7 @@ int main(void)
     trip(make(4, N), 0x20, 30011, 242);
     damage();
     sliding();
+    wrapping();
     planning();
     printf("ok %d checks\n", checks);
     return 0;

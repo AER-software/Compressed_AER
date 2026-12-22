@@ -68,6 +68,7 @@ struct aer_cm {
     uint8_t *ht;                         /* 2^ht_bits bytes: 64-byte lines of four 16-byte slots */
     uint32_t *ms, *ml;                   /* absolute position by hash of the last 6 and 16 bytes */
     uint32_t bias;                       /* absolute position = buffer position + bias; 0 means none */
+    int fresh;                           /* no block since the last reset */
     regs r;
     uint64_t nflag, nfull, hist[256];    /* probe counts; hist: right predictions by probability / 256 */
     tables t;
@@ -135,9 +136,13 @@ INL void counter_up(const tables *t, uint32_t *s, int y)       /* rate 1/(n + 1.
 }
 INL void shift_up(uint16_t *s, int y, int rate) { *s = (uint16_t)(*s + (((-y & 65535) - *s) >> rate)); }
 
+#ifndef CM_ACCOUNT                       /* hook for research/entropy/backends.c */
+#define CM_ACCOUNT(y, p) ((void)0)
+#endif
 /* ---- binary arithmetic coder; p = P(1) in 1..65535 ---- */
 INL void enc_bit(coder *c, uint32_t y, uint32_t p)
 {
+    CM_ACCOUNT(y, p);
     const uint32_t mid = c->x1 + (uint32_t)(((uint64_t)(c->x2 - c->x1) * p) >> 16);
     if (y) c->x2 = mid; else c->x1 = mid + 1;
     while (((c->x1 ^ c->x2) >> 24) == 0) {
@@ -265,7 +270,7 @@ void aer_cm_reset(aer_cm *z)
     memset(&z->r, 0, sizeof z->r);
     memset(z->hist, 0, sizeof z->hist);
     z->nflag = z->nfull = 0;
-    z->bias = 1;
+    z->fresh = 1;
     for (int i = 0; i < MAXC; i++) memcpy(z->sm[i], z->t.init, sizeof z->sm[i]);
     for (int j = 0; j < MAXIN; j++) z->w1[0][0][j] = j < nc + 4 ? 4096 : 0;
     for (int i = 1; i < NSET * 2048; i++) memcpy(z->w1[i >> 11][i & 2047], z->w1[0][0], sizeof z->w1[0][0]);
@@ -529,6 +534,8 @@ INL void run(aer_cm *z, coder *cd, const uint8_t *base, uint8_t *out, uint32_t l
              int mode, uint32_t ctxs)
 {
     const tables *t = &z->t;
+    /* The first byte after a reset is 1 wherever the buffer holds it: both sides must wrap at the same byte. */
+    if (z->fresh) { z->bias = 1 - start; z->fresh = 0; }
     const uint32_t bias = z->bias, thr = z->thr << 8;
     const unsigned msh = 32 - z->mm_bits;
     uint32_t nflag = 0, nfull = 0;
@@ -593,6 +600,7 @@ INL void run(aer_cm *z, coder *cd, const uint8_t *base, uint8_t *out, uint32_t l
                 if (r.cool) r.cool--;
                 else if (r.miss) { r.miss--; r.cool = 16; }
             } else { r.mlen = 0; r.cool = 16; r.miss += r.miss < 7; }
+            if (!r.mptr) r.mlen = 0;     /* wrapped onto "none" after 4 GiB */
         }
         if (mode == DEC) out[pos] = (uint8_t)c;
         push(t, &r, (uint32_t)c, ap + 1);
