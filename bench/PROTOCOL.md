@@ -1,0 +1,48 @@
+# Benchmark protocol
+
+Declared 2026-12-22, before the first dev-smoke / train / val measurement. (One 167 KB train file, ci-fd.log, had been
+run through all codecs to debug command lines; nothing in the rules was derived from it.)
+
+## Data
+
+- Splits `train`, `val`, `holdout` are disjoint by whole project / log generator / dataset. `dev-smoke` is a subset of train.
+- `small-*`: 1 KiB–1 MiB messages cut at fixed offsets from the same split. `solid-*`: all files of a split concatenated.
+- `general` (Silesia, Canterbury, enwik8): descriptive only, never used to choose anything.
+- **Holdout is sealed.** Only hashes, sizes and families are public (manifests/holdout.csv). No compressor has been run on it.
+  `bench` refuses rows whose split is `holdout` unless `BENCH_UNSEAL_HOLDOUT` is set, which only the final evaluator may do,
+  once per frozen candidate family. If tuning resumes afterwards, a new holdout is required.
+
+## Measurement
+
+- `bench/bench.c` runs each codec command per file, forced to one thread, and records complete output file bytes, wall time,
+  user+sys CPU (wait4), peak RSS, exit codes, load average, and a byte-by-byte comparison of the decoded file.
+- A row counts only when both exits are 0 and the bytes match. Failures stay in the raw CSV and disqualify the codec on that split.
+- Sizes are exact and deterministic. Timings come from a shared, busy laptop with no core pinning, up to three codecs at
+  once, one trial: **exploratory**. CPU time, not wall time, is used. Process start-up is included.
+- Framing is what each tool writes by default: xz has CRC64, zstd XXH64 (4 bytes), gzip/bzip2/bzip3 CRC32, 7z CRC32, zpaq SHA-1 plus
+  the stored path (about 70 bytes), lz4 XXH32, bsc Adler-32; brotli and kanzi carry **no** checksum. No correction is applied.
+
+## Eligibility for "aer archive"
+
+Per 100 MiB on one core: encoder 120 s CPU, decoder 10 s CPU. Peak RAM 1 GiB encode, 256 MiB decode (absolute, not prorated).
+
+1. CPU: the sum over a split must not exceed the sum over its files of `0.25 s + limit × bytes / 100 MiB`.
+2. RAM: every file's measured peak RSS must be within the limit.
+3. All files must round-trip.
+4. Results within 10% of a CPU limit are printed as *borderline*; they need a quiet repeat before a headline depends on them.
+5. RSS depends on file size. A configuration eligible on per-file splits must also be eligible on `solid-*` before it is called
+   eligible for 100 MiB inputs.
+
+The best eligible fixed baseline is the single command line with the fewest total bytes among eligible ones, **chosen on
+val** and carried to holdout unchanged. The strongest codec at any budget is reported next to it. Slow codecs measured only on
+dev-smoke are labelled so. No per-file selection among references is called a baseline; that is an ensemble.
+
+## Statistics
+
+`bench/agg.c`: total bytes ratio, per-family totals, median per-file change, worst file, and a paired bootstrap that resamples
+projects (not files) with replacement and recomputes the total ratio: 10,000 resamples, seed 20261222 unless stated.
+Intervals describe these projects only; with few clusters they are wide and are reported as such.
+
+## Changes
+
+Any later change is appended here with date and reason, before the holdout is opened.

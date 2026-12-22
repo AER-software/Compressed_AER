@@ -81,3 +81,15 @@ loghub() {
 }
 
 manifest() { echo 'file,family,split,bytes,sha256,project,ref,licence,url,command'; cat "$OUT"/.rows/*; }
+
+# fetch NAME FAMILY PROJECT REF LICENCE MAX_BYTES(0=all) URL...   concatenated raw downloads, optionally cut at a line end
+fetch() {
+  local n=$1 fam=$2 proj=$3 ref=$4 lic=$5 max=$6 u; shift 6; have "$n" && return 0
+  local d="$DL/$n"; mkdir -p "$d"; : > "$d/raw"
+  for u in "$@"; do
+    if [ "$max" = 0 ]; then curl -sSfL --retry 3 -m 120 "$u" >> "$d/raw" || { echo "FAIL $n $u" >&2; return 1; }
+    else curl -sSL -m 120 -H 'Accept: application/json' "$u" 2>/dev/null | head -c "$max" >> "$d/raw"; fi
+  done
+  if [ "$max" = 0 ]; then cp "$d/raw" "$OUT/$n.part"; else awk 'NR>1{print p}{p=$0}' "$d/raw" > "$OUT/$n.part"; fi
+  finish "$n" "$fam" "$proj" "$ref" "$lic" "$*" "fetch $n max=$max"
+}
