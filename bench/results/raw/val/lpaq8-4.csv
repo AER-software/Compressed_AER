@@ -1,0 +1,17 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+lpaq8-4,1,caddy.tar,caddyserver/caddy,repo-snapshots,val,21196800,715852,10.544,9.935,58785792,0,10.973,10.857,58818560,0,1,10.8
+lpaq8-4,1,clap.tar,clap-rs/clap,repo-snapshots,val,12400640,391152,5.463,5.132,58277888,0,7.225,6.766,58769408,0,1,11.3
+lpaq8-4,1,deb-bash.log,debian-buildd/bash,ci-log,val,544051,33442,0.256,0.237,50921472,0,0.388,0.356,50905088,0,1,11.3
+lpaq8-4,1,deb-coreutils.log,debian-buildd/coreutils,ci-log,val,803676,36488,0.356,0.334,51167232,0,0.456,0.427,51183616,0,1,11.4
+lpaq8-4,1,deb-nginx.log,debian-buildd/nginx,ci-log,val,384678,21802,0.214,0.200,50741248,0,0.230,0.219,50774016,0,1,11.4
+lpaq8-4,1,gtk-ci.log,GNOME/gtk,ci-log,val,1062271,56868,0.488,0.454,51478528,0,0.570,0.553,51445760,0,1,11.4
+lpaq8-4,1,hadoop.log,loghub/Hadoop,logs,val,239767,9037,0.105,0.101,50561024,0,0.149,0.144,50593792,0,1,11.4
+lpaq8-4,1,hermes.jsonl,lambda/hermes-agent-reasoning-traces,agent-transcripts,val,10260373,467511,5.188,4.854,58785792,0,5.625,5.550,58802176,0,1,11.2
+lpaq8-4,1,hono.tar,honojs/hono,repo-snapshots,val,22999040,1479454,12.424,11.514,58818560,0,16.870,15.491,58785792,0,1,14.5
+lpaq8-4,1,hpc.log,loghub/HPC,logs,val,7999989,213950,2.326,2.302,58359808,0,3.259,3.199,58359808,0,1,14.3
+lpaq8-4,1,leveldb.tar,google/leveldb,source-tree,val,1013760,132324,0.542,0.502,51396608,0,0.756,0.656,51396608,0,1,14.3
+lpaq8-4,1,libuv.log,libuv/libuv,patches,val,3722857,392776,1.591,1.567,54116352,0,2.089,2.072,54132736,0,1,14.0
+lpaq8-4,1,tornado.patch,tornadoweb/tornado,patches,val,1440255,194048,0.691,0.672,51838976,0,0.876,0.867,51822592,0,1,14.0
+lpaq8-4,1,wikimedia.jsonl,wikimedia/recentchange,jsonl-events,val,8998943,487964,3.108,3.045,58769408,0,4.160,4.122,58736640,0,1,13.1
+lpaq8-4,1,zlib.tar,madler/zlib,source-tree,val,3829760,1227961,2.331,2.058,54263808,0,2.486,2.455,54247424,0,1,13.5
+lpaq8-4,1,zookeeper.log,loghub/Zookeeper,logs,val,10426438,92010,3.040,2.956,58736640,0,4.702,4.470,58736640,0,1,13.7

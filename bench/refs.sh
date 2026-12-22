@@ -7,7 +7,8 @@ sevenz() { make -C "$S/7zip/7zip-26.06/CPP/7zip/Bundles/Alone2" -f ../../cmpl_ma
 cm() { cmake -S "$2" -B "$SCRATCH/refs/build-$1" -DCMAKE_BUILD_TYPE=Release "${@:4}" && cmake --build "$SCRATCH/refs/build-$1" -j3 --target "$3" && find "$SCRATCH/refs/build-$1" -name "$3" -type f -perm +111 -exec cp {} "$B/" \; && [ -x "$B/$3" ]; }
 kanzi() { make -C "$S/kanzi/kanzi-cpp-2.6.0/src" -j3 CXX=clang++ CC=clang kanzi_dynamic && find "$S/kanzi/kanzi-cpp-2.6.0" -name kanzi_dynamic -type f -exec cp {} "$B/kanzi" \; && [ -x "$B/kanzi" ]; }
 zpaq() { (cd "$S/zpaq/zpaq-7.15" && c++ -O3 -Dunix -DNOJIT -o "$B/zpaq" zpaq.cpp libzpaq.cpp -pthread); }
-lpaq8() { c++ -O3 -w -o "$B/lpaq8" "$S/lpaq8/x/lpaq8.cpp"; }
+# upstream masks a pointer with a 32-bit constant and crashes on 64-bit: widen the mask, model unchanged
+lpaq8() { sed "s/((long)t+511)&0xfffffe00/((long)t+511)\&~511L/" "$S/lpaq8/x/lpaq8.cpp" > "$SCRATCH/refs/lpaq8_64.cpp" && c++ -O3 -w -o "$B/lpaq8" "$SCRATCH/refs/lpaq8_64.cpp"; }
 # paq8px CMakeLists passes GCC-only flags; same sources and FP-safety flags, compiled directly
 paq8px() { local d="$S/paq8px/paq8px-218" o="$SCRATCH/refs/build-paq8px-direct"; mkdir -p "$o"; # macOS size_t is not uint64_t: upstream min() is ambiguous without this overload
   echo "static inline unsigned long min(unsigned long a, unsigned long b) { return a < b ? a : b; }
