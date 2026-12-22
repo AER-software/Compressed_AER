@@ -133,6 +133,18 @@ static int do_unpack(FILE *in, FILE *out, const char *name, const aer_limits *l)
     return s ? fail(name, aer_strerror(s)) : 0;
 }
 
+static int verify(FILE *out, const char *path) {
+    aer_limits l;
+    aer_limits_init(&l);
+    l.max_output = UINT64_MAX;
+    l.max_memory = SIZE_MAX;
+    FILE *f = fflush(out) ? NULL : fopen(tmp_name, "rb");
+    if (!f) return fail(path, "cannot reopen for verification");
+    int rc = do_unpack(f, NULL, path, &l);
+    fclose(f);
+    return rc;
+}
+
 static int skip(FILE *in, uint32_t n) {
     static uint8_t buf[IO];
     while (n) {
@@ -255,6 +267,8 @@ int main(int argc, char **argv) {
         FILE *out = open_out(out_path);
         if (!out) return 1;
         rc = pack ? do_pack(in, out, name, &p) : do_unpack(in, out, name, &l);
+        /* The original may be deleted next, so an archive is decoded once before it gets its name. */
+        if (pack && !rc && out != stdout) rc = verify(out, out_path);
         if (!rc) rc = close_out(out, out_path);
     }
     if (in != stdin) fclose(in);
