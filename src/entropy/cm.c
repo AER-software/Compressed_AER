@@ -51,7 +51,7 @@ struct aer_cm {
     uint32_t fr[32];                     /* chunk flags */
     uint32_t msm[4096];                  /* match bit predictor */
     uint32_t o0[256 * 256];              /* direct order-1 */
-    uint32_t f1[4096], f2[65536], f3[65536];   /* flag predictors */
+    uint32_t f1[4096], f2[65536], f3[65536], fx[5][1 << FTB];   /* flag predictors */
     int16_t fw[64][8];
     uint64_t stat[8];
     double bits[4];
@@ -234,7 +234,8 @@ void aer_cm_reset(aer_cm *z)
     for (int i = 0; i < 32; i++) z->fr[i] = 0xF0000000u;
     for (int i = 0; i < 4096; i++) z->f1[i] = 0xC0000000u;
     for (int i = 0; i < 65536; i++) z->f2[i] = z->f3[i] = 0xF0000000u;
-    for (int i = 0; i < 64; i++) { z->fw[i][0] = 9830; z->fw[i][1] = z->fw[i][2] = 4915; }
+    for (int k = 0; k < 5; k++) for (int i = 0; i < 1 << FTB; i++) z->fx[k][i] = 0xF0000000u;
+    for (int i = 0; i < 64; i++) { z->fw[i][0] = 8192; for (int k = 1; k < 8; k++) z->fw[i][k] = k < 3 || (FX >> (k - 3) & 1) ? 2048 : 0; }
 }
 aer_cm *aer_cm_new(const aer_allocator *a, unsigned cfg)
 {
@@ -354,7 +355,7 @@ INL int apm_p(const uint16_t *t, int x, int *idx)
 }
 
 /* Codes one byte with the full model. y8 < 0 decodes. */
-INL int code_byte(aer_cm *z, coder *cd, const uint8_t *base, uint32_t lo, uint32_t pos, int y8, int expb, int mctx)
+INL int code_byte(aer_cm *z, coder *cd, const uint8_t *base, uint32_t lo, uint32_t pos, int y8, int expb, int mctx, int fst)
 {
     const int dec = y8 < 0;
     uint32_t h[MAXC];
@@ -390,11 +391,12 @@ INL int code_byte(aer_cm *z, coder *cd, const uint8_t *base, uint32_t lo, uint32
         int eb = 0, j = 2 * nc;
         if (expb >= 0 && ((uint32_t)(expb | 256) >> (8 - b)) == c0) {
             eb = expb >> (7 - b) & 1;
-            ms = &z->msm[(mctx * 8 + b) & 4095];
+            ms = &z->msm[((MF & 4 ? (mctx & 256 ? mctx : ((fst + 2816) >> 5)) : mctx) * 8 + b) & 4095];
             uint32_t p = sm_p(*ms);
             int sx = stretch(p);
             int c = ((int)p - 32768) >> CSH;
             x[j] = (int16_t)(eb ? sx : -sx);
+            if (MF & 1) c = fst;
             x[j + 1] = (int16_t)(eb ? c : -c);
         } else x[j] = x[j + 1] = 0;
         uint32_t *o0 = &z->o0[c1 << 8 | c0];
@@ -403,7 +405,7 @@ INL int code_byte(aer_cm *z, coder *cd, const uint8_t *base, uint32_t lo, uint32
 
         int16_t *w[NSET];
         w[0] = z->w1[0][c0];
-        w[1] = z->w1[1][(ms ? 1 + (mctx & 63) : 0) * 8 + b];
+        w[1] = z->w1[1][(!ms ? 0 : MF & 2 ? (mctx & 256 ? 1 : 2 + ((fst + 2816) >> 7)) : 1 + (mctx & 63)) * 8 + b];
         w[2] = z->w1[2][c1 + 256 * (b < 2 ? 0 : b < 5 ? 1 : 2)];
         w[3] = z->w1[3][(seen < 15 ? seen : 15) * 8 + b];
         w[4] = S4 == 0 ? z->w1[4][((z->c4 >> 8) & 255) + 256 * (b / 2)]
@@ -511,7 +513,11 @@ single:
             const int mh = z->mhist & 7;
             mctx = lb | mh << 5;
             uint32_t *f1 = &z->f1[mctx], *f2 = &z->f2[expb << 8 | (z->c4 & 255)], *f3 = &z->f3[(uint32_t)lb << 8 | expb];
+            const uint32_t fv[5] = {z->c4 & 0xffff, z->word * 3 + 1, z->c4, z->fhash * 5 + 2, z->c4 & 0xffffff};
+            uint32_t *fp[5];
+            for (int k = 0; k < 5; k++) if (FX >> k & 1) fp[k] = &z->fx[k][mix32(fv[k] * 0x2C1B3C6Du + (uint32_t)expb * 0x297A2D39u) >> (32 - FTB)];
             _Alignas(16) int16_t x[8] = {(int16_t)stretch(sm_p(*f1)), (int16_t)stretch(sm_p(*f2)), (int16_t)stretch(sm_p(*f3)), 0};
+            for (int k = 0; k < 5; k++) if (FX >> k & 1) x[3 + k] = (int16_t)stretch(sm_p(*fp[k]));
             uint32_t p = squash(dot(x, z->fw[lb], 8));
             int hit;
             if (p > 65535) p = 65535;
@@ -524,11 +530,11 @@ single:
             } else hit = -1;
             if (hit == 1) c = expb;
             else {
-                c = code_byte(z, cd, base, lo, pos, dec ? -1 : base[pos], expb, mctx + (coded ? 256 : 0));
+                c = code_byte(z, cd, base, lo, pos, dec ? -1 : base[pos], expb, mctx + (coded ? 256 : 0), coded ? 0 : stretch(p));
                 z->stat[1]++;
                 hit = c == expb;
             }
-            sm_up(f1, hit, 1023); sm_up(f2, hit, 255); sm_up(f3, hit, 255);
+            sm_up(f1, hit, 1023); sm_up(f2, hit, FLIM); sm_up(f3, hit, FLIM); for (int k = 0; k < 5; k++) if (FX >> k & 1) sm_up(fp[k], hit, FLIM);
             train(x, z->fw[lb], 8, (((hit << 16) - (int)p) * LRF) >> 5);
             z->mptr++;
             if (hit) { if (z->mlen < 65535) z->mlen++; z->mhist = z->mhist & ~7u ? z->mhist - 8 : z->mhist & 7; }
@@ -540,7 +546,7 @@ single:
             }
             if (hit && !(z->mhist & ~7u) && (z->mhist & 7)) z->mhist = ((z->mhist & 7) - 1) | ((z->mhist & 7) > 1 ? 16u << 3 : 0);
         } else {
-            c = code_byte(z, cd, base, lo, pos, dec ? -1 : base[pos], -1, 0);
+            c = code_byte(z, cd, base, lo, pos, dec ? -1 : base[pos], -1, 0, 0);
             z->stat[2]++;
         }
         if (dec) wbase[pos] = (uint8_t)c;

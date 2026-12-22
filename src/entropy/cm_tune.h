@@ -48,7 +48,7 @@
 #define LR2 2
 #endif
 #ifndef LRF
-#define LRF 1
+#define LRF 6
 #endif
 #ifndef APR
 #define APR 6
@@ -118,4 +118,16 @@
 #endif
 #ifndef CHP
 #define CHP 0
+#endif
+#ifndef FLIM
+#define FLIM 127
+#endif
+#ifndef FX
+#define FX 31
+#endif
+#ifndef FTB
+#define FTB 18
+#endif
+#ifndef MF
+#define MF 0
 #endif
