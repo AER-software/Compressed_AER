@@ -15,12 +15,14 @@ void aer_dealloc(const aer_allocator *a, void *p) { if (a && a->free) a->free(a-
 #ifdef __APPLE__
 #include <libproc.h>
 #include <unistd.h>
+static double pcyc, pins;                /* performance-core share, cumulative */
 /* Cycles and instructions depend far less on machine load than time does. */
 static void counters(double *cyc, double *ins)
 {
-    struct rusage_info_v4 r;
-    proc_pid_rusage(getpid(), RUSAGE_INFO_V4, (rusage_info_t *)&r);
+    struct rusage_info_v6 r;
+    proc_pid_rusage(getpid(), RUSAGE_INFO_V6, (rusage_info_t *)&r);
     *cyc = (double)r.ri_cycles; *ins = (double)r.ri_instructions;
+    pcyc = (double)r.ri_pcycles; pins = (double)r.ri_pinstructions;
 }
 #else
 static void counters(double *cyc, double *ins) { *cyc = *ins = 0; }
@@ -76,6 +78,7 @@ int main(int argc, char **argv)
             printf(" dcyc=%.0f dins=%.0f enc=%.1f dec=%.1f", (c0 - c1) / (double)(n ? n : 1), (i0 - i1) / (double)(n ? n : 1),
                    t1 / (double)(n ? n : 1), t2 / (double)(n ? n : 1));
         }
+        printf(" pipc=%.2f", pins / (pcyc + 1));
         printf(" mem=%.1fM\n", (double)aer_cm_memory(c) / 1048576);
         fflush(stdout); aer_cm_free(z); free(in); free(out); free(cmp);
     }

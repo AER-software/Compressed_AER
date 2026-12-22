@@ -98,3 +98,24 @@
 #ifndef LRS
 #define LRS 12
 #endif
+#ifndef SMR
+#define SMR 7
+#endif
+#ifndef Z0
+#define Z0 0
+#endif
+#ifndef CH
+#define CH 0
+#endif
+#ifndef CHL
+#define CHL 32
+#endif
+#ifndef CHI
+#define CHI 1
+#endif
+#ifndef ERRT
+#define ERRT 600
+#endif
+#ifndef CHP
+#define CHP 0
+#endif
