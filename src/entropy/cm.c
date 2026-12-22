@@ -171,33 +171,48 @@ INL int dec_bit(coder *c, uint32_t p)
 
 /* ---- mixer kernels: inputs Q8 in [-2816, 2815], weights int16 in Q14 ---- */
 #define WQ 14
+/* Inputs travel in registers: assembling them from narrow stores would defeat store forwarding. */
+#ifdef CM_NEON
+typedef int16x8_t vec8;
+INL vec8 v_load(const int16_t *p) { return vld1q_s16(p); }
+INL vec8 v_join(uint64_t lo, uint64_t hi) { return vcombine_s16(vcreate_s16(lo), vcreate_s16(hi)); }
+#else
+typedef struct { int16_t e[8]; } vec8;
+INL vec8 v_load(const int16_t *p) { vec8 v; memcpy(&v, p, 16); return v; }
+INL vec8 v_join(uint64_t lo, uint64_t hi)
+{
+    vec8 v;
+    for (int i = 0; i < 4; i++) { v.e[i] = (int16_t)(lo >> 16 * i); v.e[i + 4] = (int16_t)(hi >> 16 * i); }
+    return v;
+}
+#endif
 INL int clampx(int64_t s) { return s > 2815 ? 2815 : s < -2816 ? -2816 : (int)s; }
-INL int dot(const int16_t *x, const int16_t *w, int n)        /* n a multiple of 8, at most 64 */
+INL int dot(const vec8 *x, const int16_t *w, int n)        /* n a multiple of 8, at most 64 */
 {
 #ifdef CM_NEON
     int32x4_t a = vdupq_n_s32(0), b = a;
 #pragma clang loop unroll(full)
     for (int i = 0; i < n; i += 8) {
-        int16x8_t xv = vld1q_s16(x + i), wv = vld1q_s16(w + i);
+        int16x8_t xv = x[i / 8], wv = vld1q_s16(w + i);
         a = vmlal_s16(a, vget_low_s16(xv), vget_low_s16(wv));
         b = vmlal_high_s16(b, xv, wv);
     }
     int64_t s = vaddvq_s64(vpadalq_s32(vpaddlq_s32(a), b));
 #else
     int64_t s = 0;
-    for (int i = 0; i < n; i++) s += x[i] * w[i];
+    for (int i = 0; i < n; i++) s += x[i / 8].e[i % 8] * w[i];
 #endif
     return clampx(s >> WQ);
 }
 /* Four rows at once. The inputs of a model satisfy sum |x| < 2^16, so 32-bit sums cannot overflow. */
-INL void dot4(const int16_t *x, int16_t *const *w, int n, int16_t *o)
+INL vec8 dot4(const vec8 *x, int16_t *const *w, int n, int16_t *o)      /* also returns o */
 {
 #ifdef CM_NEON
     int32x4_t a[4];
     for (int k = 0; k < 4; k++) a[k] = vdupq_n_s32(0);
 #pragma clang loop unroll(full)
     for (int i = 0; i < n; i += 8) {
-        int16x8_t xv = vld1q_s16(x + i);
+        int16x8_t xv = x[i / 8];
 #pragma clang loop unroll(full)
         for (int k = 0; k < 4; k++) {
             int16x8_t wv = vld1q_s16(w[k] + i);
@@ -205,22 +220,25 @@ INL void dot4(const int16_t *x, int16_t *const *w, int n, int16_t *o)
         }
     }
     int32x4_t s = vpaddq_s32(vpaddq_s32(a[0], a[1]), vpaddq_s32(a[2], a[3]));
-    vst1_s16(o, vmin_s16(vmax_s16(vqmovn_s32(vshrq_n_s32(s, WQ)), vdup_n_s16(-2816)), vdup_n_s16(2815)));
+    int16x4_t t = vmin_s16(vmax_s16(vqmovn_s32(vshrq_n_s32(s, WQ)), vdup_n_s16(-2816)), vdup_n_s16(2815));
+    vst1_s16(o, t);
+    return vcombine_s16(t, vdup_n_s16(0));
 #else
     for (int k = 0; k < 4; k++) o[k] = (int16_t)dot(x, w[k], n);
+    return v_load(o);
 #endif
 }
 /* w += round(x * e / 2^15), saturating; |e| < 2^15 */
-INL void train(const int16_t *x, int16_t *w, int n, int e)
+INL void train(const vec8 *x, int16_t *w, int n, int e)
 {
 #ifdef CM_NEON
     int16x8_t ev = vdupq_n_s16((int16_t)e);
 #pragma clang loop unroll(full)
     for (int i = 0; i < n; i += 8)
-        vst1q_s16(w + i, vqaddq_s16(vld1q_s16(w + i), vqrdmulhq_s16(vld1q_s16(x + i), ev)));
+        vst1q_s16(w + i, vqaddq_s16(vld1q_s16(w + i), vqrdmulhq_s16(x[i / 8], ev)));
 #else
     for (int i = 0; i < n; i++) {
-        int v = w[i] + ((x[i] * e + (1 << 14)) >> 15);
+        int v = w[i] + ((x[i / 8].e[i % 8] * e + (1 << 14)) >> 15);
         w[i] = (int16_t)(v > 32767 ? 32767 : v < -32768 ? -32768 : v);
     }
 #endif
@@ -287,21 +305,27 @@ void aer_cm_slide(aer_cm *z, uint32_t delta) { z->bias += delta; }
 
 /* ---- hashed slots ---- */
 INL uint32_t mix32(uint32_t h) { h ^= h >> 15; h *= 0x9E3779B1u; return h ^ h >> 13; }
+/* Slot of 16 bytes: check byte, then 15 states of a nibble tree. Among WAYS neighbours take the one whose
+   check matches, else the one with the smallest root state, cleared. Written without branches because
+   neither outcome is predictable. Ties go to the first in probe order. */
 INL uint8_t *slot(uint8_t *ht, uint32_t mask, uint32_t h)
 {
-    uint8_t *l = ht + ((h >> 10) & mask) * 64;
-    uint8_t chk = (uint8_t)h;
-    uint8_t *s = l + ((h >> 4) & 48);            /* start at a hashed slot, then its three neighbours */
-    if (s[0] == chk) return s;
-    uint8_t *t = s, *best = s;
-    for (int i = 1; i < 4; i++) {
-        t = l + ((uint32_t)(s - l) ^ (uint32_t)i * 16);
-        if (t[0] == chk) return t;
-        if (t[1] < best[1]) best = t;
+    uint8_t *l = ht + (size_t)((h >> 10) & mask) * 64;
+    const uint32_t chk = h & 255, first = (h >> 8) & 3;
+    uint32_t best = 0xffffffffu;
+#pragma clang loop unroll(full)
+    for (uint32_t i = 0; i < WAYS; i++) {
+        const uint8_t *s = l + (first ^ i) * 16;
+        const uint32_t key = (s[0] == chk ? 0 : 4u + s[1] * 4u) | i;
+        best = key < best ? key : best;
     }
-    s = best;
-    memset(s, 0, 16);
-    s[0] = chk;
+    uint8_t *s = l + (first ^ (best & 3)) * 16;
+    uint64_t v[2];
+    const uint64_t keep = 0 - (uint64_t)(best < 4);
+    memcpy(v, s, 16);
+    v[0] = (v[0] & keep & ~255ull) | chk;
+    v[1] &= keep;
+    memcpy(s, v, 16);
     return s;
 }
 
@@ -383,7 +407,7 @@ INL int apm_p(const uint16_t *t, int x, int *idx)
 
 /* Codes one byte with the full model. y8 < 0 decodes. All inputs of a bit are read before the update for
    the previous bit, which lets both successors be fetched while that bit is still being decoded. */
-typedef struct { _Alignas(16) int16_t x[MAXIN]; uint16_t p[MAXC]; uint8_t s[MAXC]; } fetch;
+typedef struct { uint64_t x[MAXC / 4]; uint16_t p[MAXC]; uint8_t s[MAXC]; } fetch;   /* x: four inputs a word */
 INL void gather(const aer_cm *z, uint8_t *const *sl, uint32_t node, int nc, fetch *f)
 {
 #pragma clang loop unroll(full)
@@ -396,7 +420,7 @@ INL void gather(const aer_cm *z, uint8_t *const *sl, uint32_t node, int nc, fetc
             f->s[i + k] = (uint8_t)t;
             f->p[i + k] = (uint16_t)p;
         }
-        for (int k = 0; k < 4; k++) f->x[i + k] = (int16_t)(v >> (16 * k));
+        f->x[i / 4] = v;
     }
 }
 INL int code_byte(aer_cm *z, regs *r, coder *cd, const uint8_t *base, uint32_t lo, uint32_t pos, int y8, int expb, int mctx, int fst, uint32_t ctxs)
@@ -435,21 +459,22 @@ INL int code_byte(aer_cm *z, regs *r, coder *cd, const uint8_t *base, uint32_t l
             gather(z, sl, 1, nc, g);
         }
         const uint32_t node = b < 4 ? c0 : (c0 & ((1u << (b - 4)) - 1)) | 1u << (b - 4);
-        int16_t *x = g->x;
         uint32_t *ms = NULL;
         int eb = 0;
-        const int j = nc;
-        x[j] = x[j + 1] = 0;
+        int m0 = 0, m1 = 0;
         if (expb >= 0 && ((uint32_t)(expb | 256) >> (8 - b)) == c0) {
             eb = expb >> (7 - b) & 1;
             ms = &z->msm[(mbase + (uint32_t)b) & 4095];
             int sx = stretch(sm_p(*ms));
-            x[j] = (int16_t)(eb ? sx : -sx);
-            x[j + 1] = (int16_t)(eb ? fst : -fst);
+            m0 = eb ? sx : -sx;
+            m1 = eb ? fst : -fst;
         }
         uint32_t *o0 = &z->o0[c1 << 8 | c0];
-        x[j + 2] = (int16_t)stretch(sm_p(*o0));
-        x[j + 3] = 256;
+        vec8 x[MAXIN / 8];
+#pragma clang loop unroll(full)
+        for (int i = 0; i < nc; i += 8)
+            x[i / 8] = v_join(g->x[i / 4], i + 4 < nc ? g->x[i / 4 + 1]
+                              : (uint16_t)m0 | (uint64_t)(uint16_t)m1 << 16 | (uint64_t)(uint16_t)stretch(sm_p(*o0)) << 32 | 256ull << 48);
         int16_t *w[NSET];
         const int sset[4] = {S0, S1, S2, S3};
 #pragma clang loop unroll(full)
@@ -473,9 +498,9 @@ INL int code_byte(aer_cm *z, regs *r, coder *cd, const uint8_t *base, uint32_t l
             if (dec || (y8 >> (7 - b) & 1)) gather(z, sl, 2 * node + 1, nc, n1);
         }
         _Alignas(16) int16_t o[8] = {0};
-        dot4(x, w, nin, o);
+        const vec8 ov = dot4(x, w, nin, o);
         int16_t *wf = z->w2[c0];
-        const int sf = dot(o, wf, 8);
+        const int sf = dot(&ov, wf, 8);
         const uint32_t pf = squash(sf);
         int i1, i2;
         uint16_t *a1 = z->apm1[c0 | c1 << 8];
@@ -492,7 +517,7 @@ INL int code_byte(aer_cm *z, regs *r, coder *cd, const uint8_t *base, uint32_t l
         const int t16 = y << 16, t = y ? 65535 : 0;
 #pragma clang loop unroll(full)
         for (int k = 0; k < NSET; k++) train(x, w[k], nin, ((t16 - (int)squash(o[k])) * lr1) >> 5);
-        train(o, wf, 8, ((t16 - (int)pf) * LR2) >> 5);
+        train(&ov, wf, 8, ((t16 - (int)pf) * LR2) >> 5);
         a1[i1] = (uint16_t)(a1[i1] + ((t - a1[i1]) >> APR));
         a2[i2] = (uint16_t)(a2[i2] + ((t - a2[i2]) >> APR));
 #pragma clang loop unroll(full)
@@ -502,7 +527,8 @@ INL int code_byte(aer_cm *z, regs *r, coder *cd, const uint8_t *base, uint32_t l
         }
         sm_up(o0, y, 255);
         if (ms) sm_up(ms, y == eb, 1023);
-        g = (fetch *)((uintptr_t)n0 ^ (((uintptr_t)n0 ^ (uintptr_t)n1) & (0 - (uintptr_t)y)));  /* no branch on y */
+        g = (fetch *)((uintptr_t)n0 ^ (((uintptr_t)n0 ^ (uintptr_t)n1) & (0 - (uintptr_t)y)));
+        __asm__("" : "+r"(g));        /* one pointer select, not one per field and no branch on y */
         c0 = c0 << 1 | (uint32_t)y;
     }
     return (int)(c0 & 255);
@@ -539,22 +565,24 @@ INL void run(aer_cm *z, coder *cd, const uint8_t *base, uint8_t *wbase, uint32_t
         *ps = *pl = ap;
         int expb = -1, c = -1, mctx = 0, fst = 0, sf = 0, hit = -1;
         uint32_t *fp[NF] = {0}, p = 0;
-        _Alignas(16) int16_t x[8] = {0};
+        vec8 x = v_join(0, 0);
         int16_t *fw = NULL;
         if (r.mptr) {
             expb = base[r.mptr - bias];
             const uint32_t lb = (uint32_t)lenb(r.mlen), e = (uint32_t)expb * 0x297A2D39u;
             mctx = (int)(lb | r.miss << 5);
             const uint32_t fv[5] = {r.c4 << 16, r.word, r.c4, r.punct, r.c4 << 8};
+            uint64_t xw[2] = {0, 0};
             fp[0] = &z->f1[mctx];
             fp[1] = &z->f3[lb << 8 | (uint32_t)expb];
 #pragma clang loop unroll(full)
             for (int i = 0; i < 5; i++)
                 fp[2 + i] = FX >> i & 1 ? &z->fx[i][(fv[i] * 0x2C1B3C6Du + e) >> (32 - FTB)] : NULL;
 #pragma clang loop unroll(full)
-            for (int i = 0; i < NF; i++) if (i < 2 || FX >> (i - 2) & 1) x[i] = (int16_t)stretch(sm_p(*fp[i]));
+            for (int i = 0; i < NF; i++) if (i < 2 || FX >> (i - 2) & 1) xw[i / 4] |= (uint64_t)(uint16_t)stretch(sm_p(*fp[i])) << (i % 4 * 16);
+            x = v_join(xw[0], xw[1]);
             fw = z->fw[lb];
-            sf = dot(x, fw, 8);
+            sf = dot(&x, fw, 8);
             p = squash(sf);
             if (p >= thr) {
                 if (dec) hit = dec_bit(&k, p);
@@ -573,7 +601,7 @@ INL void run(aer_cm *z, coder *cd, const uint8_t *base, uint8_t *wbase, uint32_t
             hit = c == expb;
 #pragma clang loop unroll(full)
             for (int i = 0; i < NF; i++) if (i < 2 || FX >> (i - 2) & 1) sm_up(fp[i], hit, i ? FLIM : 1023);
-            train(x, fw, 8, (((hit << 16) - (int)p) * LRF) >> 5);
+            train(&x, fw, 8, (((hit << 16) - (int)p) * LRF) >> 5);
             r.mptr++;
             if (hit) {
                 r.mlen += r.mlen < 65535;

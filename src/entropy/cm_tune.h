@@ -105,3 +105,6 @@
 #ifndef CTX2
 #define CTX2 0x27ffff
 #endif
+#ifndef WAYS
+#define WAYS 4
+#endif
