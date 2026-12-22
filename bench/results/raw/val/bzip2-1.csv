@@ -1,0 +1,17 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+bzip2-1,1,caddy.tar,caddyserver/caddy,repo-snapshots,val,21196800,4450510,1.408,1.139,2342912,0,0.515,0.375,1753088,0,1,35.1
+bzip2-1,1,clap.tar,clap-rs/clap,repo-snapshots,val,12400640,1808165,0.771,0.650,2441216,0,0.211,0.169,1753088,0,1,35.1
+bzip2-1,1,deb-bash.log,debian-buildd/bash,ci-log,val,544051,70958,0.070,0.044,2342912,0,0.038,0.012,1753088,0,1,35.1
+bzip2-1,1,deb-coreutils.log,debian-buildd/coreutils,ci-log,val,803676,61774,0.079,0.058,2342912,0,0.032,0.014,1753088,0,1,35.1
+bzip2-1,1,deb-nginx.log,debian-buildd/nginx,ci-log,val,384678,35945,0.052,0.030,2342912,0,0.021,0.007,1753088,0,1,35.1
+bzip2-1,1,gtk-ci.log,GNOME/gtk,ci-log,val,1062271,123367,0.099,0.064,2342912,0,0.027,0.014,1753088,0,1,35.1
+bzip2-1,1,hadoop.log,loghub/Hadoop,logs,val,239767,17226,0.045,0.024,2342912,0,0.030,0.006,1753088,0,1,35.1
+bzip2-1,1,hermes.jsonl,lambda/hermes-agent-reasoning-traces,agent-transcripts,val,10260373,1930583,0.694,0.593,2342912,0,0.269,0.187,1769472,0,1,44.7
+bzip2-1,1,hono.tar,honojs/hono,repo-snapshots,val,22999040,7274449,1.920,1.417,2342912,0,0.833,0.488,1769472,0,1,44.7
+bzip2-1,1,hpc.log,loghub/HPC,logs,val,7999989,505820,0.593,0.499,2342912,0,0.125,0.092,1753088,0,1,44.7
+bzip2-1,1,leveldb.tar,google/leveldb,source-tree,val,1013760,207243,0.070,0.056,2342912,0,0.031,0.023,1769472,0,1,44.7
+bzip2-1,1,libuv.log,libuv/libuv,patches,val,3722857,799010,0.228,0.209,2342912,0,0.096,0.067,1753088,0,1,44.7
+bzip2-1,1,tornado.patch,tornadoweb/tornado,patches,val,1440255,343593,0.121,0.082,2342912,0,0.053,0.032,1753088,0,1,44.7
+bzip2-1,1,wikimedia.jsonl,wikimedia/recentchange,jsonl-events,val,8998943,1153613,0.637,0.563,2342912,0,0.135,0.128,1753088,0,1,53.9
+bzip2-1,1,zlib.tar,madler/zlib,source-tree,val,3829760,1501302,0.248,0.210,2342912,0,0.110,0.085,1753088,0,1,53.9
+bzip2-1,1,zookeeper.log,loghub/Zookeeper,logs,val,10426438,355772,0.967,0.672,2342912,0,0.128,0.108,1753088,0,1,53.9

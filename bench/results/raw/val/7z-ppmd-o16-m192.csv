@@ -1,0 +1,17 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+7z-ppmd-o16-m192,1,caddy.tar,caddyserver/caddy,repo-snapshots,val,21196800,2165312,1.818,1.768,206962688,0,1.664,1.631,205946880,0,1,25.0
+7z-ppmd-o16-m192,1,clap.tar,clap-rs/clap,repo-snapshots,val,12400640,630550,0.366,0.363,144490496,0,0.385,0.383,143523840,0,1,25.0
+7z-ppmd-o16-m192,1,deb-bash.log,debian-buildd/bash,ci-log,val,544051,40300,0.020,0.019,14204928,0,0.021,0.020,13680640,0,1,25.0
+7z-ppmd-o16-m192,1,deb-coreutils.log,debian-buildd/coreutils,ci-log,val,803676,43917,0.020,0.019,12124160,0,0.022,0.020,11354112,0,1,25.0
+7z-ppmd-o16-m192,1,deb-nginx.log,debian-buildd/nginx,ci-log,val,384678,25524,0.012,0.011,8503296,0,0.013,0.012,8224768,0,1,25.0
+7z-ppmd-o16-m192,1,gtk-ci.log,GNOME/gtk,ci-log,val,1062271,84385,0.036,0.035,20398080,0,0.037,0.036,19431424,0,1,25.0
+7z-ppmd-o16-m192,1,hadoop.log,loghub/Hadoop,logs,val,239767,11370,0.009,0.008,5783552,0,0.008,0.007,5586944,0,1,25.0
+7z-ppmd-o16-m192,1,hermes.jsonl,lambda/hermes-agent-reasoning-traces,agent-transcripts,val,10260373,610832,0.350,0.348,108429312,0,0.383,0.379,107479040,0,1,24.2
+7z-ppmd-o16-m192,1,hono.tar,honojs/hono,repo-snapshots,val,22999040,4809521,1.859,1.842,206929920,0,2.017,2.010,205946880,0,1,24.2
+7z-ppmd-o16-m192,1,hpc.log,loghub/HPC,logs,val,7999989,445499,0.194,0.192,60194816,0,0.238,0.231,59228160,0,1,24.2
+7z-ppmd-o16-m192,1,leveldb.tar,google/leveldb,source-tree,val,1013760,151493,0.055,0.053,21446656,0,0.064,0.062,20529152,0,1,24.2
+7z-ppmd-o16-m192,1,libuv.log,libuv/libuv,patches,val,3722857,456487,0.217,0.216,72122368,0,0.244,0.242,71155712,0,1,24.2
+7z-ppmd-o16-m192,1,tornado.patch,tornadoweb/tornado,patches,val,1440255,207235,0.095,0.094,36929536,0,0.099,0.098,35930112,0,1,23.4
+7z-ppmd-o16-m192,1,wikimedia.jsonl,wikimedia/recentchange,jsonl-events,val,8998943,591572,0.268,0.266,67977216,0,0.292,0.290,67010560,0,1,23.4
+7z-ppmd-o16-m192,1,zlib.tar,madler/zlib,source-tree,val,3829760,1338943,0.380,0.379,72712192,0,0.436,0.433,71745536,0,1,23.4
+7z-ppmd-o16-m192,1,zookeeper.log,loghub/Zookeeper,logs,val,10426438,212566,0.124,0.122,43958272,0,0.127,0.126,42909696,0,1,23.4

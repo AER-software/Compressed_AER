@@ -1,0 +1,17 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+bzip3-b48,1,caddy.tar,caddyserver/caddy,repo-snapshots,val,21196800,857757,0.589,0.588,248332288,0,0.332,0.328,248872960,0,1,19.5
+bzip3-b48,1,clap.tar,clap-rs/clap,repo-snapshots,val,12400640,471207,0.346,0.344,230899712,0,0.185,0.181,231325696,0,1,19.5
+bzip3-b48,1,deb-bash.log,debian-buildd/bash,ci-log,val,544051,42711,0.041,0.038,209305600,0,0.031,0.028,209780736,0,1,19.5
+bzip3-b48,1,deb-coreutils.log,debian-buildd/coreutils,ci-log,val,803676,51524,0.052,0.049,209829888,0,0.035,0.034,210239488,0,1,19.5
+bzip3-b48,1,deb-nginx.log,debian-buildd/nginx,ci-log,val,384678,30203,0.036,0.032,208994304,0,0.029,0.028,209420288,0,1,19.5
+bzip3-b48,1,gtk-ci.log,GNOME/gtk,ci-log,val,1062271,98595,0.091,0.089,210337792,0,0.051,0.047,210763776,0,1,19.5
+bzip3-b48,1,hadoop.log,loghub/Hadoop,logs,val,239767,13729,0.031,0.027,208699392,0,0.026,0.024,209125376,0,1,19.5
+bzip3-b48,1,hermes.jsonl,lambda/hermes-agent-reasoning-traces,agent-transcripts,val,10260373,578154,0.416,0.412,228687872,0,0.212,0.207,229163008,0,1,19.5
+bzip3-b48,1,hono.tar,honojs/hono,repo-snapshots,val,22999040,1652337,0.664,0.652,251985920,0,0.394,0.390,252542976,0,1,18.9
+bzip3-b48,1,hpc.log,loghub/HPC,logs,val,7999989,522183,0.404,0.400,224165888,0,0.192,0.188,224641024,0,1,18.9
+bzip3-b48,1,leveldb.tar,google/leveldb,source-tree,val,1013760,156479,0.108,0.104,210124800,0,0.060,0.057,210599936,0,1,18.9
+bzip3-b48,1,libuv.log,libuv/libuv,patches,val,3722857,476064,0.346,0.340,215662592,0,0.204,0.186,216121344,0,1,18.9
+bzip3-b48,1,tornado.patch,tornadoweb/tornado,patches,val,1440255,225240,0.149,0.145,211075072,0,0.082,0.078,211484672,0,1,18.9
+bzip3-b48,1,wikimedia.jsonl,wikimedia/recentchange,jsonl-events,val,8998943,578764,0.404,0.399,226230272,0,0.206,0.203,226689024,0,1,18.9
+bzip3-b48,1,zlib.tar,madler/zlib,source-tree,val,3829760,1351059,0.407,0.402,215646208,0,0.260,0.257,216121344,0,1,18.9
+bzip3-b48,1,zookeeper.log,loghub/Zookeeper,logs,val,10426438,237352,0.258,0.255,229048320,0,0.127,0.124,229539840,0,1,18.9

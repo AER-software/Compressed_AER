@@ -1,0 +1,17 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+7z-lzma2-ultra,1,caddy.tar,caddyserver/caddy,repo-snapshots,val,21196800,887094,11.182,9.423,262062080,0,0.059,0.048,25690112,0,1,26.8
+7z-lzma2-ultra,1,clap.tar,clap-rs/clap,repo-snapshots,val,12400640,484974,5.882,5.566,149323776,0,0.039,0.033,16924672,0,1,26.5
+7z-lzma2-ultra,1,deb-bash.log,debian-buildd/bash,ci-log,val,544051,42129,0.147,0.139,11124736,0,0.009,0.006,4112384,0,1,26.5
+7z-lzma2-ultra,1,deb-coreutils.log,debian-buildd/coreutils,ci-log,val,803676,52321,0.244,0.223,13500416,0,0.014,0.008,4407296,0,1,26.5
+7z-lzma2-ultra,1,deb-nginx.log,debian-buildd/nginx,ci-log,val,384678,30087,0.097,0.091,8601600,0,0.012,0.007,4030464,0,1,26.5
+7z-lzma2-ultra,1,gtk-ci.log,GNOME/gtk,ci-log,val,1062271,83356,1.185,1.112,17907712,0,0.010,0.007,4685824,0,1,26.5
+7z-lzma2-ultra,1,hadoop.log,loghub/Hadoop,logs,val,239767,12706,0.107,0.102,6750208,0,0.013,0.006,3817472,0,1,26.5
+7z-lzma2-ultra,1,hermes.jsonl,lambda/hermes-agent-reasoning-traces,agent-transcripts,val,10260373,607349,3.396,3.076,130072576,0,0.034,0.029,14450688,0,1,25.9
+7z-lzma2-ultra,1,hono.tar,honojs/hono,repo-snapshots,val,22999040,1586699,8.484,8.097,278298624,0,0.063,0.059,27574272,0,1,24.2
+7z-lzma2-ultra,1,hpc.log,loghub/HPC,logs,val,7999989,326866,4.120,4.090,92880896,0,0.027,0.026,11878400,0,1,24.2
+7z-lzma2-ultra,1,leveldb.tar,google/leveldb,source-tree,val,1013760,172759,0.256,0.251,15351808,0,0.009,0.008,4718592,0,1,24.2
+7z-lzma2-ultra,1,libuv.log,libuv/libuv,patches,val,3722857,507984,1.049,1.046,46071808,0,0.021,0.019,7782400,0,1,23.4
+7z-lzma2-ultra,1,tornado.patch,tornadoweb/tornado,patches,val,1440255,243530,0.344,0.343,21299200,0,0.012,0.011,5177344,0,1,23.4
+7z-lzma2-ultra,1,wikimedia.jsonl,wikimedia/recentchange,jsonl-events,val,8998943,602118,8.717,8.678,118652928,0,0.031,0.030,13156352,0,1,22.7
+7z-lzma2-ultra,1,zlib.tar,madler/zlib,source-tree,val,3829760,1319465,0.834,0.831,46972928,0,0.040,0.039,8486912,0,1,21.7
+7z-lzma2-ultra,1,zookeeper.log,loghub/Zookeeper,logs,val,10426438,206786,39.284,38.775,131121152,0,0.036,0.025,14434304,0,1,17.9

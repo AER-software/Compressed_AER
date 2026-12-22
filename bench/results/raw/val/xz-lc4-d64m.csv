@@ -1,0 +1,17 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+xz-lc4-d64m,1,caddy.tar,caddyserver/caddy,repo-snapshots,val,21196800,886864,7.901,6.798,260210688,0,0.112,0.088,22904832,0,1,84.2
+xz-lc4-d64m,1,clap.tar,clap-rs/clap,repo-snapshots,val,12400640,484380,3.387,3.296,181043200,0,0.066,0.055,14090240,0,1,84.2
+xz-lc4-d64m,1,deb-bash.log,debian-buildd/bash,ci-log,val,544051,42072,0.099,0.094,70795264,0,0.008,0.006,2260992,0,1,84.2
+xz-lc4-d64m,1,deb-coreutils.log,debian-buildd/coreutils,ci-log,val,803676,52304,0.139,0.133,72761344,0,0.011,0.010,2506752,0,1,87.0
+xz-lc4-d64m,1,deb-nginx.log,debian-buildd/nginx,ci-log,val,384678,30036,0.075,0.070,66453504,0,0.011,0.006,2080768,0,1,87.0
+xz-lc4-d64m,1,gtk-ci.log,GNOME/gtk,ci-log,val,1062271,83260,0.620,0.598,71516160,0,0.014,0.010,2768896,0,1,87.0
+xz-lc4-d64m,1,hadoop.log,loghub/Hadoop,logs,val,239767,12632,0.077,0.071,43483136,0,0.010,0.005,1966080,0,1,87.0
+xz-lc4-d64m,1,hermes.jsonl,lambda/hermes-agent-reasoning-traces,agent-transcripts,val,10260373,608768,2.269,2.084,161775616,0,0.099,0.053,11976704,0,1,87.0
+xz-lc4-d64m,1,hono.tar,honojs/hono,repo-snapshots,val,22999040,1586536,7.420,5.703,275791872,0,0.158,0.122,24707072,0,1,90.7
+xz-lc4-d64m,1,hpc.log,loghub/HPC,logs,val,7999989,328712,4.876,4.156,101548032,0,0.059,0.047,9699328,0,1,90.3
+xz-lc4-d64m,1,leveldb.tar,google/leveldb,source-tree,val,1013760,172580,0.353,0.317,78266368,0,0.016,0.013,2719744,0,1,90.3
+xz-lc4-d64m,1,libuv.log,libuv/libuv,patches,val,3722857,507456,1.381,1.245,102940672,0,0.043,0.032,5406720,0,1,90.3
+xz-lc4-d64m,1,tornado.patch,tornadoweb/tornado,patches,val,1440255,243184,0.440,0.403,82329600,0,0.026,0.015,3145728,0,1,90.3
+xz-lc4-d64m,1,wikimedia.jsonl,wikimedia/recentchange,jsonl-events,val,8998943,598104,5.847,5.258,150388736,0,0.055,0.052,10715136,0,1,92.0
+xz-lc4-d64m,1,zlib.tar,madler/zlib,source-tree,val,3829760,1319652,0.892,0.874,103907328,0,0.065,0.060,5537792,0,1,92.0
+xz-lc4-d64m,1,zookeeper.log,loghub/Zookeeper,logs,val,10426438,207408,19.435,18.611,131432448,0,0.045,0.037,12124160,0,1,73.3

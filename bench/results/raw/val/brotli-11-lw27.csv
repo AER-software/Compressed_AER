@@ -1,0 +1,17 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+brotli-11-lw27,1,caddy.tar,caddyserver/caddy,repo-snapshots,val,21196800,884873,11.011,10.431,210075648,0,0.026,0.023,41107456,0,1,29.6
+brotli-11-lw27,1,clap.tar,clap-rs/clap,repo-snapshots,val,12400640,484693,6.458,6.299,132235264,0,0.015,0.011,15368192,0,1,28.1
+brotli-11-lw27,1,deb-bash.log,debian-buildd/bash,ci-log,val,544051,40661,0.348,0.340,18448384,0,0.010,0.006,2998272,0,1,28.1
+brotli-11-lw27,1,deb-coreutils.log,debian-buildd/coreutils,ci-log,val,803676,50494,0.569,0.564,22560768,0,0.005,0.004,3293184,0,1,28.1
+brotli-11-lw27,1,deb-nginx.log,debian-buildd/nginx,ci-log,val,384678,28992,0.241,0.239,18120704,0,0.004,0.003,2686976,0,1,28.1
+brotli-11-lw27,1,gtk-ci.log,GNOME/gtk,ci-log,val,1062271,87316,1.386,1.376,27394048,0,0.005,0.004,3604480,0,1,28.1
+brotli-11-lw27,1,hadoop.log,loghub/Hadoop,logs,val,239767,12330,0.321,0.320,15302656,0,0.004,0.003,2342912,0,1,28.1
+brotli-11-lw27,1,hermes.jsonl,lambda/hermes-agent-reasoning-traces,agent-transcripts,val,10260373,607278,5.929,5.858,121274368,0,0.012,0.011,13385728,0,1,26.7
+brotli-11-lw27,1,hono.tar,honojs/hono,repo-snapshots,val,22999040,1577148,9.564,9.499,214482944,0,0.036,0.026,42942464,0,1,24.2
+brotli-11-lw27,1,hpc.log,loghub/HPC,logs,val,7999989,368814,10.282,10.154,100352000,0,0.011,0.010,10878976,0,1,22.3
+brotli-11-lw27,1,leveldb.tar,google/leveldb,source-tree,val,1013760,169431,1.140,1.114,26886144,0,0.006,0.005,3588096,0,1,22.3
+brotli-11-lw27,1,libuv.log,libuv/libuv,patches,val,3722857,504758,4.718,4.637,59850752,0,0.011,0.009,6733824,0,1,22.1
+brotli-11-lw27,1,tornado.patch,tornadoweb/tornado,patches,val,1440255,239482,1.803,1.784,33275904,0,0.006,0.005,4128768,0,1,21.4
+brotli-11-lw27,1,wikimedia.jsonl,wikimedia/recentchange,jsonl-events,val,8998943,614272,11.832,11.713,107364352,0,0.014,0.012,11993088,0,1,20.5
+brotli-11-lw27,1,zlib.tar,madler/zlib,source-tree,val,3829760,1300567,4.477,4.451,75202560,0,0.014,0.013,6881280,0,1,20.4
+brotli-11-lw27,1,zookeeper.log,loghub/Zookeeper,logs,val,10426438,245932,22.399,20.022,119472128,0,0.023,0.012,13139968,0,1,26.5

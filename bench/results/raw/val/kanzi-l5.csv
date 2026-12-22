@@ -1,0 +1,17 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+kanzi-l5,1,caddy.tar,caddyserver/caddy,repo-snapshots,val,21196800,1852503,0.624,0.606,101302272,0,0.376,0.355,111804416,0,1,18.1
+kanzi-l5,1,clap.tar,clap-rs/clap,repo-snapshots,val,12400640,985952,0.385,0.366,70025216,0,0.244,0.231,77004800,0,1,17.8
+kanzi-l5,1,deb-bash.log,debian-buildd/bash,ci-log,val,544051,59394,0.028,0.020,13844480,0,0.024,0.014,17727488,0,1,17.8
+kanzi-l5,1,deb-coreutils.log,debian-buildd/coreutils,ci-log,val,803676,59131,0.031,0.025,14778368,0,0.023,0.020,18989056,0,1,17.8
+kanzi-l5,1,deb-nginx.log,debian-buildd/nginx,ci-log,val,384678,35845,0.019,0.013,13156352,0,0.017,0.013,16990208,0,1,17.8
+kanzi-l5,1,gtk-ci.log,GNOME/gtk,ci-log,val,1062271,112368,0.044,0.041,16400384,0,0.023,0.018,20480000,0,1,17.8
+kanzi-l5,1,hadoop.log,loghub/Hadoop,logs,val,239767,15298,0.019,0.015,12238848,0,0.010,0.008,16220160,0,1,17.8
+kanzi-l5,1,hermes.jsonl,lambda/hermes-agent-reasoning-traces,agent-transcripts,val,10260373,810651,0.300,0.292,58064896,0,0.217,0.194,64667648,0,1,17.8
+kanzi-l5,1,hono.tar,honojs/hono,repo-snapshots,val,22999040,3747589,1.291,1.155,138395648,0,0.744,0.610,143622144,0,1,17.8
+kanzi-l5,1,hpc.log,loghub/HPC,logs,val,7999989,596190,0.187,0.175,44384256,0,0.121,0.105,51478528,0,1,17.8
+kanzi-l5,1,leveldb.tar,google/leveldb,source-tree,val,1013760,176969,0.058,0.045,15859712,0,0.047,0.026,20119552,0,1,17.8
+kanzi-l5,1,libuv.log,libuv/libuv,patches,val,3722857,568895,0.173,0.156,28229632,0,0.102,0.081,33718272,0,1,17.8
+kanzi-l5,1,tornado.patch,tornadoweb/tornado,patches,val,1440255,264626,0.079,0.063,17694720,0,0.028,0.024,22036480,0,1,17.8
+kanzi-l5,1,wikimedia.jsonl,wikimedia/recentchange,jsonl-events,val,8998943,714135,0.418,0.372,57212928,0,0.178,0.162,57393152,0,1,17.8
+kanzi-l5,1,zlib.tar,madler/zlib,source-tree,val,3829760,1512956,0.200,0.194,32571392,0,0.114,0.107,37404672,0,1,17.8
+kanzi-l5,1,zookeeper.log,loghub/Zookeeper,logs,val,10426438,304813,0.235,0.223,57868288,0,0.122,0.115,65011712,0,1,17.8

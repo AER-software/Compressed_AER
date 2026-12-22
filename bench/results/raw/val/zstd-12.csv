@@ -1,0 +1,17 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+zstd-12,1,caddy.tar,caddyserver/caddy,repo-snapshots,val,21196800,3606256,0.682,0.636,50970624,0,0.028,0.027,10272768,0,1,69.6
+zstd-12,1,clap.tar,clap-rs/clap,repo-snapshots,val,12400640,550149,0.115,0.092,50544640,0,0.017,0.012,9388032,0,1,69.6
+zstd-12,1,deb-bash.log,debian-buildd/bash,ci-log,val,544051,46727,0.012,0.009,13746176,0,0.006,0.004,3162112,0,1,69.6
+zstd-12,1,deb-coreutils.log,debian-buildd/coreutils,ci-log,val,803676,59362,0.011,0.010,14303232,0,0.005,0.004,3702784,0,1,69.6
+zstd-12,1,deb-nginx.log,debian-buildd/nginx,ci-log,val,384678,33786,0.009,0.006,8159232,0,0.006,0.004,2834432,0,1,69.6
+zstd-12,1,gtk-ci.log,GNOME/gtk,ci-log,val,1062271,118708,0.027,0.022,25346048,0,0.010,0.005,4259840,0,1,69.6
+zstd-12,1,hadoop.log,loghub/Hadoop,logs,val,239767,15568,0.011,0.009,6717440,0,0.006,0.004,2506752,0,1,69.6
+zstd-12,1,hermes.jsonl,lambda/hermes-agent-reasoning-traces,agent-transcripts,val,10260373,786135,0.127,0.130,50544640,0,0.011,0.012,9519104,0,1,69.6
+zstd-12,1,hono.tar,honojs/hono,repo-snapshots,val,22999040,6518043,0.513,0.521,51101696,0,0.019,0.026,10354688,0,1,69.6
+zstd-12,1,hpc.log,loghub/HPC,logs,val,7999989,520392,0.138,0.139,50266112,0,0.010,0.011,9322496,0,1,69.6
+zstd-12,1,leveldb.tar,google/leveldb,source-tree,val,1013760,192627,0.027,0.025,14843904,0,0.005,0.004,4292608,0,1,69.6
+zstd-12,1,libuv.log,libuv/libuv,patches,val,3722857,597291,0.085,0.086,49758208,0,0.011,0.007,8716288,0,1,65.3
+zstd-12,1,tornado.patch,tornadoweb/tornado,patches,val,1440255,277116,0.047,0.039,26148864,0,0.008,0.005,4849664,0,1,65.3
+zstd-12,1,wikimedia.jsonl,wikimedia/recentchange,jsonl-events,val,8998943,740635,0.120,0.121,50462720,0,0.009,0.011,9584640,0,1,65.3
+zstd-12,1,zlib.tar,madler/zlib,source-tree,val,3829760,1396196,0.086,0.085,50642944,0,0.010,0.008,9732096,0,1,65.3
+zstd-12,1,zookeeper.log,loghub/Zookeeper,logs,val,10426438,321993,0.102,0.104,50020352,0,0.010,0.009,7929856,0,1,65.3

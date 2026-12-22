@@ -1,0 +1,17 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+zstd-1,1,caddy.tar,caddyserver/caddy,repo-snapshots,val,21196800,4952079,0.063,0.060,5652480,0,0.027,0.028,6619136,0,1,73.3
+zstd-1,1,clap.tar,clap-rs/clap,repo-snapshots,val,12400640,2068941,0.031,0.031,5619712,0,0.019,0.016,6602752,0,1,73.3
+zstd-1,1,deb-bash.log,debian-buildd/bash,ci-log,val,544051,54768,0.008,0.005,3325952,0,0.005,0.003,3194880,0,1,73.3
+zstd-1,1,deb-coreutils.log,debian-buildd/coreutils,ci-log,val,803676,69122,0.008,0.005,3719168,0,0.012,0.006,3670016,0,1,73.3
+zstd-1,1,deb-nginx.log,debian-buildd/nginx,ci-log,val,384678,39763,0.009,0.006,2949120,0,0.006,0.004,2834432,0,1,73.3
+zstd-1,1,gtk-ci.log,GNOME/gtk,ci-log,val,1062271,153675,0.016,0.008,4063232,0,0.007,0.005,4063232,0,1,73.3
+zstd-1,1,hadoop.log,loghub/Hadoop,logs,val,239767,18196,0.011,0.006,2605056,0,0.011,0.007,2523136,0,1,73.3
+zstd-1,1,hermes.jsonl,lambda/hermes-agent-reasoning-traces,agent-transcripts,val,10260373,1494615,0.028,0.026,5373952,0,0.022,0.016,6569984,0,1,73.3
+zstd-1,1,hono.tar,honojs/hono,repo-snapshots,val,22999040,7416671,0.056,0.056,6307840,0,0.033,0.028,6668288,0,1,73.3
+zstd-1,1,hpc.log,loghub/HPC,logs,val,7999989,633578,0.024,0.016,4866048,0,0.015,0.012,5783552,0,1,73.3
+zstd-1,1,leveldb.tar,google/leveldb,source-tree,val,1013760,245138,0.010,0.007,4177920,0,0.009,0.005,4128768,0,1,73.3
+zstd-1,1,libuv.log,libuv/libuv,patches,val,3722857,899352,0.016,0.013,5210112,0,0.017,0.010,6029312,0,1,73.3
+zstd-1,1,tornado.patch,tornadoweb/tornado,patches,val,1440255,389432,0.012,0.009,4702208,0,0.007,0.005,4325376,0,1,73.3
+zstd-1,1,wikimedia.jsonl,wikimedia/recentchange,jsonl-events,val,8998943,935192,0.020,0.019,5160960,0,0.016,0.014,6127616,0,1,73.3
+zstd-1,1,zlib.tar,madler/zlib,source-tree,val,3829760,1574967,0.020,0.014,6242304,0,0.021,0.010,6520832,0,1,73.3
+zstd-1,1,zookeeper.log,loghub/Zookeeper,logs,val,10426438,444694,0.020,0.015,4636672,0,0.018,0.011,5586944,0,1,69.6
