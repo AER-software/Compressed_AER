@@ -1,4 +1,5 @@
-/* S3-S5 tests. usage: test_image [part]   0 wavelets, 1 LOCO, 2 inter-band, 3 corruption */
+/* S3-S5 tests. usage: test_image [part]   0 wavelets, 1 LOCO, 2 inter-band, 3 corruption
+   test_image --emit prints the regression vectors in vectors/image.txt: kind w h bits flags samples output */
 #include "image.h"
 #include <stdio.h>
 #define CHECK(c) do { if (!(c)) { fprintf(stderr, "FAIL %s:%d %s\n", __FILE__, __LINE__, #c); exit(1); } } while (0)
@@ -83,10 +84,25 @@ static void corruption(void) {
     for (size_t b = 0; b < bw.n * 8; b++) { uint8_t *g = malloc(bw.n); CHECK(g); memcpy(g, o, bw.n); g[b / 8] ^= (uint8_t)(1 << b % 8); BitR r = {.p = g, .n = bw.n}; if (loco_code(y, W, H, 8, 7, NULL, &r)) bad++; else ok++; free(g); checks++; }
     for (size_t b = 0; b < w2.n * 8; b++) { uint8_t *g = malloc(w2.n); CHECK(g); memcpy(g, p, w2.n); g[b / 8] ^= (uint8_t)(1 << b % 8); BitR r = {.p = g, .n = w2.n}; if (!wav_code(v, W, H, 3, NULL, &r)) CHECK(!wav2d(v, W, H, 3, W_53, 1)); free(g); checks++; }
     for (int t = 0; t < 100000; t++) { uint8_t g[64]; for (int i = 0; i < 64; i++) g[i] = (uint8_t)rnd(); BitR r = {.p = g, .n = 64}; (void)loco_code(y, W, H, 8, 7, NULL, &r); r = (BitR){.p = g, .n = 64}; (void)wav_code(v, W, H, 3, NULL, &r); checks++; }
+    { /* lost segment: four strips, strip 2 destroyed. The others stay exact; the image does NOT count as recovered. */
+        uint8_t q[4][2048]; size_t n[4]; memset(y, 0, sizeof y);
+        for (int s = 0; s < 4; s++) { BitW b = {.p = q[s], .cap = 2048}; CHECK(!loco_code(x + s * 4 * W, W, 4, 8, 7, &b, NULL)); bw_flush(&b); n[s] = b.n; }
+        for (size_t i = 0; i < n[2]; i++) q[2][i] = 0;
+        int good = 0; for (int s = 0; s < 4; s++) { BitR r = {.p = q[s], .n = n[s]}; good += !loco_code(y + s * 4 * W, W, 4, 8, 7, NULL, &r) && !memcmp(x + s * 4 * W, y + s * 4 * W, 8 * W); }
+        CHECK(good == 3); printf("segment loss: 3 of 4 strips exact, 75%% of samples recovered\n"); checks++; }
     uint32_t u[W * H]; SpecCfg c = {8, 0, 13, -1, 3, 6, 0}; for (int t = 0; t < 2000; t++) { for (int i = 0; i < W * H; i++) u[i] = rnd() % 300; (void)spec_band(y, W, H, 0, &c, u, 1); checks++; }
     printf("LOCO bit flips: %llu rejected, %llu accepted with other samples\n", (unsigned long long)bad, (unsigned long long)ok);
 }
+static void hex16(const uint16_t *x, size_t n) { for (size_t i = 0; i < n; i++) printf("%04x", x[i]); }
+static void emit(void) { /* encoder output, so these pin the format; round trips are what prove it */
+    enum { W = 6, H = 4 }; uint16_t x[W * H * 2]; uint8_t o[1024]; int32_t v[W * H]; uint32_t u[W * H];
+    for (int i = 0; i < W * H * 2; i++) x[i] = (uint16_t)(20 + i % W * 3 + i / W * 2 + (i * 7 % 5) + (i == 9 ? 100 : 0));
+    for (unsigned fl = 0; fl < 8; fl++) { BitW b = {.p = o, .cap = sizeof o}; CHECK(!loco_code(x, W, H, 8, fl, &b, NULL)); bw_flush(&b); printf("loco %d %d 8 %u ", W, H, fl); hex16(x, W * H); putchar(' '); for (size_t i = 0; i < b.n; i++) printf("%02x", o[i]); putchar('\n'); }
+    for (int f = 0; f < W_COUNT; f++) { for (int i = 0; i < W * H; i++) v[i] = x[i]; BitW b = {.p = o, .cap = sizeof o}; CHECK(!wav2d(v, W, H, 2, f, 0) && !wav_code(v, W, H, 2, &b, NULL)); bw_flush(&b); printf("wavelet-%s %d %d 8 2 ", wav_name[f], W, H); hex16(x, W * H); putchar(' '); for (size_t i = 0; i < b.n; i++) printf("%02x", o[i]); putchar('\n'); }
+    for (unsigned col = 0; col < 2; col++) { SpecCfg c = {8, 3, 13, -1, 3, 6, col}; for (size_t z = 0; z < 2; z++) { CHECK(!spec_band(x, W, H, z, &c, u, 0)); printf("interband-band%zu %d %d 8 %u ", z, W, H, col); hex16(x, W * H * 2); putchar(' '); for (int i = 0; i < W * H; i++) printf("%04x", u[i]); putchar('\n'); } }
+}
 int main(int ac, char **av) {
+    if (ac == 2 && !strcmp(av[1], "--emit")) { emit(); return 0; }
     int p = ac > 1 ? atoi(av[1]) : -1;
     if (p < 0 || p == 0) wavelets();
     if (p < 0 || p == 1) loco();

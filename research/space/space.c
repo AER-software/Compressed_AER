@@ -49,7 +49,17 @@ static void mastcam(char **a) {
         }
         while (r.pos & 31) br_bit(&r);
     }
-    spit(a[4], o, W * H); printf("%zu samples, %llu stream bytes used of %zu\n", W * H, (unsigned long long)(r.pos / 8 + 64), n);
+    /* Re-encode with the same tree. An identical stream means the samples alone rebuild the flight file. */
+    uint32_t code[256]; uint8_t len[256] = {0}; uint32_t st[512], sc[512]; uint8_t sl[512]; int sp = 1; st[0] = 0; sc[0] = 0; sl[0] = 0;
+    while (sp) { sp--; uint32_t nd = st[sp], c0 = sc[sp]; uint8_t l0 = sl[sp];
+        for (unsigned b = 0; b < 2; b++) { unsigned v = tab[1 + b][nd]; uint32_t c1 = c0 << 1 | b; if (l0 > 30) die("table depth");
+            if (tab[0][nd] >> b & 1) { if (sp > 510 || v > 254) die("table"); st[sp] = v; sc[sp] = c1; sl[sp++] = (uint8_t)(l0 + 1); } else { code[v] = c1; len[v] = (uint8_t)(l0 + 1); } } }
+    uint8_t *e = xm(n); BitW w = {.p = e, .cap = n};
+    for (size_t y = 0; y < H; y += 8) for (int c = 0; c < 4; c++) { uint8_t prev = 0; bw_put(&w, 0xffff0000u, 32);
+        for (size_t i = 0; i < 2 * W; i++) { uint8_t v = o[(y + 2 * (i / (W / 2)) + (size_t)(c / 2)) * W + 2 * (i % (W / 2)) + (size_t)(c % 2)], d = (uint8_t)(v - prev); prev = v; if (!len[d]) die("no code"); bw_put(&w, code[d], len[d]); }
+        bw_flush(&w); while (w.n & 3) bw_put(&w, 0, 8); }
+    size_t used = (size_t)(r.pos / 8), diff = 0; for (size_t i = 0; i < used; i++) diff += e[i] != f[64 + i]; int zt = 1; for (size_t i = 64 + used; i < n; i++) zt &= !f[i];
+    spit(a[4], o, W * H); printf("%zu samples, %zu of %zu file bytes used; re-encode %s (%zu bytes differ); tail %s\n", W * H, used + 64, n, w.n == used && !diff && !w.err ? "IDENTICAL" : "differs", diff, zt ? "zero" : "nonzero");
 }
 static void be16(char **a) {
     size_t n, off = num(a[1]), W = num(a[2]), H = num(a[3]), Z = num(a[4]); unsigned bits = (unsigned)num(a[6]); uint8_t *f = slurp(a[0], &n);
@@ -198,7 +208,7 @@ static void bench(char **a) {
     for (unsigned m = 0; m < 2; m++) { RiceCfg c = {BT, P_MED, m, 1, 1, w}; rice_row(q, &c, g, 1); }
     for (unsigned j = 0; j < 4; j++) if (j != 1) { RiceCfg c = {BT, P_MED, M_BOUND, j, 1, w}; rice_row(q, &c, g, 1); }
     if (BT <= 8) for (int p = 0; p < 2; p++) { double t0 = cpu(); size_t n = huff(q, N, w, p ? P_MED : P_PREV, zb, zc, yb); if (memcmp(q, yb, 2 * N)) die("huff mismatch"); double t = cpu() - t0; row(g, p ? "med" : "prev", "wrap", "huffman+128B table", n + HDR, t, t); }
-    loco_row(x, W, H, Z, 7, 1, mos ? "interleaved" : g);
+    if (mos) loco_row(x, W, H, Z, 7, 1, "interleaved");
     for (unsigned f = 0; f < 8; f = 2 * f + 1) loco_row(q, w, h, k, f, 1, g);
     for (size_t s = 4; s <= 64 && s <= h; s *= 4) loco_row(q, w, h, k, 7, s, g);
     for (int f = 0; f < W_COUNT; f++) wav_row(q, w, h, k, f, 4, 0, g);
