@@ -1,0 +1,2 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+brotli-6,1,train.solid,train,solid,solid-train,79667908,6327799,1.307,1.178,168919040,0,0.093,0.086,21037056,0,1,13.6

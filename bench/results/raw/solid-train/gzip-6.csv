@@ -1,0 +1,2 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+gzip-6,1,train.solid,train,solid,solid-train,79667908,15002519,1.171,1.168,1703936,0,0.078,0.075,1458176,0,1,12.5

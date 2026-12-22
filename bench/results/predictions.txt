@@ -1,0 +1,62 @@
+P1
+  train       xz-lc4-d128m    vs xz-9e         all                -0.57% (17 files)
+  train       xz-lc4-d128m    vs xz-lc4-d64m   all                 0.00% (17 files)
+  val         xz-lc4-d128m    vs xz-9e         all                -0.42% (16 files)
+  val         xz-lc4-d128m    vs xz-lc4-d64m   all                 0.00% (16 files)
+  solid-train xz-lc4-d128m    vs xz-lc4-d64m   all                 0.00% (1 files)
+  solid-val   xz-lc4-d128m    vs xz-lc4-d64m   all                 0.03% (1 files)
+P2
+  small-train brotli-11       vs xz-lc4-d64m   all                -9.23% (68 files)
+  small-train brotli-11       vs xz-lc4-d64m   all                -2.43% (95 files)
+  small-val   brotli-11       vs xz-lc4-d64m   all                -6.18% (64 files)
+  small-val   brotli-11       vs xz-lc4-d64m   all                -1.85% (87 files)
+  train       brotli-11       vs xz-lc4-d64m   logs                4.90% (3 files)
+  val         brotli-11       vs xz-lc4-d64m   logs               14.27% (3 files)
+P3
+  train       zstd-22         vs xz-9e         all                 5.38% (17 files)
+  train       zstd-22/xz-9e CPU ratio: enc 0.839 dec 0.311
+  val         zstd-22         vs xz-9e         all                 4.23% (16 files)
+  val         zstd-22/xz-9e CPU ratio: enc 0.832 dec 0.288
+P4
+  train       7z-ppmd-o16-m192 vs xz-9e         logs               -3.22% (3 files)
+  train       7z-ppmd-o16-m192 vs xz-9e         repo-snapshots     19.72% (4 files)
+  val         7z-ppmd-o16-m192 vs xz-9e         logs               21.08% (3 files)
+  val         7z-ppmd-o16-m192 vs xz-9e         repo-snapshots    156.63% (3 files)
+P5
+  train       bzip3-b48       vs xz-9e         logs               -1.74% (3 files)
+  train       bzip3-b48       vs xz-9e         repo-snapshots     -3.43% (4 files)
+  val         bzip3-b48       vs xz-9e         logs               39.86% (3 files)
+  val         bzip3-b48       vs xz-9e         repo-snapshots      0.60% (3 files)
+P6
+  train       kanzi-l8        vs zpaq-m5       all                 8.42% (17 files)
+  train       kanzi-l8/zpaq-m5 CPU ratio: enc 0.078 dec 0.079
+  val         kanzi-l8        vs zpaq-m5       all                 5.66% (16 files)
+  val         kanzi-l8/zpaq-m5 CPU ratio: enc 0.081 dec 0.085
+P7
+  train       smallest in agent-transcripts  lpaq8-7 (273299), zpaq-m5 278712
+  train       smallest in ci-log             lpaq8-7 (175729), zpaq-m5 187117
+  train       smallest in jsonl-events       zpaq-m5 (598472), zpaq-m5 598472
+  train       smallest in logs               zpaq-m5 (497044), zpaq-m5 497044
+  train       smallest in patches            zpaq-m5 (1040053), zpaq-m5 1040053
+  train       smallest in repo-snapshots     lpaq8-7 (1249450), zpaq-m5 1264790
+  train       smallest in source-tree        zpaq-m5 (428709), zpaq-m5 428709
+  val         smallest in agent-transcripts  lpaq8-7 (450719), zpaq-m5 465508
+  val         smallest in ci-log             lpaq8-7 (147853), zpaq-m5 154448
+  val         smallest in jsonl-events       lpaq8-7 (484966), zpaq-m5 505735
+  val         smallest in logs               lpaq8-4 (314997), zpaq-m5 318762
+  val         smallest in patches            lpaq8-7 (580424), zpaq-m5 586742
+  val         smallest in repo-snapshots     lpaq8-7 (2547451), zpaq-m5 2576442
+  val         smallest in source-tree        zpaq-m5 (1334119), zpaq-m5 1334119
+P8
+  train       zstd-22-long30  vs zstd-22       all                -0.02% (17 files)
+  val         zstd-22-long30  vs zstd-22       all                -0.01% (16 files)
+  solid-train zstd-22-long30  vs zstd-22       all                 0.00% (1 files)
+  solid-val   zstd-22-long30  vs zstd-22       all                 0.00% (1 files)
+P9
+  train       libdeflate-12   vs xz-9e         repo-snapshots    408.10% (4 files)
+  val         libdeflate-12   vs xz-9e         repo-snapshots    347.95% (3 files)
+  dev-smoke   zopfli-i15      vs libdeflate-12 all                -0.29% (6 files)
+P10
+  dev-smoke   paq8px-5 vs zpaq-m5: incomplete
+  dev-smoke   lpaq8-7         vs zpaq-m4       all                -9.13% (6 files)
+  dev-smoke   lpaq8-7         vs xz-lc4-d128m  all               -17.02% (6 files)

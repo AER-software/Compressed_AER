@@ -1,0 +1,2 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+lpaq8-4,1,val.solid,val,solid,solid-val,107323298,5956041,43.048,38.952,58802176,0,71.819,63.626,58802176,0,1,12.4

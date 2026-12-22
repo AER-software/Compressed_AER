@@ -1,0 +1,7 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+zopfli-i15,1,express.tar,expressjs/express,repo-snapshots,train,4648960,642739,13.516,12.976,80494592,0,0.008,0.007,1458176,0,1,12.1
+zopfli-i15,1,jq.patch,jqlang/jq,patches,train,2387396,720825,4.585,4.560,85835776,0,0.006,0.005,1458176,0,1,11.6
+zopfli-i15,1,linux.log,loghub/Linux,logs,train,2349686,186472,4.012,4.003,35962880,0,0.005,0.004,1458176,0,1,11.3
+zopfli-i15,1,ghe-a.jsonl,gharchive,jsonl-events,train,1499686,222902,4.498,4.343,38453248,0,0.010,0.005,1458176,0,1,11.3
+zopfli-i15,1,swesmith-a.jsonl,SWE-bench/SWE-smith-trajectories,agent-transcripts,train,1516364,213267,4.613,4.478,30031872,0,0.006,0.004,1458176,0,1,13.3
+zopfli-i15,1,ci-fd.log,sharkdp/fd,ci-log,train,166977,29386,0.547,0.540,14106624,0,0.003,0.002,1425408,0,1,13.3

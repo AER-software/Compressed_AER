@@ -1,0 +1,2 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+lpaq8-5,1,train.solid,train,solid,solid-train,79667908,4274233,42.816,37.793,109101056,0,48.071,44.385,109117440,0,1,9.5

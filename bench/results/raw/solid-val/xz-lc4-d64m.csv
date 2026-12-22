@@ -1,0 +1,2 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+xz-lc4-d64m,1,val.solid,val,solid,solid-val,107323298,7082432,56.743,52.989,699023360,0,0.594,0.505,68829184,0,1,8.5

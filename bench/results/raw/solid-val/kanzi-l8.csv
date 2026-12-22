@@ -1,0 +1,2 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+kanzi-l8,1,val.solid,val,solid,solid-val,107323298,6398117,21.801,20.371,554057728,0,25.065,22.912,559218688,0,1,11.9

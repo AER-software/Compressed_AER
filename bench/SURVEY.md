@@ -43,3 +43,31 @@ train, val, small or solid result, and before any zopfli / lpaq8 / paq8px run. T
 | P8 | `--long=27/30` changes zstd -22 by <0.1% per file and on solid inputs (its window is already 128 MiB) | totals, solid |
 | P9 | Deflate cannot see earlier snapshots: libdeflate-12 is ≥2x xz -9e on repo-snapshots; zopfli is within 1.5% of libdeflate-12 on dev-smoke | families |
 | P10 | On dev-smoke paq8px -5 is ≥8% smaller than zpaq-m5; lpaq8 lands between zpaq-m4 and xz-lc4 | dev-smoke |
+
+## Verdicts
+
+Numbers: `bash bench/predict.sh` (saved in results/predictions.txt). A claim that needed both splits and held in one is a failure.
+
+| # | Verdict | Measured |
+|---|---|---|
+| P1 | **Failed narrowly** | -0.57% train, -0.42% val (range was 0.5–1.5%). Dictionary part held: 0.00% per file, +0.03% on solid val |
+| P2 | Held | ≤64 KiB: -9.2% and -6.2%; logs: +4.9% train, +14.3% val |
+| P3 | **Failed on val** | +5.4% train, +4.2% val; decode CPU 0.31x and 0.29x, as claimed |
+| P4 | **Failed** | logs only -3.2% train and +21% val; the snapshot half held (+20%, +157%) |
+| P5 | **Failed** | logs -1.7% train, +40% val; snapshots -3.4% train, +0.6% val |
+| P6 | **Failed on train** | +8.4% train, +5.7% val; CPU 12–13x less and never eligible, as claimed |
+| P7 | **Failed in 2 of 14 cells** | kanzi-l9 is smaller on train transcripts (0.1%) and val JSONL (0.3%) |
+| P8 | Held | ≤0.02% per file, 0.00% on solid |
+| P9 | Held | deflate is 5.1x and 4.5x xz on snapshots; zopfli -0.3% vs libdeflate-12 |
+| P10 | lpaq8 half **failed** | lpaq8-7 is 1.7% *smaller* than zpaq-m5 on dev-smoke. paq8px: see results/dev-smoke.md |
+
+What the failures teach (explanations are hypotheses, not tested here):
+
+- **Logs are not "statistical text".** hpc.log and zookeeper.log repeat long lines. LZ copies them for a few bits; PPMd and BWT coders pay a
+  little for every byte. The train logs hid this. A log conclusion from one split should not be trusted.
+- **Snapshots are not hopeless for BWT**, provided the whole tar fits in one block: with solid input the block boundary costs bzip3 7–28%.
+- **A match model plus few contexts is enough.** lpaq8 has six orders, one word context and one match model, and equals zpaq-m5 at about a
+  sixth of its CPU. Going from 56 MiB to 346 MiB buys only 1.3%.
+- **What eligible codecs leave behind.** Against the tuned xz baseline lpaq8-5 saves, train / val: repo-snapshots 20% / 14%, source 23% / 9%,
+  patches 12% / 22%, CI logs 28% / 29%, JSONL 21% / 19%, transcripts 24% / 25%, logs 28% / 42%. The matches are the same, so this is mostly
+  literal and match-decision modelling, and the obstacle is decoder speed (3.6–6.3x over budget), not memory.
