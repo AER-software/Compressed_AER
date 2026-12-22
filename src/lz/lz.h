@@ -48,6 +48,51 @@ static inline uint32_t lz_use_offset(uint32_t r[LZ_REPS], uint32_t ofv) {
     return d;
 }
 
+typedef struct {
+    uint8_t hash_log, chain_log;    /* upper limits, reduced for small windows */
+    uint16_t depth;                 /* candidates per search */
+    uint16_t nice;                  /* a match this long ends the search */
+    uint8_t lazy;                   /* positions of lookahead */
+    uint8_t arrivals;               /* optimal parser: states kept per position, 0 = lazy parser */
+    uint8_t passes;                 /* optimal parser: price iterations */
+} lz_tuning;
+
+enum { HASH3_LOG = 14, HASH3_REACH = 1 << 12 };
+
+/* Tables hold position + bias, so slide and reset only change bias. An entry below lo + bias is
+   dead, and 0 is always dead because bias >= 1. */
+struct aer_lz {
+    aer_allocator alloc;
+    lz_tuning t;
+    uint32_t bias;
+    uint32_t next;          /* first position not yet in the tables */
+    uint32_t top;           /* end of the last block */
+    uint32_t chain_mask, max_block;
+    uint32_t *head, *head3; /* newest position per hash; tree roots for the optimal parser */
+    uint32_t *chain;        /* previous position, or two tree children per position */
+    void *opt;              /* workspace of opt.c */
+    int warm;               /* opt holds prices from an earlier block */
+    lz_seq *seq;
+    uint8_t *scratch;
+};
+
+static inline uint32_t hash4(const aer_lz *z, uint32_t v) {
+    return (v * 2654435761u) >> (32 - z->t.hash_log);
+}
+static inline uint32_t hash3(uint32_t v) { return ((v << 8) * 506832829u) >> (32 - HASH3_LOG); }
+
+static inline uint32_t match_len(const uint8_t *a, const uint8_t *b, const uint8_t *end) {
+    const uint8_t *s = b;
+    while (end - b >= 8) {
+        uint64_t x = lz_read64(a) ^ lz_read64(b);
+        if (x) return (uint32_t)(b - s) + ((unsigned)__builtin_ctzll(x) >> 3);
+        a += 8;
+        b += 8;
+    }
+    while (b < end && *a == *b) a++, b++;
+    return (uint32_t)(b - s);
+}
+
 /* Optimal code lengths <= LZ_MAX_CODE for n <= 256 counts, at least two of them nonzero. */
 void lz_code_lengths(const uint32_t *count, unsigned n, uint8_t *len);
 
@@ -55,7 +100,14 @@ void lz_code_lengths(const uint32_t *count, unsigned n, uint8_t *len);
 size_t lz_emit(const uint8_t *src, uint32_t n, const lz_seq *seq, uint32_t nseq,
                uint8_t *scratch, uint8_t *dst, size_t cap);
 
+/* aer_lz_new with explicit parameters, for experiments. */
+aer_lz *lz_new_tuned(const aer_allocator *a, const lz_tuning *t, unsigned window_log);
+
 /* Match finder and parser: fills *seq (owned by z), returns the number of sequences. */
 uint32_t lz_parse(aer_lz *z, const uint8_t *base, uint32_t lo, uint32_t start, uint32_t end,
                   const lz_seq **seq);
+
+/* Binary-tree finder and price-based parser (opt.c). */
+size_t lz_opt_memory(const lz_tuning *t, uint32_t max_block);
+uint32_t lz_parse_opt(aer_lz *z, const uint8_t *base, uint32_t lo, uint32_t start, uint32_t end);
 #endif
