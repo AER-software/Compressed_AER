@@ -586,7 +586,7 @@ static void cm_realign(cm *m)
             uint32_t p = side == 0 ? m->mp + d : m->mp - d;
             if (cm_same(m, p, 4) == 4) {
                 m->mp = p;
-                m->ml = cm_same(m, p, 32);
+                m->ml = p != 0 ? cm_same(m, p, 32) : 0;    /* position 0 means no match */
                 m->ms = 2;
                 return;
             }

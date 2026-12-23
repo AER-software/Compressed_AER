@@ -1501,6 +1501,24 @@ cm 0x10 128
 }
 checksum
 
+vec cm-realign-position-zero-long   # position 0 with 32 equal bytes: ml must become 0, or no later match is found
+frame 3 12 348
+block R raw 100
++str ncgxxvnhtpwyhjkhydukptspfmpnefabfalzpiroqcinrdtobelofdyfriyjdwlqiafjiohnixkfuarvypvfwzvbzwazwwnumgzm
+block . cm 93
+out:str edjzdkjgusohrivmdevyadqsaejndoitehveypzcwktxqhywnmmwmaggbtgmnddreqszltqsqxefjowcedjzdkjgusohQ
+{
+cm 0x10 128
+}
+block . raw 40            # rl survives it, and TS and TL do not know its bytes
++str jdwlqiafjiohnixkfuarvypvfwzvbzwazwwnumgz
+block L cm 115
+out:str KRWZHYBTVEadqsaejndoitehveypzcwktxqhywnmmwmaggbtgmnddreqszltqsqxefjowcmdevyadqsaejndoitehveypzcwktxqhywnmmwmaggbtgm
+{
+cm 0x10 128
+}
+checksum
+
 vec cm-realign-position-negative   # the candidate is position -3, a byte of the RAW block
 frame 3 12 250
 block R raw 100
