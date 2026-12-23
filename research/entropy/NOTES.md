@@ -12,7 +12,7 @@
 - The encoder waits until its history buffer is full (window + a quarter, 160 MiB at most, or the whole input), counts with a probe-only model
   how many bytes each threshold sends to the mixer, and takes one model, table size and threshold for all of it. Input beyond the buffer keeps
   model and tables and gets an exact threshold per block, against the budget granted so far minus the estimated spend.
-- Costs: 106 cycles per flagged byte, 1411 / 1576 / 2057 / 2623 per mixed byte (models 0-3; the older values scaled by paired runs of W3 and W4, under load).
+- Costs: 106 cycles per flagged byte, 1379 / 1590 / 1989 / 2481 per mixed byte (models 0-3; the older values scaled by paired runs of W3 to W5, under load).
   A cost per table size was tried and lost 0.11%.
 - Lowest threshold at which a model is chosen: 0 / 160 / 228 / 228.
 - Blocks that will be stored RAW are not charged (`cm_hopeless`): few predicted bytes, looks random, and samples from both ends do not shrink in a
@@ -29,15 +29,15 @@
 
 `bench/run.sh`, one job at a time, load 8-13, one run each. Ratio = decode CPU / (0.25 s per file + 95.37 ns per byte).
 
-C-0.9 (wave W4; experiments in EXPERIMENTS.md, rows in waves.csv). "Before" is C-0.8, main 4b3357c. These runs were made for size, at load 14-20 and
-three at a time, so there are no times against the limit; in the same runs the new build took 0.88-1.00 of the time of the old one.
+C-0.9 (waves W4 and W5; experiments in EXPERIMENTS.md, rows in waves.csv). "Before" is C-0.8, main 4b3357c. These runs were made for size, at load 14-20 and
+three at a time, so there are no times against the limit; in the same runs the new build took 1.00-1.04 of the time of the old one.
 
 | set | level 10 bytes, before | level 10 bytes | level 11 bytes |
 |---|--:|--:|--:|
-| train | 4,075,020 | 4,018,030 | 3,816,601 |
-| val (confirm only) | 5,739,768 | 5,683,843 | - |
-| solid-train | 4,406,170 | 4,306,774 | - |
-| solid-val (confirm only) | 6,034,631 | 5,986,301 | - |
+| train | 4,075,020 | 3,995,763 | 3,799,272 |
+| val (confirm only) | 5,739,768 | 5,656,368 | - |
+| solid-train | 4,406,170 | 4,275,160 | - |
+| solid-val (confirm only) | 6,034,631 | 5,947,221 | - |
 
 Times of C-0.7, one run each at load 8-13, level 10: val 12.15 s (0.854), solid-train 8.26 s (**1.052**), solid-val 9.71 s (0.926).
 

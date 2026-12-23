@@ -183,3 +183,55 @@ So four distinct changes in a row give less than 0.1% on train and on val. The s
   Charged: 1.081, 1.044, 1.080, 1.079, the ratios found before the merge. Left on the safe side because solid-train is close to the limit.
 - Adversarial, models 0 and 1, main against final: counters.csv 7181 -> 4824, 4637 -> 4209; random_numbers.csv +0.00%, -0.08%; bash.bin -0.60%, -0.42%; odd_quotes.txt -0.23%, -0.18%.
 - The synthetic vectors 2-5 of the specification grow by up to 0.8%: random printable text with copies, where classes and words mean nothing.
+
+# W5: selectors and the merged codec (C-0.9), 2026-12-23
+
+Start 5519d63, train level 10 4,018,030, val 5,683,843. Written before the first run. Screen: 8 files of `scratch/f/mix` at equal model; survivors on all of train
+with cost charged, then val once per kept step. Keep rule as in W4, "no file worse than +0.5%" against main.
+
+**1. Fixed state maps again.** Leave-one-out over contexts 0, 1, 2, 6, 7 and the others one by one, with and without the 5/4 rule. Hypothesis: the new selectors
+moved the optimum. Bound: fixed against adaptive for all five was 0.0 to 0.4% at equal model. Predicted -0.05%. A larger fixed set also saves time. Adversarial: files whose
+statistics are far from the fixed table (counters.csv, bash.bin).
+
+**2. Selectors.** (a) set 1 when the byte is not expected any more (now one row): class or state of the failed match. Predicted -0.05%. (b) set 3: field state and number of
+known contexts, now also with quote or in-word state. Predicted -0.1%. (c) flag weights FW: match length bucket and classes; quote state or misses added. Predicted -0.1%, bounded by the
+0.26% that the byte classes were worth there. (d) match-bit predictor: sharper index with the class of the expected byte. Predicted -0.1%. (e) learning rate per set: predicted
+-0.1%, sets with many rows want a higher rate. (f) a fifth set: predicted -0.3% at equal model for 3-5% more cycles, so about 0. Adversarial: small files, which cannot fill more rows.
+
+## Results of W5
+
+Steps in keep order, level 10, planner on, costs charged, all files decoded and compared. "Main" is C-0.8 (4b3357c and 61f39c9 have the same codec).
+
+| build | train | step | worst file against main | val | step |
+|---|--:|--:|---|--:|--:|
+| main | 4,075,020 | | | 5,739,768 | |
+| start, W4 on top of main, new costs | 4,016,304 | | jq.patch +0.42% | 5,679,493 | |
+| 1. learning rate 14 for all four sets, no decay, no count of mixed bytes | 4,007,821 | -0.21% | jq.patch +0.18% | 5,669,209 | -0.18% |
+| 2. flag weights also by column (8 buckets) | 4,000,648 | -0.18% | jq.patch +0.39% | 5,661,323 | -0.14% |
+| 3. set 3 also by run predictor against expected byte | **3,995,763** | -0.12% | jq.patch +0.32% | **5,656,368** | -0.09% |
+
+Final against main: train -1.94%, val -1.45% (no val file grows, libuv.log -0.36% is the smallest gain), solid-train 4,406,170 -> 4,275,160 (-2.97%),
+solid-val 6,034,631 -> 5,947,221 (-1.45%), train level 11 3,884,981 -> 3,799,272 (-2.21%).
+
+**Stopped by the plateau rule**, not by the cap: after step 3 four distinct tries in a row gave less than 0.1% on train and on val.
+
+| not kept, on top of the final build | train | val |
+|---|--:|--:|
+| set 1 by run predictor against expected byte | -0.04% | -0.05% |
+| match-bit predictor also by class of the expected byte | -0.04% | -0.03% |
+| fifth weight set, by exact column, 5% more cycles charged (measured 6-8%; uncharged -0.18%, -0.12%) | +0.01% | +0.09% |
+| set 1 by column bucket and class where the byte is not expected | -0.06% | -0.04% |
+
+- Set 1 by run agreement was tried first as step 3 and missed the rule by 83 bytes (-0.098% train, -0.10% val). Set 3 with the same signal passed and took its place.
+  So one more val run was made than there are kept steps.
+- Fixed state maps, final rules, model 1, threshold 235, 17 train files: none fixed +0.20%; without context 0, 1, 6: +0.03, +0.04, +0.04%; with 10 or 12 as well: -0.01, +0.01%. Context 7
+  (8 files, model 2, start of W5): +0.02% without. Context 2 is only in models 0 and 3; adaptive it gives model 0 0.11% (8 files), too little for a model the planner seldom picks. H's set stays.
+- The 5/4 and 0 rule of W4 item 1: -0.03% with the planner after step 2, -0.06% at equal model on the final rules. Still out.
+- Screen on 8 files, model 1, at equal model: set 1 (7 variants) 0.00 to -0.08%; set 3 (9) 0.00 to -0.08%; match-bit index (7) +0.16 to +0.01%; run-bit index (4) 0.00 to -0.02%;
+  flag weights (18) 0.00 to -0.24%; rate of set 0, 1, 2, 3 at 10 instead of 7: -0.08, -0.01, -0.09, -0.02%; second layer's rate 1, 3, 4: +0.05, -0.01, +0.01%; fifth set (10) +0.04 to -0.10%.
+- Predictions: the rate was right in sign and twice as strong as predicted; "sets with many rows want more" is true but 14 for all is as good. A constant rate is best on the 80 MB file too (train.solid -0.19%), where
+  the old decay had long ended.
+- Costs, interleaved with main: models 0-3 1.057, 1.054, 1.044, 1.021 (27-48 pairs, load 16-18), for a build with set 1 instead of set 3; the final build gave 1.060, 1.043, 1.018, 1.040 (17-29 pairs).
+  Charged is the first row: 1379, 1590, 1989, 2481.
+- Adversarial, models 0 and 1, main against final: counters.csv 7181 -> 4579, 4637 -> 4037; random_numbers.csv +0.02%, -0.07%; bash.bin -0.97%, -0.81%; odd_quotes.txt -0.20%, -0.15%.
+- 85 minutes of the 120 used.

@@ -33,6 +33,7 @@ enum {
     LIM = 2816,                          /* logistic domain is [-LIM, LIM), 256 = one nat */
     NFLAG = 8, NFX = NFLAG - 2, FXBITS = 18, TTBITS = 14,
                                                     /* flag predictors */
+    RATE = 14,                           /* learning rate of the first layer; 16 would overflow v_errors */
     RUNBITS = 16,                        /* slots of the run predictor */
     NEAR = 32,                           /* reach of realign */
     DEEP = 512,                          /* match length from which one predictor is enough */
@@ -48,7 +49,7 @@ enum {
 static const uint32_t model_t[4] = {CTX0, CTX1, CTX2, CTX3};
 /* Planner costs: the averages measured on a quiet M2 Pro plus 15%, because files differ that much. On content of
    tens of megabytes more accesses miss the caches and the TLB: the caller lowers its budget for that. */
-static const uint16_t mixed_cost[4] = {1411, 1576, 2057, 2623};
+static const uint16_t mixed_cost[4] = {1379, 1590, 1989, 2481};
 static uint64_t cost(unsigned model, uint64_t flagged, uint64_t mixed)
 {
     return flagged * FC + mixed * mixed_cost[model];
@@ -69,7 +70,6 @@ typedef struct {
     uint32_t inq, str, key;              /* inside quotes, hash of the string, hash of the string before the last colon */
     uint32_t mptr, mlen, miss, cool;     /* match: position, length, recent misses, hits until one is forgiven */
     uint32_t brk;                        /* bytes left to look for the match after an insertion or deletion */
-    uint32_t mixed;                      /* bytes mixed so far, saturating; sets the learning rate */
 } regs;
 
 typedef struct {
@@ -102,7 +102,7 @@ struct aer_cm {
     uint16_t o1[65536];                  /* direct order-1 probabilities */
     uint32_t fd[65536];                  /* flag predictor deep inside a match */
     uint16_t f0[256], f1[8192], fx[NFX][1 << FXBITS];
-    int16_t fw[32 * 32][8];              /* by predicted and last byte, field state and match length */
+    int16_t fw[8 * 32 * 32][8];          /* by column, predicted and last byte, field state and match length */
     uint32_t tt[1 << TTBITS];            /* absolute position by skel */
 };
 
@@ -458,7 +458,7 @@ void aer_cm_reset(aer_cm *z)
     for (int i = 0; i < 256; i++) z->f0[i] = 0xc000;
     for (int i = 0; i < 8192; i++) z->f1[i] = 0xf000;
     for (int k = 0; k < NFX; k++) for (int i = 0; i < 1 << FXBITS; i++) z->fx[k][i] = 0xd000;
-    for (int i = 0; i < 32 * 32; i++) for (int k = 0; k < NFLAG; k++) z->fw[i][k] = k ? 2340 : 8192;
+    for (int i = 0; i < 8 * 32 * 32; i++) for (int k = 0; k < NFLAG; k++) z->fw[i][k] = k ? 2340 : 8192;
 }
 aer_cm *aer_cm_new(const aer_allocator *a, unsigned cfg)
 {
@@ -648,6 +648,12 @@ INL uint32_t len_bucket(uint32_t n)      /* 0..31 */
     const uint32_t l = 31 - (uint32_t)__builtin_clz(n), b = 10 + 2 * l + (n >> (l - 1) & 1);
     return b > 31 ? 31 : b;
 }
+INL uint32_t col_bucket(uint32_t n)      /* 0..7 */
+{
+    if (n < 32) return n >> 3;
+    const uint32_t b = 30 - (uint32_t)__builtin_clz(n);
+    return b > 7 ? 7 : b;
+}
 INL uint32_t run_hash(const regs *r) { return mix32(r->word * 0x2C1B3C6Du + (r->c4 & 0xffff) * 0x297A2D39u); }
 INL uint32_t apm_p(const uint16_t *a, int x, int *cell)
 {
@@ -685,7 +691,6 @@ INL uint32_t code_byte(aer_cm *z, regs *r, coder *cd, const uint8_t *base, uint3
     const tables *t = &z->t;
     const int dec = y8 < 0, nc = __builtin_popcount(ctxs), nin = nc + 4;
     const uint32_t mask = (1u << (z->ht_bits - 6)) - 1, c1 = r->c4 & 255, fixed = fixed_maps(ctxs);
-    const int rate = 7 + (r->mixed >> 12 < 8 ? 8 - (int)(r->mixed >> 12) : 0);
     uint8_t *const ht = z->ht, *sl[8 * MAXG];
     uint32_t h[MAXC], c0 = 1, seen = 0;
     uint8_t spare[16] = {0};             /* fills the last group */
@@ -693,10 +698,9 @@ INL uint32_t code_byte(aer_cm *z, regs *r, coder *cd, const uint8_t *base, uint3
     fetch f[2], *g = &f[0];
     const uint32_t fs = field_state(r, r->fptr ? base[r->fptr - z->bias] : 256);
     UNROLL for (int i = nc; i < 8 * MAXG; i++) sl[i] = spare;
-    r->mixed += r->mixed < 1u << 30;
     const uint32_t rh = run_hash(r), was = z->run[rh >> (32 - RUNBITS)];
     const uint32_t runs = (was >> 12 ^ rh) & 15 ? 0 : was >> 8 & 15, rbyte = was & 255;
-    const uint32_t runrow = ((expb < 0 ? 0 : rbyte == (uint32_t)expb ? 1u : 2u) * 16 + runs) * 8;
+    const uint32_t agree = expb < 0 ? 0 : rbyte == (uint32_t)expb ? 1 : 2, runrow = (agree * 16 + runs) * 8, set3 = runs ? 1 + agree : 0;
     const uint32_t k1 = t->cls[c1], k2 = t->cls[r->c4 >> 8 & 255], k3 = t->cls[r->c4 >> 16 & 255];
     const uint32_t ml4 = (r->mlen > 0) + (r->mlen > 11) + (r->mlen > 31);
     int16_t (*const set0)[MAXIN] = z->w1[0] + (size_t)(r->inq * 8 + k1) * 256;
@@ -750,7 +754,7 @@ INL uint32_t code_byte(aer_cm *z, regs *r, coder *cd, const uint8_t *base, uint3
             x[i / 8] = i + 8 <= nc ? v_odd(g->e[i / 4], g->e[i / 4 + 1]) : i < nc ? v_odd_join(g->e[i / 4], tail) : v_join(tail, 0);
         const size_t bz = (size_t)b;     /* size_t cannot wrap, so the bit becomes a constant offset */
         int16_t *const w[NSET] = {set0[c0], z->w1[1][(size_t)(ms ? msel : 0) * 8 + bz],
-                                  set2[bz], z->w1[3][(size_t)(fs * 21 + seen) * 8 + bz]};
+                                  set2[bz], z->w1[3][(size_t)((set3 * 4 + fs) * 21 + seen) * 8 + bz]};
         UNROLL for (int k = 0; k < NSET; k++) UNROLL for (int i = 0; i < nin; i += 8) wv[k][i / 8] = v_load(w[k] + i);
         const vec8 o = v_dot4(x, wv, nin), wo = v_load(z->w2[c0]);
         const uint64_t ob = v_low(o);
@@ -797,7 +801,7 @@ INL uint32_t code_byte(aer_cm *z, regs *r, coder *cd, const uint8_t *base, uint3
         const int t16 = (int)y << 16;
         const int learn = -((uint32_t)(t16 - (int)pf + 1024) > 2048);    /* nearly right: leave the weights alone */
         const vec8 err = v_errors(t16, squash(t, (int16_t)ob), squash(t, (int16_t)(ob >> 16)), squash(t, (int16_t)(ob >> 32)),
-                                  squash(t, (int16_t)(ob >> 48)), rate & learn);
+                                  squash(t, (int16_t)(ob >> 48)), RATE & learn);
         UNROLL for (int k = 0; k < NSET; k++) {
             const vec8 e = v_lane(err, k);
             UNROLL for (int i = 0; i < nin; i += 8) v_store(w[k] + i, v_train(wv[k][i / 8], x[i / 8], e));
@@ -903,7 +907,7 @@ INL void run(aer_cm *z, coder *cd, const uint8_t *base, uint8_t *out, uint32_t l
         int c = -1, sf = 0;
         const int q = r.mptr ? base[r.mptr - bias] : -1;
         const uint32_t lb = len_bucket(r.mlen), o = r.fptr ? base[r.fptr - bias] : 256;
-        int16_t *const fw = z->fw[((q >= 0 ? t->word[q] : 0) * 16u + t->word[r.c4 & 255] * 8u + (o != 256 && (int)o != q) * 4u + field_state(&r, o)) * 32 + lb];
+        int16_t *const fw = z->fw[(col_bucket(r.col) * 32 + (q >= 0 ? t->word[q] : 0) * 16u + t->word[r.c4 & 255] * 8u + (o != 256 && (int)o != q) * 4u + field_state(&r, o)) * 32 + lb];
         uint32_t p = 0, mrow = 256 | r.miss << 5 | lb, msel = 1;
         uint16_t *fp[NFLAG] = {0};
         vec8 x = v_join(0, 0);

@@ -18,3 +18,12 @@ W4-3d,map index by match length and class,-0.05% to -0.1%,4021997,,-0.03%,not co
 W4-3e,second layer selected by class,not predicted,4021314,,-0.05%,not committed,train,within noise,228,121,17 files decoded and compared,revert,val -0.07%
 W4-3f,average in the logistic domain,-0.05% to -0.1%,4023107,,0.00%,not committed,train,within noise,228,121,17 files decoded and compared,revert,val 0.00%
 W4-final,items 2 and 3 on top of C-0.8 (main 4b3357c: 4075020),,4018030,,-1.40%,W4 commit,train,"1.048, 1.043, 1.031, 1.057",226,120,17 files decoded and compared,keep,val 5739768 -> 5683843
+W5-0,start: W4 on C-0.8 with new costs,,4016304,,,5519d63,train,"1.057, 1.054, 1.044, 1.021 of main",226,120,17 files decoded and compared,baseline,val 5679493
+W5-1,constant learning rate 14 for all sets,-0.1%,4007821,,-0.21%,W5 commit,train,1.00,226,120,17 files decoded and compared,keep,val -0.18%
+W5-2,flag weights also by column bucket,-0.1%,4000648,,-0.18%,W5 commit,train,0.99,226,120,17 files decoded and compared,keep,val -0.14%
+W5-3,weight set 3 also by run predictor against expected byte,-0.1%,3995763,,-0.12%,W5 commit,train,1.00,227,120,17 files decoded and compared,keep,val -0.09%
+W5-3b,the same in weight set 1 instead,-0.05%,3996731,-0.098%,-0.04% after W5-3,not committed,train,1.00,227,120,17 files decoded and compared,revert,val -0.05%
+W5-4,match-bit predictor also by class of the expected byte,-0.1%,3994125,,-0.04%,not committed,train,-,227,120,17 files decoded and compared,revert,val -0.03%
+W5-5,fifth weight set by column,about 0,3996354,,+0.01%,not committed,train,1.08 (charged 1.05),227,120,17 files decoded and compared,revert,val +0.09%
+W5-6,set 1 by column and class where not expected,-0.05%,3993227,,-0.06%,not committed,train,-,226,117,17 files decoded and compared,revert,val -0.04%
+W5-7,another set of fixed state maps,-0.05%,"3924339 against 3924602, equal model",,-0.01%,not committed,train,-,,,encode only,revert,

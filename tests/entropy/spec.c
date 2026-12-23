@@ -65,9 +65,9 @@ static struct {
     int S, M, H, K, N;
     uint8_t *slots;
     u32 *TS, *TL;
-    u32 A, hs, hl, c4, c8, first, col, word, word1, punct, skel, fp, num, cmp, quoted, str, key, lstart, lprev, mp, ml, ms, cool, rl, T;
+    u32 A, hs, hl, c4, c8, first, col, word, word1, punct, skel, fp, num, cmp, quoted, str, key, lstart, lprev, mp, ml, ms, cool, rl;
     u16 SM[20][256], A2[65536][45], O1[65536], F0[256], F1[8192], FX[6][1 << 18];
-    int W[4][4096][24], V[256][4], FW[32][32][8];
+    int W[4][4096][24], V[256][4], FW[256][32][8];
     u32 MB[4096], FD[65536], TF[1 << 14];
     struct { u32 byte, len, check; } RT[65536];
     u32 RP[3][16][8];
@@ -132,7 +132,7 @@ static void create(int cfg)
     for (int i = 0; i < 256; i++) D.F0[i] = 0xc000;
     for (int i = 0; i < 8192; i++) D.F1[i] = 0xf000;
     for (int k = 0; k < 6; k++) for (int i = 0; i < 1 << 18; i++) D.FX[k][i] = 0xd000;
-    for (int f = 0; f < 32; f++) for (int r = 0; r < 32; r++) for (int i = 0; i < 8; i++) D.FW[f][r][i] = i ? 2340 : 8192;
+    for (int f = 0; f < 256; f++) for (int r = 0; r < 32; r++) for (int i = 0; i < 8; i++) D.FW[f][r][i] = i ? 2340 : 8192;
 }
 static int wordbyte(u32 c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' || c >= 128; }
 static int digit(u32 c) { return c >= '0' && c <= '9'; }
@@ -192,8 +192,6 @@ static int mixed(int q, u32 R, u32 Q)
 {
     const int N = D.N;
     const u32 c4 = D.c4, c8 = D.c8, c1 = c4 & 255, U = D.lprev + D.col, col = D.col < 255 ? D.col : 255;
-    const int rate = 7 + (D.T >> 12 < 8 ? 8 - (int)(D.T >> 12) : 0);
-    if (D.T < 1u << 30) D.T++;
     u32 ab = 0, ab1 = 0, h[20];
     if (D.lprev && D.lstart - D.lprev > D.col && visible(U)) ab = (u32)at(U);
     if (ab && visible(U + 1)) ab1 = (u32)at(U + 1);
@@ -210,6 +208,7 @@ static int mixed(int q, u32 R, u32 Q)
     }
     const u32 t = mix(D.word * 0x2C1B3C6Du + (c4 & 0xffff) * 0x297A2D39u), e = t >> 16, len = D.RT[e].check == (t & 15) ? D.RT[e].len : 0;
     const u32 rb = D.RT[e].byte, agree = q < 0 ? 0 : rb == (u32)q ? 1 : 2;
+    const u32 g3 = len ? 1 + agree : 0;
     const u32 k1 = class(c1), k2 = class(c4 >> 8 & 255), k3 = class(c4 >> 16 & 255);
     const u32 E0 = 8 * D.quoted + k1, E2 = (k3 >= 2 && k3 <= 5 ? 256 : 0) + 32 * k1 + 4 * k2 + (D.ml >= 32 ? 3 : D.ml >= 12 ? 2 : D.ml >= 1 ? 1 : 0);
     uint8_t *slot[20];
@@ -241,7 +240,7 @@ static int mixed(int q, u32 R, u32 Q)
         if (Y) { const int a = st(*Y >> 16); x[N + 1] = nb ? a : -a; }
         x[N + 2] = st(D.O1[c1 << 8 | c0]);
         x[N + 3] = 256;
-        int *row[4] = {D.W[0][256 * E0 + c0], D.W[1][8 * (expected ? Q : 0) + (u32)b], D.W[2][8 * E2 + (u32)b], D.W[3][8 * (21 * FS + seen) + (u32)b]};
+        int *row[4] = {D.W[0][256 * E0 + c0], D.W[1][8 * (expected ? Q : 0) + (u32)b], D.W[2][8 * E2 + (u32)b], D.W[3][8 * (84 * g3 + 21 * FS + seen) + (u32)b]};
         for (int k = 0; k < 4; k++) o[k] = dot(x, row[k], N + 4);
         const int g = dot(o, D.V[c0], 4), pf = sq(g), i = (g + 2816) >> 7, f = (g + 2816) & 127;
         u16 *r2 = D.A2[(expected ? (u32)(q + 1) & 255 : 0) << 8 | c0];
@@ -251,7 +250,7 @@ static int mixed(int q, u32 R, u32 Q)
                 for (int j = 0; j < N; j++) { s[v][j] = slot[j][2 * node + (u32)v]; P[v][j] = D.SM[j][s[v][j]]; }
         y = decode((u32)(pf + 3 * p2 + 2) >> 2);
         if (abs((y << 16) - pf) > 1024) {
-            for (int k = 0; k < 4; k++) train(x, row[k], N + 4, (((y << 16) - sq(o[k])) * rate) >> 5);
+            for (int k = 0; k < 4; k++) train(x, row[k], N + 4, (((y << 16) - sq(o[k])) * 14) >> 5);
             train(o, D.V[c0], 4, (((y << 16) - pf) * 2) >> 5);
         }
         shift(&r2[i + (f >> 6)], y, 6);
@@ -322,7 +321,8 @@ static int spec_decode(int *live, const uint8_t *src, size_t len, uint8_t *buf, 
         if (!D.mp) c = mixed(-1, 0, 0);
         else {
             q = at(D.mp);
-            int *FW = D.FW[(wordbyte((u32)q) ? 16 : 0) + (wordbyte(D.c4 & 255) ? 8 : 0) + (o != 256 && o != (u32)q ? 4 : 0) + field_state()][B];
+            const u32 kb = D.col < 32 ? D.col / 8 : D.col < 64 ? 4 : D.col < 128 ? 5 : D.col < 256 ? 6 : 7;
+            int *FW = D.FW[32 * kb + (wordbyte((u32)q) ? 16 : 0) + (wordbyte(D.c4 & 255) ? 8 : 0) + (o != 256 && o != (u32)q ? 4 : 0) + field_state()][B];
             const u32 R = 256 | D.ms << 5 | B;
             if (deep) {
                 u32 *f = &D.FD[(u32)q << 8 | (D.c4 & 255)], pd = *f >> 16;
