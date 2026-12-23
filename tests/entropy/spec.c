@@ -13,17 +13,9 @@ typedef int64_t i64;
 /* 6.2 */
 static int sq_[5632], st_[4096];
 static u32 rec[1024];
-static int nstates, nx[256][2], ip[256], once[256];      /* once: only one of the two symbols was seen */
+static int nstates, nx[256][2], ip[256];
 static int sq(int x) { return sq_[x + 2816]; }
 static int st(u32 p) { return st_[p >> 4]; }
-/* 6.8: input of a context whose node is in state s with probability P */
-static int input(int s, u32 P)
-{
-    if (s == 0) return 0;
-    if (!once[s]) return st(P);
-    const int v = (5 * st(P)) >> 2;
-    return v < -2816 ? -2816 : v > 2815 ? 2815 : v;
-}
 /* 6.7 */
 static u32 class(u32 c)
 {
@@ -61,7 +53,6 @@ static void tables(void)
             if (j == nstates) memcpy(tri[nstates++], s, sizeof s);
             nx[i][y] = j;
         }
-        once[i] = !tri[i][0] != !tri[i][1];
         ip[i] = (6 * tri[i][1] + 1) * 65536 / (6 * (tri[i][0] + tri[i][1]) + 2);
     }
 }
@@ -243,7 +234,7 @@ static int mixed(int q, u32 R, u32 Q)
         memcpy(sj, s[y], sizeof sj); memcpy(Pj, P[y], sizeof Pj);
         const int expected = q >= 0 && (u32)(q | 256) >> (8 - b) == c0, eb = expected ? q >> (7 - b) & 1 : 0;
         u32 *Z = &D.MB[8 * R + (u32)b];
-        for (int j = 0; j < N; j++) x[j] = input(sj[j], (u32)Pj[j]);
+        for (int j = 0; j < N; j++) x[j] = st((u32)Pj[j]);
         if (expected) { const int a = st(*Z >> 16); x[N] = eb ? a : -a; }
         u32 *Y = len && (rb | 256) >> (8 - b) == c0 ? &D.RP[agree][len][b] : NULL;
         const int nb = (int)(rb >> (7 - b) & 1);
@@ -265,7 +256,7 @@ static int mixed(int q, u32 R, u32 Q)
         }
         shift(&r2[i + (f >> 6)], y, 6);
         for (int j = 0; j < N; j++) {
-            D.SM[j][sj[j]] = (u16)(Pj[j] + (((y ? 65535 : 0) - Pj[j]) >> 7));
+            if (!(0xc7u >> list[D.M][j] & 1)) D.SM[j][sj[j]] = (u16)(Pj[j] + (((y ? 65535 : 0) - Pj[j]) >> 7));
             slot[j][node] = (uint8_t)nx[sj[j]][y];
         }
         shift(&D.O1[c1 << 8 | c0], y, 6);

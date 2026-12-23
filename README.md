@@ -8,16 +8,42 @@
 
 ### Build and use
 
+Needs a C17 compiler and make, nothing else.
+
 ```sh
 make release && make test
-./build/aerc pack -o file.aer file      # -L 0..9, never overwrites
+./build/aerc pack -o file.aer file      # never overwrites; decodes the result before publishing it
 ./build/aerc test file.aer
 ./build/aerc list file.aer
 ./build/aerc unpack -o copy file.aer
 tar cf - project | ./build/aerc pack > project.tar.aer
 ```
 
+| Level | Use | Decode |
+|---|---|---|
+| 10 (default) | smallest files that still decode within 10 s of CPU per 100 MiB; 256 MiB of RAM to decode, 0.4 GiB to encode | about 10 MiB/s |
+| 11 | smaller still, about twice the decode time | about 5 MiB/s |
+| 9 | near `zstd -19` in size | hundreds of MiB/s |
+| 1 | live streams | 685 MiB/s |
+
+Level 10 is for storage. If a file is restored often or over a fast link, xz, zstd or level 9 give it back sooner (bench/OPERATIONS.md).
+
+From C: `include/aer.h`, link `build/libaer.a`; `examples/api.c` shows one-shot encoding and streaming decoding with limits. Set `aer_limits` for untrusted input.
+
+More checks: `make test-reference` (independent decoder in reference/, written from FORMAT.md alone), `make test-math`, `make sanitize`.
+
 Experimental: the format may still change, so do not keep the only copy of anything in it.
+
+### Where things are
+
+| | |
+|---|---|
+| Result and decision | DECISION.md, bench/results/, bench/plots/ |
+| Format, proofs, design decisions | FORMAT.md, proofs/, DECISIONS.md |
+| Rules and data | bench/PROTOCOL.md, manifests/, references.csv |
+| Experiments, kept and rejected | experiments.csv, research/ |
+| Independent audit | audit/ |
+| Licences | LICENCES.md |
 
 ### Contents
 

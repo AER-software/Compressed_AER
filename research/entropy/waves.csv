@@ -9,7 +9,7 @@ W3-5b,one cost per model misjudges small and large tables,about 0,4098303 agains
 W3-5c,blocks stored RAW must not be charged,0 on train,4091162,0,0,W3 commit,train; 4 texts behind 4 MiB of noise: -7 to -15%,-,225,119,new test in tests/frame.c fails without it,keep,
 W4-0,start of the wave,,4091162,,,e3761bd,train,1.000,227,120,17 files decoded and compared,baseline,
 W4-3a,weight set 2 by classes of two bytes and match bucket,a loss,4065639,,-0.62%,W4 commit,train,1.003 to 1.04 by model,227,120,17 files decoded and compared,keep,
-W4-1,stretch times 5/4 for states that saw one symbol and 0 for unseen ones,-0.1% (as n/(n+1.5): wrong sign),4057052,,-0.21%,W4 commit,train,about +1%,227,120,17 files decoded and compared,keep,
+W4-1,stretch times 5/4 for states that saw one symbol and 0 for unseen ones,-0.1% (as n/(n+1.5): wrong sign),4057052,,"-0.21% on C-0.7, -0.07% on C-0.8",not kept,train,about +1%,227,120,17 files decoded and compared,revert,val -0.00% on C-0.8
 W4-1b,the same as a second input per context,about 0 after cost,4020154 against 4023271,,-0.08%,not committed,train,1.05 assumed,228,117,17 files decoded and compared,revert,val +0.10%
 W4-2,last byte and its run by word and two bytes replaces the flag stage's opinion,about 0,4045778,,-0.28%,W4 commit,train,about +3%,226,120,17 files decoded and compared,keep,order 4 instead: -0.11%
 W4-3b,third byte class in set 2,not predicted,4039645,,-0.15%,W4 commit,train,within noise,226,120,17 files decoded and compared,keep,
@@ -17,3 +17,4 @@ W4-3c,weight set 0 by quote state and class instead of field state,not predicted
 W4-3d,map index by match length and class,-0.05% to -0.1%,4021997,,-0.03%,not committed,train,within noise,228,121,17 files decoded and compared,revert,val -0.03%
 W4-3e,second layer selected by class,not predicted,4021314,,-0.05%,not committed,train,within noise,228,121,17 files decoded and compared,revert,val -0.07%
 W4-3f,average in the logistic domain,-0.05% to -0.1%,4023107,,0.00%,not committed,train,within noise,228,121,17 files decoded and compared,revert,val 0.00%
+W4-final,items 2 and 3 on top of C-0.8 (main 4b3357c: 4075020),,4018030,,-1.40%,W4 commit,train,"1.048, 1.043, 1.031, 1.057",226,120,17 files decoded and compared,keep,val 5739768 -> 5683843

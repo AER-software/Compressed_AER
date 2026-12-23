@@ -100,6 +100,8 @@ of the previous byte and match length instead of by the previous byte. The whole
 
 ## Results of W4
 
+The tables up to "After the merge" were measured on C-0.7, before the speed side of W4 was known. **The last section decides.**
+
 Screen: 8 files, model 1, equal model and threshold, extra cost ignored. The bold rows went on; the others stopped here.
 
 | item | variant | change |
@@ -150,5 +152,34 @@ weight-set selectors nobody had varied before. Selectors are where a further wav
 - Cost, decode cycles against the start, interleaved pairs, load 8-23: model 0 1.10 [1.06, 1.14], model 1 1.05 [1.01, 1.09], model 2 1.07 [1.06, 1.10], model 3 1.06 [1.04, 1.08].
   Charged: 1.08, 1.045, 1.08, 1.08.
 - Adversarial, models 0 and 1: counters.csv -9.4%, -5.3%; random_numbers.csv -0.01%, -0.12%; bash.bin -0.63%, -0.68%; odd_quotes.txt -0.14%, -0.13%.
-- The synthetic vectors 2-5 of the specification grow by 1.4 to 3.6%: random printable text with copies, where classes and words mean nothing.
-- About 75 minutes of work in two parts (11:23-11:36 and 14:52-15:55).
+
+### After the merge with the fixed state maps (C-0.8, main 4b3357c)
+
+Both sides changed what a bit history says to the mixer, so item 1 was measured again on top of the fixed maps. It is worth 0.07% there: **reverted**, by the same rule.
+Items 2 and 3 stay (C-0.9). Final build against main, all files decoded and compared, planner costs charged:
+
+| set | main 4b3357c | final | change | worst file |
+|---|--:|--:|--:|---|
+| train, level 10 | 4,075,020 | 4,018,030 | -1.40% | jq.patch +0.45% |
+| val, level 10 | 5,739,768 | 5,683,843 | -0.97% | libuv.log +0.09% |
+| solid-train, level 10 | 4,406,170 | 4,306,774 | -2.26% | |
+| solid-val, level 10 | 6,034,631 | 5,986,301 | -0.80% | |
+| train, level 11 | 3,884,981 | 3,816,601 | -1.76% | ci-fd.log -0.52% |
+
+Against the start of W4 (C-0.7): train 4,091,162 -> 4,018,030 (-1.79%), val 5,753,475 -> 5,683,843 (-1.21%).
+
+Plateau, on the final build, planner on; the first three leave the costs unchanged, item 1 too:
+
+| not kept | train | val |
+|---|--:|--:|
+| item 1: 5/4 for states that saw one symbol, 0 for unseen ones | -0.07% | -0.00% |
+| map index by match length, bit and class | -0.03% | -0.02% |
+| second layer selected by class of the last byte | -0.04% | -0.06% |
+| average in the logistic domain | +0.01% | +0.01% |
+
+So four distinct changes in a row give less than 0.1% on train and on val. The second input per context was not repeated on this build (above: -0.08%, +0.10%).
+
+- Cost against main, interleaved pairs, load 14-18: model 0 1.048 [1.036, 1.079], model 1 1.043 [1.021, 1.060], model 2 1.031 [1.003, 1.059], model 3 1.057 [1.018, 1.089].
+  Charged: 1.081, 1.044, 1.080, 1.079, the ratios found before the merge. Left on the safe side because solid-train is close to the limit.
+- Adversarial, models 0 and 1, main against final: counters.csv 7181 -> 4824, 4637 -> 4209; random_numbers.csv +0.00%, -0.08%; bash.bin -0.60%, -0.42%; odd_quotes.txt -0.23%, -0.18%.
+- The synthetic vectors 2-5 of the specification grow by up to 0.8%: random printable text with copies, where classes and words mean nothing.

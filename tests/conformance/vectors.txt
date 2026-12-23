@@ -412,8 +412,8 @@ vec cm-spec-1             # FORMAT.md 6.10, vector 1
 frame 3 16 68
 block RL cm 68
 {
-hex 10 f2 a3 f0 5d d4 c3 77 14 7e d4 1e 14 18 3f 26 75 b5 1d f9 ff d3 c1 dc
-hex 1c c0 78 f6 0a ba 6d 9b 5c b4 9f
+hex 10 f2 a3 ee ef 5f 46 4d e2 5c 81 0e 22 8c 29 90 2a d8 dc d5 60 fe 13 15
+hex 58 82 af 20 8a 66 11 29 cc ce 86
 }
 out:str for (i = 0; i < 9; i++) a[i] = 0;
 out:hex 0a
@@ -1112,6 +1112,591 @@ out:hex 0a
 out:str rho coun
 {
 cm 0x30 242
+}
+checksum
+
+vec cm-realign-forward   # 5 bytes of the old text are missing
+frame 3 12 320
+block RL cm 320
+out:str zzrdiouyrdlqbymystqhhspmxeyzmabbpubxlyndiqswpbupwudejqcaplysabzpeyyawahcvodmpdehigycffeabhvqymswxtnpqitdptnjrijogaspcbaxeacvdqgvcynfdvmjoprwymgunijcqkkgyilyxvpxyyuqmqrmimxrwvjcivdeelzwbgstrtvsbqaxsduwzzrdiouyrdlqbymystqhhspmxeyzmabbpubxlyndiqswpbupwudejqcaplysyyawahcvodmpdehigycffeabhvqymswxtnpqitdptnjrijogaspcbaxeacvd
+{
+cm 0x10 128
+}
+checksum
+
+vec cm-realign-backward   # 5 new bytes inserted into the old text
+frame 3 12 335
+block RL cm 335
+out:str zzrdiouyrdlqbymystqhhspmxeyzmabbpubxlyndiqswpbupwudejqcaplysabzpeyyawahcvodmpdehigycffeabhvqymswxtnpqitdptnjrijogaspcbaxeacvdqgvcynfdvmjoprwymgunijcqkkgyilyxvpxyyuqmqrmimxrwvjcivdeelzwbgstrtvsbqaxsduwzzrdiouyrdlqbymystqhhspmxeyzmabbpubxlyndiqswpbupwudejqcaplysZIKGHabzpeyyawahcvodmpdehigycffeabhvqymswxtnpqitdptnjrijogaspcbaxeacvdqgvcy
+{
+cm 0x10 128
+}
+checksum
+
+vec cm-realign-forward-32   # the farthest reach
+frame 3 12 318
+block RL cm 318
+out:str zzrdiouyrdlqbymystqhhspmxeyzmabbpubxlyndiqswpbupwudejqcaplysabzpeyyawahcvodmpdehigycffeabhvqymswxtnpqitdptnjrijogaspcbaxeacvdqgvcynfdvmjoprwymgunijcqkkgyilyxvpxyyuqmqrmimxrwvjcivdeelzwbgstrtvsbqaxsduwzzrdiouyrdlqbymystqhhspmxeyzmabbpubxlyndiqswpbupwudejqcaplysymswxtnpqitdptnjrijogaspcbaxeacvdqgvcynfdvmjoprwymgunijcqk
+{
+cm 0x10 128
+}
+checksum
+
+vec cm-realign-forward-33   # just out of reach
+frame 3 12 317
+block RL cm 317
+out:str zzrdiouyrdlqbymystqhhspmxeyzmabbpubxlyndiqswpbupwudejqcaplysabzpeyyawahcvodmpdehigycffeabhvqymswxtnpqitdptnjrijogaspcbaxeacvdqgvcynfdvmjoprwymgunijcqkkgyilyxvpxyyuqmqrmimxrwvjcivdeelzwbgstrtvsbqaxsduwzzrdiouyrdlqbymystqhhspmxeyzmabbpubxlyndiqswpbupwudejqcaplysmswxtnpqitdptnjrijogaspcbaxeacvdqgvcynfdvmjoprwymgunijcqk
+{
+cm 0x10 128
+}
+checksum
+
+vec cm-realign-backward-32   # the farthest reach; the text jumps back
+frame 3 12 362
+block RL cm 362
+out:str zzrdiouyrdlqbymystqhhspmxeyzmabbpubxlyndiqswpbupwudejqcaplysabzpeyyawahcvodmpdehigycffeabhvqymswxtnpqitdptnjrijogaspcbaxeacvdqgvcynfdvmjoprwymgunijcqkkgyilyxvpxyyuqmqrmimxrwvjcivdeelzwbgstrtvsbqaxsduwzzrdiouyrdlqbymystqhhspmxeyzmabbpubxlyndiqswpbupwudejqcaplysabzpeyyawahcvodmpdehigycffeabhysabzpeyyawahcvodmpdehigycffeabhvqymswxtnpqitdptnjrijogaspcbaxeacvdqgvcy
+{
+cm 0x10 128
+}
+checksum
+
+vec cm-realign-backward-33   # just out of reach
+frame 3 12 363
+block RL cm 363
+out:str zzrdiouyrdlqbymystqhhspmxeyzmabbpubxlyndiqswpbupwudejqcaplysabzpeyyawahcvodmpdehigycffeabhvqymswxtnpqitdptnjrijogaspcbaxeacvdqgvcynfdvmjoprwymgunijcqkkgyilyxvpxyyuqmqrmimxrwvjcivdeelzwbgstrtvsbqaxsduwzzrdiouyrdlqbymystqhhspmxeyzmabbpubxlyndiqswpbupwudejqcaplysabzpeyyawahcvodmpdehigycffeabhlysabzpeyyawahcvodmpdehigycffeabhvqymswxtnpqitdptnjrijogaspcbaxeacvdqgvcy
+{
+cm 0x10 128
+}
+checksum
+
+vec cm-realign-same-distance-a   # candidates at mp + 7 and mp - 7: forward is first; the text goes on at +7
+frame 3 12 360
+block RL cm 360
+out:str zzrdiouyrdlqbymystqhhspmxeyzmabbpubxlyndiqswpbupwudejqcaplysabzpeyyawahcvodmpdehigycffeabhvqyWXYZtnpqitdptnWXYZogaspcbaxeacvdqgvcynfdvmjoprwymgunijcqkkgyilyxvpxyyuqmqrmimxrwvjcivdeelzwbgstrtvsbqaxsduwzzrdiouyrdlqbymystqhhspmxeyzmabbpubxlyndiqswpbupwudejqcaplysabzpeyyawahcvodmpdehigycffeabhvqyWXYZtnpWXYZogaspcbaxeacvdqgvcynfdvmjoprwymgunijcqkkgyilyxvpxyyuqmqr
+{
+cm 0x10 128
+}
+checksum
+
+vec cm-realign-same-distance-b   # candidates at mp + 7 and mp - 7: forward is first; the text goes on at -7
+frame 3 12 360
+block RL cm 360
+out:str zzrdiouyrdlqbymystqhhspmxeyzmabbpubxlyndiqswpbupwudejqcaplysabzpeyyawahcvodmpdehigycffeabhvqyWXYZtnpqitdptnWXYZogaspcbaxeacvdqgvcynfdvmjoprwymgunijcqkkgyilyxvpxyyuqmqrmimxrwvjcivdeelzwbgstrtvsbqaxsduwzzrdiouyrdlqbymystqhhspmxeyzmabbpubxlyndiqswpbupwudejqcaplysabzpeyyawahcvodmpdehigycffeabhvqyWXYZtnpWXYZtnpqitdptnWXYZogaspcbaxeacvdqgvcynfdvmjoprwymgunijcqkkgy
+{
+cm 0x10 128
+}
+checksum
+
+vec cm-realign-nearest-back-a   # candidates at mp + 9 and mp - 6: the nearer is first; the text goes on at +9
+frame 3 12 360
+block RL cm 360
+out:str zzrdiouyrdlqbymystqhhspmxeyzmabbpubxlyndiqswpbupwudejqcaplysabzpeyyawahcvodmpdehigycffeabhvqymWXYZnpqitdptnjrWXYZaspcbaxeacvdqgvcynfdvmjoprwymgunijcqkkgyilyxvpxyyuqmqrmimxrwvjcivdeelzwbgstrtvsbqaxsduwzzrdiouyrdlqbymystqhhspmxeyzmabbpubxlyndiqswpbupwudejqcaplysabzpeyyawahcvodmpdehigycffeabhvqymWXYZnpWXYZaspcbaxeacvdqgvcynfdvmjoprwymgunijcqkkgyilyxvpxyyuqmqrmi
+{
+cm 0x10 128
+}
+checksum
+
+vec cm-realign-nearest-back-b   # candidates at mp + 9 and mp - 6: the nearer is first; the text goes on at -6
+frame 3 12 360
+block RL cm 360
+out:str zzrdiouyrdlqbymystqhhspmxeyzmabbpubxlyndiqswpbupwudejqcaplysabzpeyyawahcvodmpdehigycffeabhvqymWXYZnpqitdptnjrWXYZaspcbaxeacvdqgvcynfdvmjoprwymgunijcqkkgyilyxvpxyyuqmqrmimxrwvjcivdeelzwbgstrtvsbqaxsduwzzrdiouyrdlqbymystqhhspmxeyzmabbpubxlyndiqswpbupwudejqcaplysabzpeyyawahcvodmpdehigycffeabhvqymWXYZnpWXYZnpqitdptnjrWXYZaspcbaxeacvdqgvcynfdvmjoprwymgunijcqkkgyi
+{
+cm 0x10 128
+}
+checksum
+
+vec cm-realign-nearest-forward-a   # candidates at mp + 8 and mp + 15; the text goes on at +8
+frame 3 12 360
+block RL cm 360
+out:str zzrdiouyrdlqbymystqhhspmxeyzmabbpubxlyndiqswpbupwudejqcaplysabzpeyyawahcvodmpdehigycffeabhvqymswxtnpqitdptnjWXYZgasWXYZxeacvdqgvcynfdvmjoprwymgunijcqkkgyilyxvpxyyuqmqrmimxrwvjcivdeelzwbgstrtvsbqaxsduwzzrdiouyrdlqbymystqhhspmxeyzmabbpubxlyndiqswpbupwudejqcaplysabzpeyyawahcvodmpdehigycffeabhvqymswxtnpWXYZgasWXYZxeacvdqgvcynfdvmjoprwymgunijcqkkgyilyxvpxyyuqmqrm
+{
+cm 0x10 128
+}
+checksum
+
+vec cm-realign-nearest-forward-b   # candidates at mp + 8 and mp + 15; the text goes on at +15
+frame 3 12 360
+block RL cm 360
+out:str zzrdiouyrdlqbymystqhhspmxeyzmabbpubxlyndiqswpbupwudejqcaplysabzpeyyawahcvodmpdehigycffeabhvqymswxtnpqitdptnjWXYZgasWXYZxeacvdqgvcynfdvmjoprwymgunijcqkkgyilyxvpxyyuqmqrmimxrwvjcivdeelzwbgstrtvsbqaxsduwzzrdiouyrdlqbymystqhhspmxeyzmabbpubxlyndiqswpbupwudejqcaplysabzpeyyawahcvodmpdehigycffeabhvqymswxtnpWXYZxeacvdqgvcynfdvmjoprwymgunijcqkkgyilyxvpxyyuqmqrmimxrwvj
+{
+cm 0x10 128
+}
+checksum
+
+vec cm-realign-lag-32   # A - mp = 32 at the miss: too close
+frame 3 12 217
+block RL cm 217
+out:str psdqunhgxusbpdtnacabxpoimrcgqlqhswbvvzswffrziljbxrrcqgluowvplzugilzhflveiqojjphwdpsvcijfajsnlzugilzhflveiqojjphwdpsvcijfajsnlzugilzhflvejjphwdpsvcijfajsnlzugilzhflveiqojjphwdpsvcijfajsnlzugilzhflveiqojjphwdpsvcijfajsn
+{
+cm 0x10 128
+}
+checksum
+
+vec cm-realign-lag-33   # A - mp = 33 at the miss: the closest allowed
+frame 3 12 222
+block RL cm 222
+out:str psdqunhgxusbpdtnacabxpoimrcgqlqhswbvvzswffrziljbxrrcqgluowvplzugilzhflveiqojjphwdpsvcijfajsnnlzugilzhflveiqojjphwdpsvcijfajsnnlzugilzhflvejjphwdpsvcijfajsnnlzugilzhflveiqojjphwdpsvcijfajsnnlzugilzhflveiqojjphwdpsvcijfajsnn
+{
+cm 0x10 128
+}
+checksum
+
+vec cm-realign-start-35   # the first candidate appears when mp - L = 35; it has to wait one byte
+frame 3 12 286
+block RL cm 286
+out:str zzrdiouyrdlqbymystqhhspmxeyzmabbpubxlyndiqswpbupwudejqcaplysabzpeyyawahcvodmpdehigycffeabhvqymswxtnpqitdptnjrijogaspcbaxeacvdqgvcynfdvmjoprwymgunijcqkkgyilyxvpxyyuqmqrmimxrwvjcivdeelzwbgstrtvsbqaxsduwzzrdiouyrdlqbymystqhhspmxeyzmablyndiqswpbupwudejqcaplysabzpeyyawahcvodmpdehigycffeabhv
+{
+cm 0x10 128
+}
+checksum
+
+vec cm-realign-start-36   # the first candidate appears when mp - L = 36
+frame 3 12 287
+block RL cm 287
+out:str zzrdiouyrdlqbymystqhhspmxeyzmabbpubxlyndiqswpbupwudejqcaplysabzpeyyawahcvodmpdehigycffeabhvqymswxtnpqitdptnjrijogaspcbaxeacvdqgvcynfdvmjoprwymgunijcqkkgyilyxvpxyyuqmqrmimxrwvjcivdeelzwbgstrtvsbqaxsduwzzrdiouyrdlqbymystqhhspmxeyzmabbyndiqswpbupwudejqcaplysabzpeyyawahcvodmpdehigycffeabhvq
+{
+cm 0x10 128
+}
+checksum
+
+vec cm-realign-last-chance-20   # 20 unrelated bytes: the candidate appears with the last count of rl
+frame 3 12 340
+block RL cm 340
+out:str zzrdiouyrdlqbymystqhhspmxeyzmabbpubxlyndiqswpbupwudejqcaplysabzpeyyawahcvodmpdehigycffeabhvqymswxtnpqitdptnjrijogaspcbaxeacvdqgvcynfdvmjoprwymgunijcqkkgyilyxvpxyyuqmqrmimxrwvjcivdeelzwbgstrtvsbqaxsduwzzrdiouyrdlqbymystqhhspmxeyzmabbpubxlyndiqswpbupwudejqcaplysZIKGHGDJPRTHERUVQAIAabzpeyyawahcvodmpdehigycffeabhvqymswxtnpqitdptnjrijogaspcbax
+{
+cm 0x10 128
+}
+checksum
+
+vec cm-realign-last-chance-21   # 21 unrelated bytes: the candidate appears one byte too late
+frame 3 12 341
+block RL cm 341
+out:str zzrdiouyrdlqbymystqhhspmxeyzmabbpubxlyndiqswpbupwudejqcaplysabzpeyyawahcvodmpdehigycffeabhvqymswxtnpqitdptnjrijogaspcbaxeacvdqgvcynfdvmjoprwymgunijcqkkgyilyxvpxyyuqmqrmimxrwvjcivdeelzwbgstrtvsbqaxsduwzzrdiouyrdlqbymystqhhspmxeyzmabbpubxlyndiqswpbupwudejqcaplysZIKGHGDJPRTHERUVQAIAPabzpeyyawahcvodmpdehigycffeabhvqymswxtnpqitdptnjrijogaspcbax
+{
+cm 0x10 128
+}
+checksum
+
+vec cm-realign-deep   # the miss comes at a match length above 512
+frame 3 12 1225
+block RL cm 1225
+out:str zzrdiouyrdlqbymystqhhspmxeyzmabbpubxlyndiqswpbupwudejqcaplysabzpeyyawahcvodmpdehigycffeabhvqymswxtnpqitdptnjrijogaspcbaxeacvdqgvcynfdvmjoprwymgunijcqkkgyilyxvpxyyuqmqrmimxrwvjcivdeelzwbgstrtvsbqaxsduweizfukbvqxtsmcwjcloutxaboxepmzrcnadbmyebzuzitiufrvccbrxmqwcfxpgrsyxkkphgpsnsmxvrzgmwdgztuujuvkkungqqlzugilzhflveiqojjphwdpsvcijfajsnnqqtnwmzdvozrlppmfmmrntyiatjjoqovsascmklvitlledowefbpsjklcviyzefknwapsdqunhgxusbpdtnacabxpoimrcgqlqhswbvvzswffrziljbxrrcqgluowvphdrpoxmxnsodlfduphjzzqkxikplxkhzabarhytancgxxvnhtpwyhjkhydukptspfmpnefabfalzpiroqcinrdtobelofdyfriyjdwlqiafjiohnixkfuarvypvfwzvbzwazwwnumgzmzzrdiouyrdlqbymystqhhspmxeyzmabbpubxlyndiqswpbupwudejqcaplysabzpeyyawahcvodmpdehigycffeabhvqymswxtnpqitdptnjrijogaspcbaxeacvdqgvcynfdvmjoprwymgunijcqkkgyilyxvpxyyuqmqrmimxrwvjcivdeelzwbgstrtvsbqaxsduweizfukbvqxtsmcwjcloutxaboxepmzrcnadbmyebzuzitiufrvccbrxmqwcfxpgrsyxkkphgpsnsmxvrzgmwdgztuujuvkkungqqlzugilzhflveiqojjphwdpsvcijfajsnnqqtnwmzdvozrlppmfmmrntyiatjjoqovsascmklvitlledowefbpsjklcviyzefknwapsdqunhgxusbpdtnacabxpoimrcgqlqhswbvvzswffrziljbxrrcqgluowvphdrpoxmxnsodlfduphjzzqkxikplxkhzabarhytancgxxvnhtpwyhjkhydukptspfmpnefabfalzpiroqcinrdtobelofdyfriyjafjiohnixkfuarvypvfwzvbzwazwwnumgzmzzrdiouyrdlqbymystqhhspmxeyzma
+{
+cm 0x10 128
+}
+checksum
+
+vec cm-realign-arm-5   # after rl ran out a miss at match length 5 does not arm it
+frame 3 12 356
+block RL cm 356
+out:str zzrdiouyrdlqbymystqhhspmxeyzmabbpubxlyndiqswpbupwudejqcaplysabzpeyyawahcvodmpdehigycffeabhvqymswxtnpqitdptnjrijogaspcbaxeacvdqgvcynfdvmjoprwymgunijcqkkgyilyxvpxyyuqmqrmimxrwvjcivdeelzwbgstrtvsbqaxsduwzzrdiouyrdlqbymystqhhspmxeyzmabbpubxlyndiqswpbupwudejqcaplysZIKGHGDJPRTHERUVQAIAPFZGQMFabhvqxtnpqitdptnjrijogaspcbaxeacvdqgvcynfdvmjoprwymgunijcqkkgyilyxvpx
+{
+cm 0x10 128
+}
+checksum
+
+vec cm-realign-arm-6   # after rl ran out a miss at match length 6 arms it again
+frame 3 12 356
+block RL cm 356
+out:str zzrdiouyrdlqbymystqhhspmxeyzmabbpubxlyndiqswpbupwudejqcaplysabzpeyyawahcvodmpdehigycffeabhvqymswxtnpqitdptnjrijogaspcbaxeacvdqgvcynfdvmjoprwymgunijcqkkgyilyxvpxyyuqmqrmimxrwvjcivdeelzwbgstrtvsbqaxsduwzzrdiouyrdlqbymystqhhspmxeyzmabbpubxlyndiqswpbupwudejqcaplysZIKGHGDJPRTHERUVQAIAPFZGQMFabhvqytnpqitdptnjrijogaspcbaxeacvdqgvcynfdvmjoprwymgunijcqkkgyilyxvpx
+{
+cm 0x10 128
+}
+checksum
+
+vec cm-realign-block-end   # rl and the match go on in the next block
+frame 3 12 325
+block R cm 262
+out:str zzrdiouyrdlqbymystqhhspmxeyzmabbpubxlyndiqswpbupwudejqcaplysabzpeyyawahcvodmpdehigycffeabhvqymswxtnpqitdptnjrijogaspcbaxeacvdqgvcynfdvmjoprwymgunijcqkkgyilyxvpxyyuqmqrmimxrwvjcivdeelzwbgstrtvsbqaxsduwzzrdiouyrdlqbymystqhhspmxeyzmabbpubxlyndiqswpbupwudejqcaplysyy
+{
+cm 0x10 128
+}
+block L cm 63
+out:str awahcvodmpdehigycffeabhvqymswxtnpqitdptnjrijogaspcbaxeacvdqgvcy
+{
+cm 0x10 128
+}
+checksum
+
+vec cm-realign-length-32   # rl survives RAW blocks, whose bytes TS and TL do not know: ml = 32, not 31
+frame 3 13 2416
+block R cm 1381
+out:str tixlzwxuqaoyhubfdlphmrdshaxgnifymfyzcettoeeaagygffjkgrvugfwgmjalnfeickjtsatvwkcjljpwkfppwfbiaxlmarznlmsaobwftgdyholqlqiyodsxyzljbncgkqtlekiwrcjvkjfzcuexwjpfxbctrmbhxtliounebubzpkgexseuzndfnlebnjeotfqopwxkpijpmedmrfupkfcpiqzrqlczzylwsvbyjlrwvipiywwjkufsapryikviojquvzlliulxnlfwolkqeqfglpjwcxvxnftysqvnjtryuixagfsotufhyvfuwbphfbedkfgrbnolmvtcsghwlalmindwrlbrtjdjrqksjlennsurloeftmspgetclvamdkstrekusmnnhpjpttijinakjpjepadvtohjbzemapihpzbhpiexjjppqutxdayejjrwktjxqallvxsbairovdvrganyzntswwuupmpmvxgjoycjawynsjuypjfpwrpkrensrzbcxhiczcvakxncmwpbddhtudwejwoetfnzfctgbrdvmxcibssdxmteanckvtpplulbewjesuvqjrrthirhiyjqezhloxmfewaukcsvcdqtomopkdzqarxmbenvzhxdcvpgwtmlhjktwlzmmexlujzunlqbsgxfmcdbbfggbppvylanpjtnkoodgeufclmperidifjvhbpblylkbwavopedzvkovhxfbgwashvctmwlvjfoljcxwofyhfvgbutnxiaooyvnfbbrqsldwchzpcpbvhupzinojubbgfqumgrhckzdcrftcxgtaorlpnsymqueayjwhrdejpcyyimkeercphwcznsvhibpwhbwgzjldcnykmyyrajuesaewuzaxbwnidzzmrecjfepvkbcryxraadbelnitahqnelgklafstfxdiqtfueoynznkkohotnfobyvrpptadenbgabshpwlmoggigjrlyyzhzhvbtpmleehpmbdfmdywjgzzkpvprtczgmwadqstmakvatjqmqprwwmozswrvbreznavyqgjjcacyltsywnjaiwhcbycvjlwzxttrgpqcdhkzrnmavmmfuqgvtkmkdwwwlhdgjziztcfcunyfhucssuurxnnnpqthjnictkfnaedjsrtsfngktduzwkxcbpeqckgoumhwtzpdagvfdckeltydsyoxkyzfwrsudldggkfovxychmomadtlvpmkxpyxwazplyxgkmejuwyzsdjnkcqnbhnhivxceidrpnfrmhcolezcaylzaaiomtixlzwxuqaoyhubfdlphmrdshaxgnifymfyzcettoeeaagygffjkgrvugfwgQ
+{
+cm 0x10 0
+}
+block . raw 34
++str fjkgrvugfwgmjalnfeickjtsatvwkcjljp
+block . cm 64
+out:str QQZodsxyzljbncgkqtlekiwrcjvkjfzcuexwjpfxbctrmbhxtliounebubzpkgeQ
+{
+cm 0x10 0
+}
+block . raw 34
++str unebubzpkgexseuzndfnlebnjeotfqopwx
+block . cm 64
+out:str RQZvipiywwjkufsapryikviojquvzlliulxnlfwolkqeqfglpjwcxvxnftysqvnQ
+{
+cm 0x10 0
+}
+block . raw 34
++str xvxnftysqvnjtryuixagfsotufhyvfuwbp
+block . cm 64
+out:str SQZrqksjlennsurloeftmspgetclvamdkstrekusmnnhpjpttijinakjpjepadvQ
+{
+cm 0x10 0
+}
+block . raw 34
++str nakjpjepadvtohjbzemapihpzbhpiexjjp
+block . cm 64
+out:str TQZzntswwuupmpmvxgjoycjawynsjuypjfpwrpkrensrzbcxhiczcvakxncmwpbQ
+{
+cm 0x10 0
+}
+block . raw 34
++str cvakxncmwpbddhtudwejwoetfnzfctgbrd
+block . cm 64
+out:str UQZhirhiyjqezhloxmfewaukcsvcdqtomopkdzqarxmbenvzhxdcvpgwtmlhjktQ
+{
+cm 0x10 0
+}
+block . raw 34
++str vpgwtmlhjktwlzmmexlujzunlqbsgxfmcd
+block . cm 64
+out:str VQZhbpblylkbwavopedzvkovhxfbgwashvctmwlvjfoljcxwofyhfvgbutnxiaoQ
+{
+cm 0x10 0
+}
+block . raw 34
++str fvgbutnxiaooyvnfbbrqsldwchzpcpbvhu
+block . cm 64
+out:str WQZmqueayjwhrdejpcyyimkeercphwcznsvhibpwhbwgzjldcnykmyyrajuesaeQ
+{
+cm 0x10 0
+}
+block . raw 34
++str myyrajuesaewuzaxbwnidzzmrecjfepvkb
+block . cm 64
+out:str XQZynznkkohotnfobyvrpptadenbgabshpwlmoggigjrlyyzhzhvbtpmleehpmbQ
+{
+cm 0x10 0
+}
+block . raw 34
++str btpmleehpmbdfmdywjgzzkpvprtczgmwad
+block . cm 64
+out:str QQZacyltsywnjaiwhcbycvjlwzxttrgpqcdhkzrnmavmmfuqgvtkmkdwwwlhdgjQ
+{
+cm 0x10 0
+}
+block . raw 34
++str mkdwwwlhdgjziztcfcunyfhucssuurxnnn
+block . cm 64
+out:str RQZkgoumhwtzpdagvfdckeltydsyoxkyzfwrsudldggkfovxychmomadtlvpmkxQ
+{
+cm 0x10 0
+}
+block . raw 34
++str omadtlvpmkxpyxwazplyxgkmejuwyzsdjn
+block L cm 21
+out:str kcqnZQXWVUTYSRPONMLKJ
+{
+cm 0x10 0
+}
+checksum
+
+vec cm-realign-length-cap   # rl survives RAW blocks, whose bytes TS and TL do not know: ml = 32, not 60
+frame 3 13 2442
+block R cm 1381
+out:str tixlzwxuqaoyhubfdlphmrdshaxgnifymfyzcettoeeaagygffjkgrvugfwgmjalnfeickjtsatvwkcjljpwkfppwfbiaxlmarznlmsaobwftgdyholqlqiyodsxyzljbncgkqtlekiwrcjvkjfzcuexwjpfxbctrmbhxtliounebubzpkgexseuzndfnlebnjeotfqopwxkpijpmedmrfupkfcpiqzrqlczzylwsvbyjlrwvipiywwjkufsapryikviojquvzlliulxnlfwolkqeqfglpjwcxvxnftysqvnjtryuixagfsotufhyvfuwbphfbedkfgrbnolmvtcsghwlalmindwrlbrtjdjrqksjlennsurloeftmspgetclvamdkstrekusmnnhpjpttijinakjpjepadvtohjbzemapihpzbhpiexjjppqutxdayejjrwktjxqallvxsbairovdvrganyzntswwuupmpmvxgjoycjawynsjuypjfpwrpkrensrzbcxhiczcvakxncmwpbddhtudwejwoetfnzfctgbrdvmxcibssdxmteanckvtpplulbewjesuvqjrrthirhiyjqezhloxmfewaukcsvcdqtomopkdzqarxmbenvzhxdcvpgwtmlhjktwlzmmexlujzunlqbsgxfmcdbbfggbppvylanpjtnkoodgeufclmperidifjvhbpblylkbwavopedzvkovhxfbgwashvctmwlvjfoljcxwofyhfvgbutnxiaooyvnfbbrqsldwchzpcpbvhupzinojubbgfqumgrhckzdcrftcxgtaorlpnsymqueayjwhrdejpcyyimkeercphwcznsvhibpwhbwgzjldcnykmyyrajuesaewuzaxbwnidzzmrecjfepvkbcryxraadbelnitahqnelgklafstfxdiqtfueoynznkkohotnfobyvrpptadenbgabshpwlmoggigjrlyyzhzhvbtpmleehpmbdfmdywjgzzkpvprtczgmwadqstmakvatjqmqprwwmozswrvbreznavyqgjjcacyltsywnjaiwhcbycvjlwzxttrgpqcdhkzrnmavmmfuqgvtkmkdwwwlhdgjziztcfcunyfhucssuurxnnnpqthjnictkfnaedjsrtsfngktduzwkxcbpeqckgoumhwtzpdagvfdckeltydsyoxkyzfwrsudldggkfovxychmomadtlvpmkxpyxwazplyxgkmejuwyzsdjnkcqnbhnhivxceidrpnfrmhcolezcaylzaaiomtixlzwxuqaoyhubfdlphmrdshaxgnifymfyzcettoeeaagygffjkgrvugfwgQ
+{
+cm 0x10 0
+}
+block . raw 34
++str fjkgrvugfwgmjalnfeickjtsatvwkcjljp
+block . cm 64
+out:str QQZodsxyzljbncgkqtlekiwrcjvkjfzcuexwjpfxbctrmbhxtliounebubzpkgeQ
+{
+cm 0x10 0
+}
+block . raw 34
++str unebubzpkgexseuzndfnlebnjeotfqopwx
+block . cm 64
+out:str RQZvipiywwjkufsapryikviojquvzlliulxnlfwolkqeqfglpjwcxvxnftysqvnQ
+{
+cm 0x10 0
+}
+block . raw 34
++str xvxnftysqvnjtryuixagfsotufhyvfuwbp
+block . cm 64
+out:str SQZrqksjlennsurloeftmspgetclvamdkstrekusmnnhpjpttijinakjpjepadvQ
+{
+cm 0x10 0
+}
+block . raw 34
++str nakjpjepadvtohjbzemapihpzbhpiexjjp
+block . cm 64
+out:str TQZzntswwuupmpmvxgjoycjawynsjuypjfpwrpkrensrzbcxhiczcvakxncmwpbQ
+{
+cm 0x10 0
+}
+block . raw 34
++str cvakxncmwpbddhtudwejwoetfnzfctgbrd
+block . cm 64
+out:str UQZhirhiyjqezhloxmfewaukcsvcdqtomopkdzqarxmbenvzhxdcvpgwtmlhjktQ
+{
+cm 0x10 0
+}
+block . raw 34
++str vpgwtmlhjktwlzmmexlujzunlqbsgxfmcd
+block . cm 64
+out:str VQZhbpblylkbwavopedzvkovhxfbgwashvctmwlvjfoljcxwofyhfvgbutnxiaoQ
+{
+cm 0x10 0
+}
+block . raw 34
++str fvgbutnxiaooyvnfbbrqsldwchzpcpbvhu
+block . cm 64
+out:str WQZmqueayjwhrdejpcyyimkeercphwcznsvhibpwhbwgzjldcnykmyyrajuesaeQ
+{
+cm 0x10 0
+}
+block . raw 34
++str myyrajuesaewuzaxbwnidzzmrecjfepvkb
+block . cm 64
+out:str XQZynznkkohotnfobyvrpptadenbgabshpwlmoggigjrlyyzhzhvbtpmleehpmbQ
+{
+cm 0x10 0
+}
+block . raw 34
++str btpmleehpmbdfmdywjgzzkpvprtczgmwad
+block . cm 64
+out:str QQZacyltsywnjaiwhcbycvjlwzxttrgpqcdhkzrnmavmmfuqgvtkmkdwwwlhdgjQ
+{
+cm 0x10 0
+}
+block . raw 34
++str mkdwwwlhdgjziztcfcunyfhucssuurxnnn
+block . cm 64
+out:str RQZkgoumhwtzpdagvfdckeltydsyoxkyzfwrsudldggkfovxychmomadtlvpmkxQ
+{
+cm 0x10 0
+}
+block . raw 60
++str syoxkyzfwrsudldggkfovxychmomadtlvpmkxpyxwazplyxgkmejuwyzsdjn
+block L cm 21
+out:str kcqnZQXWVUTYSRPONMLKJ
+{
+cm 0x10 0
+}
+checksum
+
+vec cm-realign-position-zero   # the candidate is position 0, a byte of the RAW block
+frame 3 12 247
+block R raw 100
++str ncgxxvnhtpwyhjkhydukptspfmpnefabfalzpiroqcinrdtobelofdyfriyjdwlqiafjiohnixkfuarvypvfwzvbzwazwwnumgzm
+block L cm 147
+out:str edjzdkjgusohrivmdevyadqsaejndoitehveypzcwktxqhywnmmwmaggbtgmnddreqszltqsqxefjowcedjzdkjgusohumgzmedjzdkjgusohrivmdevyadqsaejndoitehveypzcwktxqhywnm
+{
+cm 0x10 128
+}
+checksum
+
+vec cm-realign-position-negative   # the candidate is position -3, a byte of the RAW block
+frame 3 12 250
+block R raw 100
++str ncgxxvnhtpwyhjkhydukptspfmpnefabfalzpiroqcinrdtobelofdyfriyjdwlqiafjiohnixkfuarvypvfwzvbzwazwwnumgzm
+block L cm 150
+out:str edjzdkjgusohrivmdevyadqsaejndoitehveypzcwktxqhywnmmwmaggbtgmnddreqszltqsqxefjowcedjzdkjgusohwwnumgzmedjzdkjgusohrivmdevyadqsaejndoitehveypzcwktxqhywnm
+{
+cm 0x10 128
+}
+checksum
+
+vec cm-edits-model-0   # many small insertions, deletions and jumps, W = 1024
+frame 3 10 3000
+block R cm 1000
+out:str bacaddddbadaddadcbacaaaadbdabddbcbbdcadabcacdbccddadbddbccadabdcdadacdbbbabbdccdcadbbdadcbddcdcacdabbbacaaaadacbcabccabbdcbddcdcacdabbbacaaaadacadbbdadcbddcdcacdabbbacacaaaadbccabbdcbddcdddcdcacdabbbacacaaaadbdbccabbdcbcdabadbdabddbcbbdcadabcadbadccdbccddadbddbccadabdcdadcdadacdbbbabbdccdcadbbdadccaaacabccabbdcbdbdccaaaadbdabddbcbbdcadadbadbdcadaddbccadabdcdadcdadacdbbbdccaaaadbdabddbcbbcbbdcadadbcdbcbadbdcadaddbccadabdcdadcbbcbbdcadadbcdbcbadbcdbccccdbccdcdadcdadacdadbcdbcbadbcddadcbbcbbdcadadbcdbcbadbccadadbccadabdcdaddcadadbcdbcbaadbcdcdadbcdbcbadbcddadcbbdbcdbcbaadbcdcdadabcdbcbadbcddadcbbdbcdbcbaadbcabbdcbddcddcdcacddcbbdbcdbcbaadbcccdcabbdcbdaddadcbacaaaadbdabddbcbbddbadaddadcbacaaabddbdacbdcbbdcadabcacdbccddadbddbabddbdacbdddbadacbdaddadcbacaaadcbbdbcdbcdcdadabcdbdbcbaadbcabbdcbcdcacddcbbdbcdbcbaadbcccdcbcabbdcbcdcacddcbbacdbcdbacddcbbddcacddcbbdbcdbcbaadbcccdcbcabacbbdcbcdcacabddbdaccacdcbdcbbdcadabccddadbddbabddbdacbdcabdacbddddacbdaddadcbacaaadcbbdbcdbcdabccddadbddbabddbdacbd
+{
+cm 0x00 242
+}
+block . cm 1000
+out:str cabcbdaddadcbacaaadcbbdbabddbdacbdcabcbdaddaddaddadcbaccbdaddadcbacaaadcbbcaaadcbbdbabddbdacbdcabcbabddbdacbcbbcaaadcbbdbcaaadcbbcaaadcbbdbabddbcabcbabddbdacbcbbcaaadcbbdbcbabddbdcbdcabcbabddbcbbcaaadcbbdbcbabddbdcbddbdacbcbbcaaadcbbdbcbacabcbabddbcbbcaaadcbbddbbcddddacbdaddadcbacaadacbddddacbdaddcabcbabddbcbbcaaadcbbddbbcddddadcbacaadbddbcbbcaaadcbbddddbbcddddadcbacaacbabddbdcabddbdcaaadcbbdbbabddbdcbcbdddbdcabddbdcdddadcbacaaaadcbbdbbabddbdcbcbdddbdcabddacbabdbddddbbcdacaacbabddbdcabddbdcaaadcbbdbabddbdcbcbdddbdcabdcbacadbdcaaadcbbdbabddbdcbcbdddbbdcabdcaaadcbbdbabddadcbbdbabddbdcaaadcbbdacaaadcbbcaaadcbbdbabddcbdaddadcdcbdbacaaadcbbcaaadcbbdbabbcaaadcbbdbabdbdbabddbdcaaadcbbdacaadacaaadcbbcaaadcbbcadbabddcbdaddadcdcbdaddadcdcbdbacaaadcbbcbdaddadcdcbdaddadcdcbdbacaaaadcbbcbdaddadccbdcbbcadbabddcadacaadcbbdbbabddbdcbcbdddbdcaacaacbabddbdcabddbdcaabcbdddbdcaaacbddbdcaabbcaaadcbbcadbddcadacaadcbbdbbabdbabddcadacaadcbbdbbabddbcbabddbdcabddbdcaabcbdddcbddbdcaabbcaaadcbbcadbddcadcbbdbbabdb
+{
+cm 0x00 242
+}
+block L cm 1000
+out:str abddcadacaadcdacaadcbbdbbabdbabddccddcadacaadcdacaadcbbdbbabdcaadcdacaadcbbdbbabdbabddccdbabddccddcadacaadcdacaadcbcbdddbdcabddbdcabddbabdbddddbbcdacaacbabddbdcabdcaaadcbbdbabddbdabddbdcabddbdbddcaddbbabdbabddccddcadabddccddcabdbabddccdcbbdbbabdbabbbabdbabdadccddcadacaadcdacaadcbbdbbabbddccddcadacacbdbbdbabbbabdbabdadcadacaadcdacaadcbbdbbdacbcbdddbdcabddbdcabdcdbabdbddddbbcdacaacbabddbdcadcbbdbabcdbabdbddddbbcdacaacbabdbabdbddddbbcdacaacbabdddbddddbbcdacaacbabdbabdcdacaacbabddbdddbdcadcbbdbabdbdcadcbbdbabcdbabdbddddbacacdcdcaaadbdaddadcdcbdbacaaadcdcbacdcdcaaadbdaddadcdcbdbacaaacababcddbdadaaadbdaddadcdcbdbacaaacababcddbdaddadcdcdcaaadbdaddadcdcbbacdcdcaaadbdcbdbacaaadcdcbacdcdcaaadbdaddadcdcbdbacaaacababcddbcbdaddadcdcdcaaabdbadcbacdcdcaaadbdabcbdaddadcdcdcaaabdbcddbcbdaddadcdcdcaaabdbadcababcddbcbdaddadcbacaaacababcddbcbdaddadcdcadcaaabdaaabdbcddbcbdaddadcdcbccadcdcadcaaabdaadbcbdaddadcdcadcaaababdaaabdcbccadcdcadcaaabdaadaacbabdbabdcdacaacbabddbdddbbbdbabcdbabdbddddbacacdcdadcdcdcbd
+{
+cm 0x00 242
+}
+checksum
+
+vec cm-edits-model-1   # many small insertions, deletions and jumps, W = 1024
+frame 3 10 3000
+block R cm 1000
+out:str aaa,b,,_b_a_b___,___,aa,_,___b_bbbab,bb__,__b___,_,,_b___b_,___,__,____b,b_,_,,_______,b__,_a,abaa_a,_ba_b,bba_aa,,bbaaa___,__,____b,b_,_,,_______,bb,b__,_a,abaa_a,_ba_b,bba_abbaaa__,_,__,____b,b_,_,,______,,_______,b___,aa,_,____,aa,_,___b_bbbab,,____b,b_,_,,______,,_________,b___,aa,_,____,aa,_,___b_bab,,____b,b_,___,aa,_,___________,b___,aa,_,______,aa,___b_bab,,____b,bb___,aa,_,,______b,b_,_,,__,__,____b,b_,_,,__b,b_,_____,_b___b__b___b_,_,____b,b_bbab,,____b,b_,_,,______,,_a_______ba_,___,_________,b___,aa,_,_a_____b,b_,_,,______,,_a_______ba_,_,___,_________,b___,aa,_,_a,___,_________,b___,aa,_____,b___,aa,_,_a_______,b___,aa,_____,b___,aa____,b________,b___,aa,_b___,aa,_____,b___,aa____,b_,b___,aa____,b_______baa__,b___,aa,_b___,aa,________,b___,aa,_b,,___,aa,_____,b___,__,b___,aa,_b___,aa,_____,_,_bb___,aa__,b___,aa,_b___,aa,___,aa,___,aa,_b___,aa,_____,_,b_bb___,aa__,_,b______baa,aa,________,b___,aa,_b,,___,aa,_a,aa,________,b_____,aa,_b,,___,aa,_a,aa,____a,_a,aa,_______,,___,
+{
+cm 0x10 128
+}
+block . cm 1000
+out:str aa,_a,aa,____a,_a,a,___,aa,_a,aa,____a,_______,,___,aa,_a,aa,____a__,_a,a,____,aa,_a,aa,____a,_a,a,_______,,___,aa,_a,__ba_aa,____a__,_a,a,____,aa,_a,aa__,aa,_b,,___,aa,_a_a,aa,____a,_a,aa,_________a,_a,aa,_______,,aa,a__,__b,,___,aa,aa_,_a_a,aa,a__,aa,_b,,_____,_,b_bb___,a,b____aa,________,b_____,aaa,________,b_____,,____,b_bb___,a,b__,aaa,________,b_____,_____,,____,b_bb_________,b______,a,b__,aaa,______________,b___,aa,_____,b_,b,,__,aa,___,aa,_a,aa,___b,,b_a,_a,b,b,a,___,a___a,_a,a,__,,__b,,b_a,_a,b,b,a,___,a___a,b_a,_a,b,b,a,___,a___,a___a,_a,a,,b_a,_a,_a,b,b,a,___,aaa___a,b_a,_a,b___,a___,a___a,_a,a,,b_a,_,___,aa,_a,aa,____a__,_a,a,___,_b__,aa,_a,aa,___aa,__,,,aa,__,aa,_a_a,aa,____a,_a,aa,______a,_a,aaabba_,_______,,aa,a__,,a___,a___a,_,_a,b,b,a,___,,b,b,a,___,aaa___a,b_,,b_a,_a,_a,b,bb______a,_,_a,b,b,a,___,,b,b,a,__,_a,b,bb______a,__,_a,b,b,a,______a,_,_a,b,b,a,___,,b,b,a,__,_a,b,b,b,bb______a,__,_ab,b,a,_,,b,b,a,__,_a,b,b,b,bb___a,,b_a,_,___,aa,_a,aa,____a___bb,_a,a,___,_b__aa
+{
+cm 0x10 128
+}
+block L cm 1000
+out:str ,_a,aa,____a___b_a,_,___,aa,_a,aa,___,_a,aa,____a___b_a,_,___,_b_a,_,___,aa,_a,aa,____a___b_a,_,___,_b_a_b,_,___,aa,_a___,_b_a,_,___,aa,_a,aa,____a___b_a,_,___,_b_,_,_a___,_b_,aa,____a___b_a,_,___,_b_,,____a___b_a,_,___,____,,_,___,__b_a,_,___,aa,_a,aa,___,_a,bb,,aa,____a___b_a,_,___,_b__a__a,_a,bb,,aa,____a___b_a,b,,__,_b__a__a,_a,bb,,aa__a,_a,bb,,aa,__a,bb,,aa,____a___b_a,b,,__,_,___b__a__a,_a,,____a___b_a,b,,_,_,__,aa,____a_aa,____a___b_a,b,,__,_,__,__b__a__,,b,b,a,__,a,b,b,a,___,,b,b,a,__,_a,b,b,,b,a,__,a,b,a,__,a,b,b,b,a,__,_a,b,a,__,a,b,b,a,__b__,,b,b,a,__,b__a,b,b,,b,a,__,a,b,a,__,a___,b,b,b,a,__,_a,b,a,_,a,b,a_a__,__,a___,b,b,b,a,__,a,b,a,_,_a,bb,,aa,____a___b_aa,b,,__,_b__a__aaa,_a,aa,____a,_,___,_b_a,_,___,aa,,_a___b_aaa,____a___b_a,__,_b__a__aaa,_a,aa,_,_b_a,_,___,aa,,_a___b_a,___,_b_a,_,___,aa,,_a___,_a_,a___b_a,___,_b_a_,aa,,_a___b_a_,___,aa,,_a___b_a,___,_b_a,,_a___b_a,___,_b_a,,__a,bb,,aa,____a___b_a,b,,__b,,aa,____a___b_a,b,,__,aa____,___b__a__a,_a,,____a___b__,___b__a_
+{
+cm 0x10 128
+}
+checksum
+
+vec cm-edits-model-2   # many small insertions, deletions and jumps, W = 1024
+frame 3 10 3000
+block R cm 1000
+out:str b;;bc;();a;a=(c;bb)(;=;(()=bb)b=;()a)=ab=;ac=a==c(;)()=(()=;(bcaab(bc)(=)=c(;=(;c;;(;bc)a=c;))b)=c;;;a))b)=;ccaa(=)(ac=a)a=c;))b)=c;)=c(;=b;;bc;();a;a=(c;bb)(;ba;=;(()=bb)b=b=;ac=a==c(;)()=(()=;(c(;)()=(()=;(bca;a=(c;bb)(;=;;()a)=ab=;ac=a=)=c(;=(;c;;(;bc)a=c;))ba;=;c)=c;;;a))b)=;cca;(c(;)()=(()=;(bca;ac=;bb)=ab)b)=;cca;(c(;)()=(()=;;c)c)=c;;;a))b)=;ab)b)=;cca;(b)=c;;;a))b)=;ccaa(=)(ac=a)b;;bc;();a;a;();a;a=(c;bb)(;ba;=;(()=bb))bc;)b=b=;ac=a)=c;;;a))b)=;ccaa(=)(aca(=)(ac=a)a=c;))b)=c;)b)(;ba;=;(()=bb)b=b=;ac===baa==c(;)()=(()=a==c(;)()=(()=;(c(;)(;ba;=;(()=bbb=cc=)b=b=;ac===baa==c(;)()=(()=a=ac===baa==c(;)()=(()=c(;)()=(()=a=abaa==c(;)()=(()=()=a=ac===baa==c;)()=(()=c(;)()=((;(;)b)=a=baa==c;)()=(()=c(;)()==((;(;)b)=aa==a=abaa=(;)(acbc=)=(()=;(c(;)(;ba;=;(;=;(()=bbb=cc====baa==c(;)()=(()=ab=ac===baa==;(c(;)(;ba;=;(;=;(()=b(()==(;)(acbc=);(;))b)=(=)=;c(;=(;c;;(;bc)a=c;);(;bc)a=c;))b)a=c;))b)=c;)=c(;=b;;bc;(()=bb)b=b=;a;))b)=c;)=c(;=b;;bc;(()=b;(()=bb)b=b=;a;))b)=c=c(;=b;;bc;(()=b;(()=bb(a
+{
+cm 0x20 0
+}
+block . cm 1000
+out:str c)()b=b=;a;))b)=c=c(;=b;;bc;(()b=b=;a;))b)=c=c(;=b;;bc;c;(()=b;(()b)=c=c(;=b;;bc;(()b=b=;a(;)()=(()=;;c)b)=;c(;=b;;bc;(()b=b=;a(;)()=;=b;;bc;(()b=b=;a(;)(()=(()=;;c)b)=;c(;;;bc;=b;;bc;(()b=b=;a(;)(()==a()b=b=)()=;=b;;bc;(()b=b=;a;bc;((;;bc;(()b=b=;a(;)()=()=(()=;;c)b)=;c(;;;b)=bbb=cc=)b=b=;ac(;ba;=;(()=)()=(()=a=ac==)b=b=;ac(;ba;=;(()=)()=(()=a==)()=(()=a=ac==)b=;ac(;)b=b=;acac(;ba;=;(()=)()=(()=a==))b=b=;acac(b=b=;acac(;ba;=;(()=)cac(;ba;=;(()=)()=(()=a==)b=b=;aca)=a==))b=b=;acac(bb;=b=;acac(;ba;=)b=b=;aca)=a==))b=b=;acac(b)();a;bc;((;;bc;(()b=b==;a(;)()=()=(();bc;((;;bc;(()b=b==;a(;=;a(;)()=b=()=(();bc;((()b;)()=(;)()=;a(;bc;(()b=b=;a;bcbc;(()b=bb;;bc;(()b=b=;abc;c;(()=b;(()b)=c=c(;=b;=b;;bc;c;(()=b;(();;(()b)=c=c(;=b;=b;;bc;c;(()(;=b;=;(()=b;(()b)=c=c(;=b;=b;(;=b;=b;;bc;c;(()=b;(();()==a()b=b=)()=;=b;;bc;)=;=b;;ba(;)()()==a()b=b=)()=;=b;;();()==a()b=b=)()==a()b=b=)()=;=b;;bc;)=;===a()b=b=)()=;=b;;();()==a(=a()b=b=)()=;==)()=;=b;;();()==a()=;=b;;();()==a(=a()b=b=c;)=;===a()b=b=)()=;c
+{
+cm 0x20 0
+}
+block L cm 1000
+out:str =b;;();()==a(=a()bb=b=)()=;==))()=;==)()=;=b;;();()b;;();()a(=a()b=b=c;)=;===a();()==a(=a()b=b=c;)=;===a()b=;();()==a(=a()bb=b=)(c;)=;===a()b=;();()==a(=a()bb=(c;=b=)(c;)=;===a()b=;()()==a(=a()bb=(c;=b=)(c;)b=(c;=b=)(c;)=;===a()b=;()()b=;()()==a(=a()bb=(c;=b=)(=a()bb=(c;=b=)(c;b=;(a;c))()==a(=(c;=b=)(c;)b=(c;=b=)(ca(=a()bb=b=)(c;)=;()==a(=a()bb=(ca(=a()bb=b=)(c;)=;()==a(=a(=a()bb=(ca(=a()bb=b=)(c;))==a(=a(=c;)=;()==a(=a(=a()=)(c;))==a(=a(=(=a(=c;)=;()==a(=a(=)(a()=)(c;))===a()bb=bb=b=)(c;))==a(=a(=c;)=;()==(=a(=c;)=;()==a())==a(=a(=c=(=a(=c;)=;()==;()a(=a(=c;)=;()==(=a(;)=;()=()==;()a(=a(=c;)=;()==(=a(;)===;()a(=a(=c;;=b;=b;(;=b;=b;;bc==a()b=b=))b=b=)()=()==a()b=b=)()a=)cc==a()b=b=)()=;=b;;bc;)=;===a(b;)cc==a()b=b=)=a()bb=b=)(==a==a(b;)ccc=(c==a()b=b=)=a()bb=b=)(==a=a()b=b=)=a()bb=b=)(==a==a(a()b==(;=b=)(ca(=a()bb=b=)(;)b=(c;==;cbb=)(ca(=a()bb=b(=)b=)(c;)=;()==a(=a()cc==a()b=b=)()=;==a(b;)cc==a()b=b=)=a()bb=)=;==c;)=;===a(b;)a()b=b=)=a()bb=b=)(==a(=))===a(=b=)=a()bb=)=)=a()bb=b=)=a()bb
+{
+cm 0x20 0
+}
+checksum
+
+vec cm-edits-model-3   # many small insertions, deletions and jumps, W = 1024
+frame 3 10 3000
+block R cm 1000
+out:str debghcbbag1ead11fecbedaeedceefbfg1dcdheb1eaee1dggeghcdeeabahe11hfcdbgdhecfgf1dfbadedbfcehaafbefafefcgbedhecegcfafahcffebehaafbefadhechfcdbgdhecfgf1dfbadedbfebehaafbefadhechfcdbecfgf1gdhfahcffebehaafbefadbehaafbefadhechfcaafbefadhechfcdbecfgf1gdhfahcdbehehaafbefadechfcdbecfgf1chfcaafbefadhechfcdbeechfcdbecfgf1chfcaafbeffadechfcdcfehfbecfgf1chfcaafbefadhechfcdbeeefadhechfcdbeechfcdbecffghgf1chdagfcaafbeffadechfcdcfehfdbeeefadhechfcdbeechfcdbehechfcdbeeefadhechfcdbeechechfcdbeedbeeefdbeeefadhehfcdbeeedbeechfcdbehechfcdbeeefadhech1habecfgf1chfcaafbeffacfgf1chfcaafbeffadechfechfcdbecffgbhgf1chdagfcaafbeffadfechfcdbecchfcaahgf1chdagfcaafbeffahbdedfechfcdbecchfcaahgf1chdagfcachdagfcaafbeffahbdedfechfcdbagfcachdagfcaaahgf1chdaggfcachdagfcaafbeffahbdedfahcffebehaafbefadhechfcdbgdhfafahcffebehaafbefaf1dfbadedbfebehadcaafbefadhechfcdbecfgf1gdhaafbefadhechfcaafbefe1hhbecfgf1gdhaafbefadhechfccdbecadhechfcdbecdfbfgf1gfadhechfdbecadhechfcdbecdfbfgfechfccdbecadhechfcdbecdfbfgfchfdbecahfdbecadgfadhechf
+{
+cm 0x30 200
+}
+block . cm 1000
+out:str dbecadhechfcdhfdbecahfdbecadgfadhecchfdbecahfdbecadgfadhechfecadgfadhedhechfcdhfdbecahfdbecadgfadhechfcdhfdbecahfdbecadgfadheccdhedhech1fggfcdhfdbecahfdbecadgfaddhechfdbecadgfadheccdhedhecechfcdhfdbecahfdbecadgfbcdbeadheccdg1hedhech1fggfcdhfdbecahfdba1deeefbadhechfcdbebeeefadhehfcdbeeedbeeccgfbadhechfcdbebeeefadehfcdbeeedbeeccgfbadhechfc1gfahbdedfahcffebehaacdbgdhfa1g1fahcffebehaafbefaf1dfbadbecfgf1gdhaafdhechfcaafbefe1haecbdedfechfcbecchfcaahgf1chdagchgfchechfcecahfdba1deeadeeefbadhechfcdbebeeefadhehfcdbbdfeeadeeefbadhechfcdbebedeeadeeefbadheahcffecdbgdhfa1g1fadhfa1g1fahcffebehaafbefafadbeceaaahfgf1gdhaafdhechfcaafbefe1badhechfcdbebeeefadhehfcdbbdfgacgeeadeeefbadhechfcd1e1edbebedeeadeeefbadheahcffecdeeadeeedbebedeeadeeefbadheahcffecdfdeeeeadeeedbebedeeadeeecdeeadeeeddeeadeeedbebedeeadeeefecdeeadeeeddeeadeeedbebedeeecdeeadeeeddeeadeeedbeeeacdeeadeeeeedbecdeeadeeeddecbcaceeacdeeadeeeeedbecdeeeedbeeeacdeeadeeeeedbecdeefccdaeeeedbeeeacdeeadeeeeedbebdcgcdeefccdaeeeedbeeeeeadeeeeedbebdcgcde
+{
+cm 0x30 200
+}
+block L cm 1000
+out:str efccdaedaeeeedbeeeeeadeeeeedbebdcgcfcdeefccdaeeeeedbebdcgcdeefccdaefgf1bdaeeeedbeeefbdeeeeadeeedb1haebedeeadeeecccghgcdeefccdaefgf1bdaeeeedbefbdeeeeadeeedb1haebedeeadeefbdeeeeaecccghgcdeefccdaefgf1befgf1bdaeeeedbefbdcdeeadeeeeedbebdcgcdeecdaeeeedbeeeeeadeeeeedbebddaeeeedbeeeeeadeeeeeeadeeeeedbebddaeeeeeedbeeeeeadeeeeedbebddaeedbebddaeeeedbeeeeeadeeeeedbeddaeeeeeedbeeeeeadgcdeefccaeeeedbefbdeeeeadeeedbfbac11haebedeeeeedbefbdeeeeadeeedbfbdbefbdeeeeadeeedbfbdbfbac1eeedbccdaeeeedbeeeacdeeadeeeeedbedbebdcgcdeefeeadeeeeedbebdcgcdeefccdaedaebeeeacdeeadec1eeedbebdcgcdeefccdaedaaedaebeeeacdeeadec1eeedbeccdaedaaedaebeee1eacdeeaeeacdeeadec1eeedbeccdbeccdaedaaedaebeee1eacaedeeaeeacdeeadec1eeeddaebeee1eacaedeeaeeaccdaedaa1a1deedaebeee1eacaedeeaeeaccdaedaaedaebedaebeee1eacaedeeaeeaccdaeedaebeee1eacaedeeaeeacaedeeaeeaccdaeedaebeee1caedeeaeeaaedeeaeeaccdaeedaaedeedecddfgedeeaeeaaedeeaeeaccdaeedaabeee1deeaeedfgccdaeedaaedeedecedaabeee1deeaeedfgceacabeee1deeaeedfgccdaeedaaedeeeaeedfgceacabeee1e1deeaeeae
+{
+cm 0x30 200
+}
+checksum
+
+vec cm-line-start-model-1   # contexts 12 and 17: line start, punctuation and word
+frame 3 12 379
+block RL cm 379
+out:str set cd : (ab);
+out:hex 0a
+out:str get ab : (let];
+out:hex 0a
+out:str get ab : (let);
+out:hex 0a
+out:str get cd = f(let];
+out:hex 0a
+out:str get cd = f(ab);
+out:hex 0a
+out:str let ab = f(let);
+out:hex 0a
+out:str get cd; g[ab];
+out:hex 0a
+out:str let ab; g[cd);
+out:hex 0a
+out:str set ab : (cd];
+out:hex 0a
+out:str let ab; g[ab];
+out:hex 0a
+out:str let cd : (ab);
+out:hex 0a
+out:str let cd; g[ab);
+out:hex 0a
+out:str let ab = f(cd);
+out:hex 0a
+out:str let ab; g[ab);
+out:hex 0a
+out:str get cd; g[ab];
+out:hex 0a
+out:str let cd = f(let);
+out:hex 0a
+out:str get ab = f(let);
+out:hex 0a
+out:str let cd; g[let);
+out:hex 0a
+out:str get cd; g[let);
+out:hex 0a
+out:str let cd = f(ab);
+out:hex 0a
+out:str get cd; g[let);
+out:hex 0a
+out:str set ab; g[cd];
+out:hex 0a
+out:str let cd = f(let);
+out:hex 0a
+out:str set cd = f(cd);
+out:hex 0a
+{
+cm 0x10 242
+}
+checksum
+
+vec cm-line-start-model-2   # contexts 12 and 17: line start, punctuation and word
+frame 3 12 379
+block RL cm 379
+out:str set cd : (ab);
+out:hex 0a
+out:str get ab : (let];
+out:hex 0a
+out:str get ab : (let);
+out:hex 0a
+out:str get cd = f(let];
+out:hex 0a
+out:str get cd = f(ab);
+out:hex 0a
+out:str let ab = f(let);
+out:hex 0a
+out:str get cd; g[ab];
+out:hex 0a
+out:str let ab; g[cd);
+out:hex 0a
+out:str set ab : (cd];
+out:hex 0a
+out:str let ab; g[ab];
+out:hex 0a
+out:str let cd : (ab);
+out:hex 0a
+out:str let cd; g[ab);
+out:hex 0a
+out:str let ab = f(cd);
+out:hex 0a
+out:str let ab; g[ab);
+out:hex 0a
+out:str get cd; g[ab];
+out:hex 0a
+out:str let cd = f(let);
+out:hex 0a
+out:str get ab = f(let);
+out:hex 0a
+out:str let cd; g[let);
+out:hex 0a
+out:str get cd; g[let);
+out:hex 0a
+out:str let cd = f(ab);
+out:hex 0a
+out:str get cd; g[let);
+out:hex 0a
+out:str set ab; g[cd];
+out:hex 0a
+out:str let cd = f(let);
+out:hex 0a
+out:str set cd = f(cd);
+out:hex 0a
+{
+cm 0x20 242
 }
 checksum
 

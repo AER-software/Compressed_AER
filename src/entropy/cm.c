@@ -43,10 +43,12 @@ enum {
 #define CTX1 0x00174bu
 #define CTX2 0x0237dbu
 #define CTX3 0x1ff7ffu
+/* Contexts whose state maps keep their initial values: for these the counts say it better than an adapted probability. */
+#define FIXED 0x0000c7u
 static const uint32_t model_t[4] = {CTX0, CTX1, CTX2, CTX3};
 /* Planner costs: the averages measured on a quiet M2 Pro plus 15%, because files differ that much. On content of
    tens of megabytes more accesses miss the caches and the TLB: the caller lowers its budget for that. */
-static const uint16_t mixed_cost[4] = {1455, 1677, 2165, 2785};
+static const uint16_t mixed_cost[4] = {1411, 1576, 2057, 2623};
 static uint64_t cost(unsigned model, uint64_t flagged, uint64_t mixed)
 {
     return flagged * FC + mixed * mixed_cost[model];
@@ -72,8 +74,7 @@ typedef struct {
 
 typedef struct {
     uint16_t sq[2 * LIM];                /* squash(x) for x = i - LIM */
-    int16_t st[3 * 4096];                /* stretch(p) for p = 16 i + 8; the same times 5/4; zeros */
-    uint16_t kind[256];                  /* which of the three a state uses, times 4096 */
+    int16_t st[4096];                    /* stretch(p) for p = 16 i + 8 */
     uint32_t rec[1024];                  /* 2^17 / (2 n + 3) */
     uint8_t nx[2][256];                  /* bit-history automaton: successor by bit and state */
     uint16_t init[256];                  /* starting probability of each state */
@@ -106,7 +107,6 @@ struct aer_cm {
 };
 
 /* ---- fixed tables ---- */
-INL int clampx(int32_t s) { return s > LIM - 1 ? LIM - 1 : s < -LIM ? -LIM : (int)s; }
 static void make_states(tables *t)
 {
     static const uint8_t bound[6] = {40, 24, 9, 6, 5, 5};
@@ -125,7 +125,6 @@ static void make_states(tables *t)
             if (j == n) { s[n].n[y] = c; s[n].n[1 - y] = o; s[n++].last = last; }
             t->nx[y][i] = (uint8_t)j;
         }
-        t->kind[i] = !i ? 8192 : s[i].n[0] && s[i].n[1] ? 0 : 4096;
         t->init[i] = (uint16_t)((uint32_t)(s[i].n[1] * 6 + 1) * 65536u / (uint32_t)(6 * (s[i].n[0] + s[i].n[1]) + 2));
     }
 }
@@ -141,8 +140,6 @@ static void make_tables(tables *t)
     for (int i = 0, x = 0; i < 4096; i++) {
         while (t->sq[x] < 16 * i + 8) x++;
         t->st[i] = (int16_t)(x - LIM);
-        t->st[4096 + i] = (int16_t)clampx((x - LIM) * 5 >> 2);
-        t->st[8192 + i] = 0;
     }
     for (uint32_t i = 0; i < 1024; i++) t->rec[i] = (1u << 17) / (2 * i + 3);
     for (uint32_t c = 0; c < 256; c++)
@@ -154,7 +151,7 @@ static void make_tables(tables *t)
 }
 INL uint32_t squash(const tables *t, int x) { return t->sq[x + LIM]; }
 INL int stretch(const tables *t, uint32_t p16) { return t->st[p16 >> 4]; }
-INL uint32_t pair(const tables *t, uint32_t p16, uint32_t s) { return p16 | (uint32_t)t->st[t->kind[s] | p16 >> 4] << 16; }
+INL uint32_t pair(const tables *t, uint32_t p16) { return p16 | (uint32_t)stretch(t, p16) << 16; }
 INL uint64_t lane(int v, int i) { return (uint64_t)(uint16_t)v << (16 * i); }
 
 INL void counter_up(const tables *t, uint32_t *s, int y)       /* rate 1/(n + 1.5), n <= 1023 */
@@ -203,6 +200,7 @@ static int coder_tail(const coder *c, uint32_t *v)
 
 /* ---- mixer: inputs in the logistic domain, weights Q14 ----
    Inputs travel in registers: assembling them from narrow stores would defeat store forwarding. */
+INL int clampx(int32_t s) { return s > LIM - 1 ? LIM - 1 : s < -LIM ? -LIM : (int)s; }
 #ifdef CM_NEON
 typedef int16x8_t vec8;
 INL vec8 v_join(uint64_t lo, uint64_t hi) { return vcombine_s16(vcreate_s16(lo), vcreate_s16(hi)); }
@@ -447,7 +445,7 @@ void aer_cm_reset(aer_cm *z)
     memset(z->tt, 0, sizeof z->tt);
     z->nflag = z->nfull = 0;
     z->fresh = 1;
-    for (int i = 0; i < MAXC; i++) for (int j = 0; j < 256; j++) z->sm[i][j] = pair(&z->t, z->t.init[j], (uint32_t)j);
+    for (int i = 0; i < MAXC; i++) for (int j = 0; j < 256; j++) z->sm[i][j] = pair(&z->t, z->t.init[j]);
     for (int j = 0; j < MAXIN; j++) z->w1[0][0][j] = j < nc ? 3700 : j < nc + 4 ? tail[j - nc] : 0;
     for (int i = 1; i < NSET * 4096; i++) memcpy(z->w1[i >> 12][i & 4095], z->w1[0][0], sizeof z->w1[0][0]);
     for (int i = 0; i < 256; i++) for (int j = 0; j < 8; j++) z->w2[i][j] = j < NSET ? 4096 : 0;
@@ -637,6 +635,12 @@ INL void contexts(const regs *r, uint32_t q, uint32_t bias, const uint8_t *base,
     }
 }
 
+/* Rows of the hashed flag predictors for the predicted byte q; o: byte at the field pointer, 256 = none */
+INL void flag_rows(const regs *r, uint32_t q, uint32_t o, uint32_t *row)
+{
+    const uint32_t v[NFX] = {r->c4 << 16, r->word, r->c4, r->punct, r->c4 << 8, o | (r->col < 255 ? r->col : 255) << 9 | r->cmp << 20};
+    UNROLL for (int i = 0; i < NFX; i++) row[i] = (v[i] * 0x2C1B3C6Du + q * 0x297A2D39u) >> (32 - FXBITS);
+}
 INL uint32_t len_bucket(uint32_t n)      /* 0..31 */
 {
     if (n < 16) return n;
@@ -657,6 +661,14 @@ INL uint32_t apm_p(const uint16_t *a, int x, int *cell)
    fetched while that bit is still being decoded. */
 enum { MAXG = (MAXC + 7) / 8 };         /* groups of eight contexts */
 typedef struct { vec8 e[2 * MAXG]; uint64_t s[MAXG]; } fetch;     /* e: four sm entries each; s: eight states each */
+/* Bit j is set if the model's context number j has a fixed state map. */
+INL uint32_t fixed_maps(uint32_t ctxs)
+{
+    uint32_t m = 0;
+    int j = 0;
+    UNROLL for (int i = 0; i < MAXC; i++) if (ctxs >> i & 1) m |= (FIXED >> i & 1) << j++;
+    return m;
+}
 INL void gather(const aer_cm *z, uint64_t row[][16], uint32_t node, int nc, fetch *f)
 {
     UNROLL for (int i = 0; i < nc; i += 4) {
@@ -672,7 +684,7 @@ INL uint32_t code_byte(aer_cm *z, regs *r, coder *cd, const uint8_t *base, uint3
 {
     const tables *t = &z->t;
     const int dec = y8 < 0, nc = __builtin_popcount(ctxs), nin = nc + 4;
-    const uint32_t mask = (1u << (z->ht_bits - 6)) - 1, c1 = r->c4 & 255;
+    const uint32_t mask = (1u << (z->ht_bits - 6)) - 1, c1 = r->c4 & 255, fixed = fixed_maps(ctxs);
     const int rate = 7 + (r->mixed >> 12 < 8 ? 8 - (int)(r->mixed >> 12) : 0);
     uint8_t *const ht = z->ht, *sl[8 * MAXG];
     uint32_t h[MAXC], c0 = 1, seen = 0;
@@ -757,13 +769,20 @@ INL uint32_t code_byte(aer_cm *z, regs *r, coder *cd, const uint8_t *base, uint3
             y = 1;
             __asm__ volatile("" : "+r"(y));              /* keep this a branch: the next bit then starts without waiting for sf */
         }
-        if (b == 7) {                    /* slots of the next byte, should this one end as expected; only a hint, so stale bytes at pos do no harm */
+        if (b == 7) {                    /* match entries, flag rows and slots of the next byte, should this one end as expected; only a hint, so stale bytes at pos do no harm */
             regs n = *r;
             const uint32_t nq = r->mptr - z->bias + 1, qn = expb >= 0 && nq < pos ? base[nq] : 256;
             uint32_t hn[MAXC];
             push(z, &n, (c0 << 1 | y) & 255, pos + z->bias + 1, base, lo);
             __builtin_prefetch(&z->run[run_hash(&n) >> (32 - RUNBITS)], 1);
             contexts(&n, qn, z->bias, base, lo, pos, ctxs, hn);
+            __builtin_prefetch(&z->ms[n.hs >> (32 - z->mm_bits)], 1);
+            __builtin_prefetch(&z->ml[n.hl >> (32 - z->mm_bits)], 1);
+            if (qn < 256) {
+                uint32_t row7[NFX];
+                flag_rows(&n, qn, n.fptr ? base[n.fptr - z->bias] : 256, row7);
+                UNROLL for (int i = 0; i < NFX; i++) __builtin_prefetch(&z->fx[i][row7[i]], 1);
+            }
             UNROLL for (int i = 0; i < nc; i++) __builtin_prefetch(ht + (size_t)((hn[i] >> 10) & mask) * 64);
         }
         if (more) gather(z, row, 2 * node + y, nc, next);
@@ -791,7 +810,7 @@ INL uint32_t code_byte(aer_cm *z, regs *r, coder *cd, const uint8_t *base, uint3
             uint64_t to = 0;
             UNROLL for (int k = i; k < i + 8 && k < nc; k++) {
                 const uint32_t s = g->s[i / 8] >> 8 * (k % 8) & 255;
-                z->sm[k][s] = pair(t, pv[(k - i) / 4] >> 16 * (k % 4) & 65535, s);
+                if (!(fixed >> k & 1)) z->sm[k][s] = pair(t, pv[(k - i) / 4] >> 16 * (k % 4) & 65535);
                 to |= (uint64_t)t->nx[y][s] << 8 * (k % 8);
             }
             row[i / 8][node] = to;
@@ -898,12 +917,12 @@ INL void run(aer_cm *z, coder *cd, const uint8_t *base, uint8_t *out, uint32_t l
             counter_up(t, f, (int)hit);
             if (hit) { c = q; nflag++; }
         } else if (q >= 0) {
-            const uint32_t e = (uint32_t)q * 0x297A2D39u, v[NFX] = {r.c4 << 16, r.word, r.c4, r.punct, r.c4 << 8,
-                                                                   o | (r.col < 255 ? r.col : 255) << 9 | r.cmp << 20};
+            uint32_t fr[NFX];
+            flag_rows(&r, (uint32_t)q, o, fr);
             uint64_t xw[2] = {0, 0};
             fp[0] = &z->f0[r.miss << 5 | lb];
             fp[1] = &z->f1[lb << 8 | (uint32_t)q];
-            UNROLL for (int i = 0; i < NFX; i++) fp[2 + i] = &z->fx[i][(v[i] * 0x2C1B3C6Du + e) >> (32 - FXBITS)];
+            UNROLL for (int i = 0; i < NFX; i++) fp[2 + i] = &z->fx[i][fr[i]];
             UNROLL for (int i = 0; i < NFLAG; i++) xw[i / 4] |= lane(stretch(t, *fp[i]), i % 4);
             x = v_join(xw[0], xw[1]);
             sf = v_dot(x, v_load(fw));
