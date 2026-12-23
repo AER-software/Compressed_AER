@@ -34,7 +34,7 @@ enum {
     NFLAG = 8, NFX = NFLAG - 2, FXBITS = 18, TTBITS = 14,
                                                     /* flag predictors */
     DEEP = 512,                          /* match length from which one predictor is enough */
-    FC = 85                              /* decode cycles per flagged byte, for aer_cm_choose */
+    FC = 92                              /* decode cycles per flagged byte, for aer_cm_choose */
 };
 /* Contexts of each model as a bit mask; the count is a multiple of 4. */
 #define CTX0 0x000845u
@@ -42,7 +42,7 @@ enum {
 #define CTX2 0x0037dfu
 #define CTX3 0x1ff7ffu
 static const uint32_t model_t[4] = {CTX0, CTX1, CTX2, CTX3};
-static const uint32_t mixed_cost[4] = {1400, 1650, 1900, 2750};
+static const uint32_t mixed_cost[4] = {1220, 1450, 1790, 2340};
 
 typedef struct { uint32_t x1, x2, x; const uint8_t *in, *in_end; uint8_t *out, *out_end; int over; } coder;
 
@@ -533,8 +533,8 @@ INL uint32_t roll(uint32_t h, int s, uint32_t c) { return h * (0x2F0B4C47u << s)
 INL int is_digit(uint32_t c) { return c - '0' < 10u; }
 INL uint32_t str_add(uint32_t h, uint32_t c) { return (h + c + 1) * 0x2F0B4C47u; }
 /* apos = absolute position after c. The field pointer is looked up after every non-word byte and runs along
-   while the text agrees, and through numbers whatever their digits. */
-INL void push(aer_cm *z, regs *r, uint32_t c, uint32_t apos, const uint8_t *base, uint32_t lo)
+   while the text agrees, and through numbers whatever their digits. Returns the entry that apos goes into, or NULL. */
+INL uint32_t *push(aer_cm *z, regs *r, uint32_t c, uint32_t apos, const uint8_t *base, uint32_t lo)
 {
     const int digit = is_digit(c) || (r->num && (c | 32) - 'a' < 6u);
     const uint32_t str = str_add(r->str, c), old = r->fptr ? base[r->fptr - z->bias] : 256;
@@ -551,7 +551,7 @@ INL void push(aer_cm *z, regs *r, uint32_t c, uint32_t apos, const uint8_t *base
         r->cmp = !digit ? 0 : old == 256 || r->cmp ? r->cmp : (c > old) + (c < old) * 2u;
         r->num = digit ? r->num + 1 : 0;
         r->fptr = old != 256 && (digit || old == c) ? r->fptr + 1 : 0;
-        return;
+        return NULL;
     }
     r->num = r->cmp = 0;
     if (r->word) { r->word1 = r->word; r->word = 0; }
@@ -565,7 +565,7 @@ INL void push(aer_cm *z, regs *r, uint32_t c, uint32_t apos, const uint8_t *base
     }
     uint32_t *e = &z->tt[r->skel * 0x9E3779B1u >> (32 - TTBITS)];
     r->fptr = *e && apos - *e - 1 < apos - z->bias - lo ? *e : 0;
-    *e = apos;
+    return e;
 }
 /* 0 = no number, 1 = in one that equals the old one so far, 2 = in one that differs, 3 = the old line has one here */
 INL uint32_t field_state(const regs *r, uint32_t o) { return r->num ? 1 + (r->cmp > 0) : is_digit(o) ? 3 : 0; }
@@ -715,11 +715,12 @@ INL uint32_t code_byte(aer_cm *z, regs *r, coder *cd, const uint8_t *base, uint3
             y = 1;
             __asm__ volatile("" : "+r"(y));              /* keep this a branch: the next bit then starts without waiting for sf */
         }
-        if (b == 7) {                    /* slots of the next byte, should this one end as expected */
+        if (b == 7) {                    /* slots of the next byte, should this one end as expected; only a hint, so stale bytes at pos do no harm */
             regs n = *r;
+            const uint32_t nq = r->mptr - z->bias + 1, qn = expb >= 0 && nq < pos ? base[nq] : 256;
             uint32_t hn[MAXC];
-            push(t, &n, (c0 << 1 | y) & 255, pos + z->bias + 1);
-            contexts(&n, z->bias, base, lo, pos, ctxs, hn);
+            push(z, &n, (c0 << 1 | y) & 255, pos + z->bias + 1, base, lo);
+            contexts(&n, qn, z->bias, base, lo, pos, ctxs, hn);
             UNROLL for (int i = 0; i < nc; i++) __builtin_prefetch(ht + (size_t)((hn[i] >> 10) & mask) * 64);
         }
         if (more) gather(z, row, 2 * node + y, nc, next);
@@ -868,7 +869,8 @@ INL void run(aer_cm *z, coder *cd, const uint8_t *base, uint8_t *out, uint32_t l
             if (!r.mptr) r.mlen = 0;     /* wrapped onto "none" after 4 GiB */
         }
         if (mode == DEC) out[pos] = (uint8_t)c;
-        push(z, &r, (uint32_t)c, ap + 1, base, lo);
+        uint32_t *const e = push(z, &r, (uint32_t)c, ap + 1, base, lo);
+        if (e) *e = ap + 1;
     }
     z->nflag += nflag; z->nfull += nfull;
     z->r = r;
