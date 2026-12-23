@@ -1,0 +1,17 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+kanzi-lzp-tpaq-b8,1,caddy.tar,caddyserver/caddy,repo-snapshots,val,21196800,1962117,12.762,8.634,177291264,0,11.562,8.876,177307648,0,1,14.5
+kanzi-lzp-tpaq-b8,1,clap.tar,clap-rs/clap,repo-snapshots,val,12400640,798038,4.928,3.357,173801472,0,4.414,3.476,173850624,0,1,13.8
+kanzi-lzp-tpaq-b8,1,deb-bash.log,debian-buildd/bash,ci-log,val,544051,39067,0.192,0.153,104562688,0,0.217,0.164,105512960,0,1,13.8
+kanzi-lzp-tpaq-b8,1,deb-coreutils.log,debian-buildd/coreutils,ci-log,val,803676,40235,0.280,0.187,113442816,0,0.226,0.189,114442240,0,1,13.8
+kanzi-lzp-tpaq-b8,1,deb-nginx.log,debian-buildd/nginx,ci-log,val,384678,24179,0.129,0.106,104300544,0,0.132,0.111,105185280,0,1,13.8
+kanzi-lzp-tpaq-b8,1,gtk-ci.log,GNOME/gtk,ci-log,val,1062271,65467,0.528,0.444,130678784,0,0.542,0.459,131727360,0,1,13.8
+kanzi-lzp-tpaq-b8,1,hadoop.log,loghub/Hadoop,logs,val,239767,10934,0.132,0.084,99827712,0,0.113,0.089,100679680,0,1,13.8
+kanzi-lzp-tpaq-b8,1,hermes.jsonl,lambda/hermes-agent-reasoning-traces,agent-transcripts,val,10260373,589442,3.299,2.460,211976192,0,3.248,2.544,214155264,0,1,13.3
+kanzi-lzp-tpaq-b8,1,hono.tar,honojs/hono,repo-snapshots,val,22999040,4510449,13.262,10.710,178503680,0,16.774,11.435,178520064,0,1,12.6
+kanzi-lzp-tpaq-b8,1,hpc.log,loghub/HPC,logs,val,7999989,257268,3.149,2.367,176455680,0,3.145,2.441,179617792,0,1,12.4
+kanzi-lzp-tpaq-b8,1,leveldb.tar,google/leveldb,source-tree,val,1013760,139056,0.715,0.570,130498560,0,0.795,0.608,130465792,0,1,12.4
+kanzi-lzp-tpaq-b8,1,libuv.log,libuv/libuv,patches,val,3722857,423660,2.254,1.761,169541632,0,2.337,1.851,171229184,0,1,12.3
+kanzi-lzp-tpaq-b8,1,tornado.patch,tornadoweb/tornado,patches,val,1440255,207944,0.856,0.698,131268608,0,0.984,0.778,132612096,0,1,12.3
+kanzi-lzp-tpaq-b8,1,wikimedia.jsonl,wikimedia/recentchange,jsonl-events,val,8998943,570234,5.024,2.539,191332352,0,3.318,2.592,192331776,0,1,12.0
+kanzi-lzp-tpaq-b8,1,zlib.tar,madler/zlib,source-tree,val,3829760,1253096,2.940,2.386,170541056,0,3.523,2.576,170590208,0,1,12.0
+kanzi-lzp-tpaq-b8,1,zookeeper.log,loghub/Zookeeper,logs,val,10426438,178838,2.635,2.043,211451904,0,2.914,2.329,213778432,0,1,12.0
