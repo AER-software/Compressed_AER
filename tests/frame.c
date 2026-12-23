@@ -173,9 +173,6 @@ static void planner(void) {
     free(b);
 }
 
-<<<<<<< HEAD
-/* A frame that restarts the CM state every few bytes would cost milliseconds per block, so the encoder spreads the RESETs. */
-=======
 /* Blocks that end up RAW cost the decoder nothing: text behind random bytes gets the plan it would get alone. */
 static unsigned text_model(const uint8_t *a, size_t n, size_t skip, unsigned *thr) {
     uint8_t *b = malloc(n + 4096);
@@ -215,8 +212,7 @@ static void raw_plan(void) {
     free(a);
 }
 
-/* A frame that restarts the CM state every few bytes would cost milliseconds per block. */
->>>>>>> f-cm
+/* A frame that restarts the CM state every few bytes would cost milliseconds per block, so the encoder spreads the RESETs. */
 static void restarts(void) {
     enum { BLOCK = 20000 };
     size_t z, at[2], k = 0, m;
