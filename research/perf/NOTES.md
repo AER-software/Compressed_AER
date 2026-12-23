@@ -86,3 +86,5 @@ Predictions, written before the first run. Keep: train at equal decode budget at
 3. Two bits per step. The size-neutral form (three nodes prepared per step) was 7-10% slower before; expect the same. Bound: the encoder knows
    every bit, so encode/decode cycles limit what removing the bit-to-bit dependency can give; two bits per step removes at most half of it.
 4. Bit-identical. Next byte's match and flag rows fetched at bit 7 with the guessed byte: -1%. Prefetch on flagged bytes too: -1 to +1%.
+   (d) added 11:32, after (b) at equal model gained -0.09% (model 1) and -0.15% (model 3) against the prediction: the maps learn too fast.
+   Rate 1/256 to 1/2048 instead of 1/128, all contexts: cycles 0%, bytes -0.2%. And learning only outside a fixed set {0, 1, 2, 3, 6, 7}: cycles -1%, -0.3%.
