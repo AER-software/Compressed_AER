@@ -290,6 +290,46 @@ static uint64_t cm_budget(const aer_enc *e, uint64_t got, uint64_t size) {
     return c > e->spent ? c - e->spent : 0;
 }
 
+/* Bytes close to uniformly distributed, so that coding them may fail. */
+static int looks_random(const uint8_t *x, size_t n) {
+    uint64_t count[256] = {0}, sum = 0;
+    for (size_t i = 0; i < n; i++) count[x[i]]++;
+    for (int i = 0; i < 256; i++) sum += count[i] * count[i];
+    return n >= 4096 && sum * 256 < (uint64_t)n * n / 2 * 3;
+}
+
+/* The block will be stored: its bytes are spread evenly, the probe foresaw almost none of them, and neither end shrinks. */
+static int cm_hopeless(const aer_enc *e, const uint8_t *x, size_t n, const aer_cm_tally *y) {
+    enum { SAMPLE = 32768 };
+    uint64_t sure = y->flagged;
+    for (int i = 128; i < 256; i++) sure += y->hist[i];
+    if (sure > n / 64 || !looks_random(x, n)) return 0;
+    aer_cm *t = aer_cm_new(&e->p.allocator, 0);
+    uint8_t *o = aer_alloc(&e->p.allocator, SAMPLE);
+    uint32_t k = (uint32_t)min_sz(n, SAMPLE);
+    int r = t && o && !aer_cm_encode(t, x, 0, 0, k, o, k - 1);
+    if (r) {
+        aer_cm_reset(t);
+        r = !aer_cm_encode(t, x + n - k, 0, 0, k, o, k - 1);
+    }
+    aer_dealloc(&e->p.allocator, o);
+    aer_cm_free(t);
+    return r;
+}
+/* Tallies start..end block by block, without the blocks that cost the decoder only a copy. */
+static void cm_tally(aer_enc *e, uint32_t lo, uint32_t start, uint32_t end, aer_cm_tally *y) {
+    memset(y, 0, sizeof *y);
+    for (uint32_t s = start, n; s < end; s += n) {
+        aer_cm_tally one = {0};
+        n = (uint32_t)min_sz(end - s, e->block);
+        aer_cm_probe(e->probe, e->h.p, lo, s, s + n, &one);
+        if (cm_hopeless(e, e->h.p + s, n, &one)) continue;
+        y->flagged += one.flagged;
+        y->mixed += one.mixed;
+        for (int i = 0; i < 256; i++) y->hist[i] += one.hist[i];
+    }
+}
+
 /* Chooses table size, model and threshold for all buffered input; once past that input, the threshold of each
    block, or all of them if the state is fresh. */
 static aer_status cm_plan(aer_enc *e, uint32_t lo, uint32_t start, uint32_t end, int fresh) {
@@ -303,20 +343,21 @@ static aer_status cm_plan(aer_enc *e, uint32_t lo, uint32_t start, uint32_t end,
     } else if (start >= e->planned) {
         if (fresh) end = start + (uint32_t)min_sz(e->fill - start, cm_ahead(e));
         uint64_t got = begin + (end - start);
+        aer_cm_tally y;
         if (fresh) {
             unsigned code = cm_size_code(size, e->h.cap, e->block);
             for (;; code = code > 7 ? 7 : code - 1) {
                 aer_status st = e->cm && e->code == code ? AER_OK : cm_tables(e, code);
                 if (st) return st;
                 aer_cm_reset(e->probe);
-                aer_cm_probe(e->probe, e->h.p, lo, start, end);
-                aer_cm_choose(e->probe, cm_budget(e, got, size), 0, &e->model, &e->thr);
+                cm_tally(e, lo, start, end, &y);
+                aer_cm_choose(&y, cm_budget(e, got, size), 0, &e->model, &e->thr);
                 /* On long content smaller tables save more time than flagging unlikely bytes, for the same size. */
                 if (e->thr >= THR_MIN || code <= 6 || size <= BLOCK_LIMIT) break;
             }
         } else {
-            aer_cm_probe(e->probe, e->h.p, lo, start, end);
-            aer_cm_choose(e->probe, cm_budget(e, got, size), 1, &e->model, &e->thr);
+            cm_tally(e, lo, start, end, &y);
+            aer_cm_choose(&y, cm_budget(e, got, size), 1, &e->model, &e->thr);
         }
         e->planned = end;
     }
@@ -326,14 +367,6 @@ static aer_status cm_plan(aer_enc *e, uint32_t lo, uint32_t start, uint32_t end,
 }
 
 /* Encodes start..fill, or its first part. `last`: the input ends at fill. */
-/* Bytes close to uniformly distributed, so that coding them may fail. */
-static int looks_random(const uint8_t *x, size_t n) {
-    uint64_t count[256] = {0}, sum = 0;
-    for (size_t i = 0; i < n; i++) count[x[i]]++;
-    for (int i = 0; i < 256; i++) sum += count[i] * count[i];
-    return n >= 4096 && sum * 256 < (uint64_t)n * n / 2 * 3;
-}
-
 static aer_status enc_block(aer_enc *e, int last) {
     hist *h = &e->h;
     size_t n = e->fill - h->start;

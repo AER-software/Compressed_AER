@@ -22,12 +22,13 @@ void aer_cm_copy(aer_cm *to, const aer_cm *from);           /* same size code; t
 void aer_cm_threshold(aer_cm *z, unsigned thr);
 
 /* Planning. The match stage depends on neither model nor threshold, so one cheap pass (arguments as for
-   encode) counts exactly how many bytes of that block every choice would send to the mixer. An object used
+   encode) adds to a tally exactly how many bytes of that block every choice would send to the mixer. An object used
    only for probing can run ahead of the encoder. choose then takes the strongest model (or keeps
-   *model if `fixed`) and highest threshold whose decode-cost estimate for the probed bytes is within `cycles`; it
+   *model if `fixed`) and highest threshold whose decode-cost estimate for the tally is within `cycles`; it
    returns 0 with the fastest choice if that exceeds it too. aer_cm_model applies the model and resets. */
-void aer_cm_probe(aer_cm *z, const uint8_t *base, uint32_t lo, uint32_t start, uint32_t end);
-int aer_cm_choose(const aer_cm *z, uint64_t cycles, int fixed, unsigned *model, unsigned *thr);
+typedef struct { uint64_t flagged, mixed, hist[256]; } aer_cm_tally;   /* hist: right predictions by probability / 256 */
+void aer_cm_probe(aer_cm *z, const uint8_t *base, uint32_t lo, uint32_t start, uint32_t end, aer_cm_tally *add);
+int aer_cm_choose(const aer_cm_tally *y, uint64_t cycles, int fixed, unsigned *model, unsigned *thr);
 int aer_cm_model(aer_cm *z, unsigned model);
 /* Bytes coded by flag alone and by the mixer since the last reset, and the decode-cost estimate for them. */
 void aer_cm_counts(const aer_cm *z, uint64_t *flagged, uint64_t *mixed);

@@ -42,16 +42,16 @@ static void show(const char *what, ctr *c, int r, double n)
            c[r - 1].cyc / n, m.ins / n, m.ins / m.cyc, m.ns / n, m.cyc / m.ns, 100 * m.pcyc / m.cyc);
 }
 /* aer_cm_choose with costs from the command line */
-static void choose(const aer_cm *z, double cycles, const double *cost, unsigned *model, unsigned *thr)
+static void choose(const aer_cm_tally *y, double cycles, const double *cost, unsigned *model, unsigned *thr)
 {
-    double n = (double)(z->nflag + z->nfull);
-    for (int i = 0; i < 256; i++) n += (double)z->hist[i];
+    double n = (double)(y->flagged + y->mixed);
+    for (int i = 0; i < 256; i++) n += (double)y->hist[i];
     *model = *thr = 0;
     for (int least = 160; least >= 0; least -= 160) for (int m = 3; m >= 0; m--) {
-        double mixed = (double)z->nfull; int best = -1;
+        double mixed = (double)y->mixed; int best = -1;
         for (int i = 0; i <= 250; i++) {
             if (mixed * cost[1 + m] + (n - mixed) * cost[0] <= cycles) best = i;
-            mixed += (double)z->hist[i];
+            mixed += (double)y->hist[i];
         }
         if (cost[1 + m] > 0 && best >= least) { *model = (unsigned)m; *thr = (unsigned)best; return; }
     }
@@ -89,8 +89,9 @@ int main(int argc, char **argv)
         const unsigned sc = cfg == 99 ? aer_cm_size_code(n) : cfg;
         if (cost[0] > 0) {
             aer_cm *z = aer_cm_new(&heap, sc);
-            aer_cm_probe(z, in, 0, 0, (uint32_t)n);
-            choose(z, 300 * (double)n + 6e8, cost, &model, &thr);
+            aer_cm_tally y = {0};
+            aer_cm_probe(z, in, 0, 0, (uint32_t)n, &y);
+            choose(&y, 300 * (double)n + 6e8, cost, &model, &thr);
             aer_cm_free(z);
         }
         const unsigned c = sc | model << 4;

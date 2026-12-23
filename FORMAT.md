@@ -1,4 +1,4 @@
-# .aer format, draft 0.6 (contract C-0.6)
+# .aer format, draft 0.7 (contract C-0.7)
 
 Experimental. Any change bumps the draft number here.
 
@@ -246,7 +246,7 @@ o = at(fp), or 256 if fp = 0, and the *field state* is
 
 ### 6.6 Match and flag
 
-State: match position mp (0 = none), length ml, recent misses ms (0..7), hits cool; tables TS and TL of positions,
+State: match position mp (0 = none), length ml, recent misses ms (0..7), hits cool, bytes left for realignment rl (0..24); tables TS and TL of positions,
 all 0. At the start of each block, if mp is not 0 and not visible before the block's first byte, mp = ml = 0.
 For each byte, at position A:
 
@@ -256,6 +256,14 @@ For each byte, at position A:
 Then set both entries to A. Here `try(P, least)` is: do nothing if P = 0, P = mp or P is not visible before A.
 Otherwise let n be the largest number <= 64 such that at(A-i) = at(P-i) for i = 1..n and all P-i are visible.
 If n >= least and n > ml: mp = P, ml = n, ms = 0.
+Then, if rl > 0: set rl = rl - 1, and after that, if ml < 4 and mp != 0, *realign*:
+
+- If mp - L < 36 (modulo 2^32) or A - mp <= 32, do nothing.
+- Otherwise let same(P, m) be the largest n <= m such that at(A-i) = at(P-i) for i = 1..n and all P-i are visible. For d = 1, 2, ..., 32 in this
+  order look at P = mp + d and then at P = mp - d. At the first P with same(P, 4) = 4: mp = P, ml = same(P, 32), ms = 2, and stop. If
+  there is none, nothing changes.
+
+cool does not change. Step 3 uses the new mp, ml and ms; deep keeps its value from step 1.
 
 **3.** If mp = 0 there is no prediction: q = none, and the byte is mixed (6.7) with expected byte none.
 Otherwise q = at(mp). Let B = bucket(ml):
@@ -285,8 +293,10 @@ others, and train(x, FW[32*D + B], (((hit << 16) - p) * 6) >> 5). These use the 
 
     mp = mp + 1
     if hit:  ml = min(ml + 1, 65535);  if cool > 0: cool = cool - 1;  else if ms > 0: ms = ms - 1, cool = 16
-    else:    ml = 0;  cool = 16;  ms = min(ms + 1, 7)
+    else:    if ml >= 6: rl = 24;   ml = 0;  cool = 16;  ms = min(ms + 1, 7)
     if mp = 0: ml = 0
+
+(rl depends on ml before it is cleared. A miss in deep mode counts as well.)
 
 **6.** Update the history (6.5).
 
@@ -319,8 +329,8 @@ rule for the second nibble; the ordinal j = 0..N-1 in the list selects SM[j] and
 | model M | contexts, in this order | N |
 |--:|---|--:|
 | 0 | 0, 2, 6, 11 | 4 |
-| 1 | 0, 1, 2, 3, 6, 8, 9, 10 | 8 |
-| 2 | 0, 1, 2, 3, 4, 6, 7, 8, 9, 10, 12, 13 | 12 |
+| 1 | 0, 1, 3, 6, 8, 9, 10, 12 | 8 |
+| 2 | 0, 1, 3, 4, 6, 7, 8, 9, 10, 12, 13, 17 | 12 |
 | 3 | 0..10, 12..20 | 20 |
 
     mix(h):  h = h ^ (h >> 15);  h = h * 0x9E3779B1;  result h ^ (h >> 13)
@@ -365,33 +375,36 @@ next bit of q, Z = MB[8R + b], a = st(Z >> 16). Inputs, all signed:
     W[0][256*fs + c0]    W[1][8*(expected ? Q : 0) + b]    W[2][8*c1 + b]    W[3][8*(21*fs + seen) + b]    V[c0]
     o[k] = dot(x, row k), k = 0..3;   g = dot(o, V[c0]);   pf = sq(g)
 
-**3.** Two maps of rows of 45 values, interpolated: A1 row c1 << 8 | c0; A2 row E << 8 | c0, where
-E = (q + 1) & 255 if expected, else 0. With t = g + 2816, i = t >> 7, f = t & 127:
+**3.** One map of rows of 45 values, interpolated: row A2[E << 8 | c0], where E = (q + 1) & 255 if expected, else 0.
+With t = g + 2816, i = t >> 7, f = t & 127:
 
-    pk = (row[i] * (128 - f) + row[i+1] * f) >> 7
-    p = (pf + p1 + 2*p2 + 3) >> 2
+    p2 = (row[i] * (128 - f) + row[i+1] * f) >> 7
+    p = (pf + 3*p2 + 2) >> 2
 
 **4.** y = decode(p).
 
 **5.** Updates. Every right-hand side uses the values read in steps 1 to 3 (and, for s and P, when they were read):
 
-    train(x, row k, (((y << 16) - sq(o[k])) * rate) >> 5), k = 0..3
-    train(o, V[c0], (((y << 16) - pf) * 2) >> 5)
-    shift(row[i + (f >> 6)], y, 6) in A1 and in A2
+    if abs((y << 16) - pf) > 1024:
+        train(x, row k, (((y << 16) - sq(o[k])) * rate) >> 5), k = 0..3
+        train(o, V[c0], (((y << 16) - pf) * 2) >> 5)
+    shift(row[i + (f >> 6)], y, 6) in A2
     for j = 0..N-1 in order: SM[j][s[j]] = P[j] + (((y ? 65535 : 0) - P[j]) >> 7);  node of slot j = nx(s[j], y)
     shift(O1[c1 << 8 | c0], y, 6)
     if expected: count(Z, y = eb)
 
+(The rate still depends on T, which counts every mixed byte.)
+
 ### 6.9 Initial state
 
-Slots, TS, TL, and all registers, ms, ml, mp, cool, T: 0.
+Slots, TS, TL, and all registers, ms, ml, mp, cool, rl, T: 0.
 
 | element | entries | value |
 |---|---|---|
 | SM | N x states | ip of the state |
 | W | 1024 (4*256), 368 (46*8), 2048 (256*8), 672 (4*21*8) rows of N+4 | 3700 for the N contexts, then 6000, 1400, 3700, 2000 |
 | V | 256 rows of 4 | 4096 |
-| A1, A2 | 65536 rows of 45 | sq(128*(j - 22)) for j < 44, sq(2815) for j = 44 |
+| A2 | 65536 rows of 45 | sq(128*(j - 22)) for j < 44, sq(2815) for j = 44 |
 | MB | 4096 | 0x80000000 |
 | O1 | 65536 | 0x8000 |
 | FD | 65536 | 0xff000000 |
@@ -403,7 +416,7 @@ Slots, TS, TL, and all registers, ms, ml, mp, cool, T: 0.
 ### 6.10 Bounds and check values
 
 Every index above is in range for every input, so a decoder needs no checks other than those of 6.1, 6.3 and 6.7. Work per
-byte is bounded: at most 8 + 1 calls of decode, 128 byte comparisons in `try` and 2N find calls. Intermediate values fit
+byte is bounded: at most 8 + 1 calls of decode, 128 byte comparisons in `try`, 288 in realignment and 2N find calls. Intermediate values fit
 32 signed bits except where 64 bits are stated.
 
 | check | value |
@@ -415,8 +428,8 @@ byte is bounded: at most 8 + 1 calls of decode, 128 byte comparisons in `try` an
 *Vector 1.* The 68 bytes `for (i = 0; i < 9; i++) a[i] = 0;\nfor (i = 0; i < 9; i++) b[i] = 1;\n` (`\n` = byte 10) as the first
 block with cfg 0x10 and thr 242 have the payload
 
-    10 f2 a3 f0 5d d4 c3 77 14 7e d4 1e 14 18 3f 26 75 b5 1d f9 ff d3 c1 dc
-    1c c0 78 f6 0a ba 6d 9b 5c b4 9f
+    10 f2 a3 ee ef 5f 46 4d e2 5c 81 0e 22 8c 29 90 2a d8 dc d5 60 fe 13 15
+    58 82 af 20 8a 66 11 29 cc ce 86
 
 *Vectors 2-5.* Content of 100000 bytes d[0..99999]: v = 1; for each i: v = v * 1103515245 + 12345, r = v >> 16; if i < 1000 or
 r mod 200 = 0, d[i] = 10 if r mod 11 = 0, else 32 + r mod 64; otherwise d[i] = d[i - 1000 + 7*((i / 5000) mod 3)].
@@ -424,14 +437,14 @@ XXH64 of the content is 18159da9f9bcf0dd. As one block with thr 242:
 
 | cfg | payload bytes | XXH64 of the payload |
 |---|--:|---|
-| 0x02 | 1992 | fa23e5505502a41b |
-| 0x12 | 1993 | 3f7aad6143a290d9 |
-| 0x22 | 1983 | 7e09c58aea00b188 |
-| 0x32 | 1972 | 5a24d59c98d831a6 |
+| 0x02 | 1931 | 73e14d66f1ac8f2a |
+| 0x12 | 1935 | 3f9b14106035f37e |
+| 0x22 | 1927 | 0f31a4530a555854 |
+| 0x32 | 1917 | 47855502e46dbf27 |
 
-Memory of our decoder: 15.2 MiB + 2^H + 2^(K+3) bytes, that is 15.4 MiB for S = 0, 63.2 for S = 8, 111.2 for
-S = 10 and 175.2 for S = 11, besides the history window. An encoder should not use S = 11 with W = 2^27 if the total is to
-stay below 256 MiB: it needs 303.2 MiB.
+Memory of our decoder: 9.6 MiB + 2^H + 2^(K+3) bytes, that is 9.8 MiB for S = 0, 57.6 for S = 8, 105.6 for
+S = 10 and 169.6 for S = 11, besides the history window. An encoder should not use S = 11 with W = 2^27 if the total is to
+stay below 256 MiB: it needs 297.6 MiB.
 
 ## 7. Test-vector convention
 
