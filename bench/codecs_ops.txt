@@ -1,0 +1,8 @@
+# bench/operations.sh: whole val set, aerc against the fixed references.
+aerc-1|1|{b}/aerc pack -L 1 -o {o} {i}|{b}/aerc unpack -o {o} {i}
+aerc-9|1|{b}/aerc pack -L 9 -o {o} {i}|{b}/aerc unpack -o {o} {i}
+aerc-10|1|{b}/aerc pack -L 10 -o {o} {i}|{b}/aerc unpack -o {o} {i}
+aerc-11|1|{b}/aerc pack -L 11 -o {o} {i}|{b}/aerc unpack -o {o} {i}
+xz-lc4-d64m|1|xz -T1 -c --lzma2=preset=9e,lc=4,pb=0,dict=64MiB,nice=273 < >|xz -T1 -dc < >
+zstd-19|1|zstd --single-thread -19 -q -f {i} -o {o}|zstd -d -q -f {i} -o {o}
+brotli-11|1|brotli -q 11 -w 24 -f -o {o} {i}|brotli -d -f -o {o} {i}
