@@ -42,5 +42,10 @@ refuse "$A" unpack missing
 refuse "$A" pack -L 99 log
 refuse "$A" pack -L x log
 refuse "$A" frobnicate
+(umask 022; cp log private; chmod 600 private; "$A" pack -o private.aer private; "$A" unpack -o private.out private.aer)
+ls -l private.aer private.out | grep -vq '^-rw-------' && die "permissions widened"
+mkfifo fifo; "$A" pack -o killed.aer fifo & pid=$!
+exec 3> fifo; sleep 1; kill -TERM $pid; wait $pid 2>/dev/null && die "survived SIGTERM"; exec 3>&-
+[ ! -e killed.aer ] || die "published after a signal"
 ls | grep -q tmp && die "temporary file left behind"
 echo "cli: ok"
