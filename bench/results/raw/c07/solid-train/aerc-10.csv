@@ -1,0 +1,2 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+aerc-10,1,train.solid,train,solid,solid-train,79667908,4389527,30.039,26.084,373080064,0,8.124,7.143,104546304,0,1,11.1
