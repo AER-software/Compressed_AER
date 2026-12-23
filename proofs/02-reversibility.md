@@ -117,18 +117,18 @@ at most raw_len, so the frame has O(n) bytes. The remaining costs are:
 |---|---|
 | RAW, RUN, copies, checksum | O(1) per content byte |
 | LZ tables | 16384 entries per block. Four coded streams need a payload of at least 22 bytes, so raw_len >= 23: at most 713 entries per content byte |
-| CM byte | at most 9 decisions, 36 shifts, 128 compared bytes and 2N slot searches (N contexts) |
+| CM byte | at most 9 decisions, 36 shifts, 128 compared bytes in the match search, 288 in realignment, and 2N slot searches (N contexts) |
 | CM starts | at most 1 + floor((n-1)/65536), each clearing the R bytes of model memory |
 | Moving the history | at most 8 n + 2W bytes |
 
 *Starts.* The rule makes start offsets differ by at least 65536, also across RESET, and all lie below n. So clearing costs at
-most R + n R/65536. For the largest tables, R = 175.2 MiB, that is 2803 bytes per content byte.
+most R + n R/65536. For the largest tables, R = 170.1 MiB, that is 2722 bytes per content byte.
 *Moves.* The buffer holds W + S, S = max(W/4, Bmax). A move copies at most W bytes and leaves the block start at most at
 W. If the next move is caused by a block of m bytes, more than S - m bytes were produced in between, and m follow. So
 any two consecutive moves account for more than S content bytes, giving at most (2W/S) n + 2W. ∎
 
-*Measured* on a loaded machine, best of 9: clearing the largest tables took 1.7 ms, and decoding 64 KiB with every byte mixed by
-the largest model 67 ms. So a hostile frame gains more from content that always reaches the mixer, about 1 microsecond per
+*Measured* on a loaded machine, best of 9: clearing the largest tables took 1.6 ms, and decoding 64 KiB with every byte mixed by
+the largest model 74 ms. So a hostile frame gains more from content that always reaches the mixer, about 1 microsecond per
 byte, than from restarts, about 0.03. Without the distance rule a 7-byte CM block could force a clear each time, about 0.25 ms per
 content byte. Changing the table size at each start also costs an allocation, which was not measured.
 

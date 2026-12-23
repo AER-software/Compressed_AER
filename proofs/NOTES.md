@@ -8,7 +8,7 @@ Resume point. Update after every stage.
 | 2 proofs 01..04 | done | 01-counting, 02-reversibility, 03-parsing, 04-partition |
 | 3 tests/math/*.c | done | primitives.c, parsing.c, selection.c; `make test-math` exits 0 |
 | 4 05-cm.md | done | coder.c |
-| 5 update to C-0.6 | done against main 9223bd1 | 01, 02 section 2.4, 05. Recheck 5.5 (inputs, `seen`) if C-0.7 changes the context sets |
+| 5 update to C-0.9 | done against 114c708 | 02 section 2.4, 05. Open with the lead: p = 0 wording, realign to position 0, aer_encoder_memory |
 
 C-0.3 (main) resolves F1-F10; F11 is left as a performance note.
 
