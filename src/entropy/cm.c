@@ -88,7 +88,7 @@ struct aer_cm {
     uint16_t o1[65536];                  /* direct order-1 probabilities */
     uint32_t fd[65536];                  /* flag predictor deep inside a match */
     uint16_t f0[256], f1[8192], fx[NFX][1 << FXBITS];
-    int16_t fw[8 * 32][8];               /* by field state and match length */
+    int16_t fw[32 * 32][8];              /* by predicted and last byte, field state and match length */
     uint32_t tt[1 << TTBITS];            /* absolute position by skel */
 };
 
@@ -441,7 +441,7 @@ void aer_cm_reset(aer_cm *z)
     for (int i = 0; i < 256; i++) z->f0[i] = 0xc000;
     for (int i = 0; i < 8192; i++) z->f1[i] = 0xf000;
     for (int k = 0; k < NFX; k++) for (int i = 0; i < 1 << FXBITS; i++) z->fx[k][i] = 0xd000;
-    for (int i = 0; i < 8 * 32; i++) for (int k = 0; k < NFLAG; k++) z->fw[i][k] = k ? 2340 : 8192;
+    for (int i = 0; i < 32 * 32; i++) for (int k = 0; k < NFLAG; k++) z->fw[i][k] = k ? 2340 : 8192;
 }
 aer_cm *aer_cm_new(const aer_allocator *a, unsigned cfg)
 {
@@ -548,7 +548,7 @@ INL void push(aer_cm *z, regs *r, uint32_t c, uint32_t apos, const uint8_t *base
     if (z->t.word[c]) {
         r->word = str_add(r->word, c);
         r->str = r->inq ? str : r->str;
-        r->cmp = !digit || old == 256 ? 0 : r->cmp ? r->cmp : (c > old) + (c < old) * 2u;
+        r->cmp = !digit ? 0 : old == 256 || r->cmp ? r->cmp : (c > old) + (c < old) * 2u;
         r->num = digit ? r->num + 1 : 0;
         r->fptr = old != 256 && (digit || old == c) ? r->fptr + 1 : 0;
         return;
@@ -705,7 +705,7 @@ INL uint32_t code_byte(aer_cm *z, regs *r, coder *cd, const uint8_t *base, uint3
         uint16_t *a1 = z->apm1[c1 << 8 | c0], *a2 = z->apm2[(ms ? (uint32_t)(expb + 1) << 8 & 0xff00 : 0) | c0];
         int i1, i2;
         const uint32_t p1 = apm_p(a1, sf, &i1), p2 = apm_p(a2, sf, &i2);
-        const uint32_t p = (pf * 2 + p1 + p2 + 2) >> 2;  /* 1..65535 because pf is */
+        const uint32_t p = (pf + p1 + p2 * 2 + 3) >> 2;  /* 1..65535 because pf is */
 
         /* Fetch the likely successor before the bit is known; a wrong guess only costs time. */
         const int more = b != 3 && b != 7;
@@ -807,7 +807,7 @@ INL void run(aer_cm *z, coder *cd, const uint8_t *base, uint8_t *out, uint32_t l
         int c = -1, sf = 0;
         const int q = r.mptr ? base[r.mptr - bias] : -1;
         const uint32_t lb = len_bucket(r.mlen), o = r.fptr ? base[r.fptr - bias] : 256;
-        int16_t *const fw = z->fw[((o != 256 && (int)o != q) * 4u + field_state(&r, o)) * 32 + lb];
+        int16_t *const fw = z->fw[((q >= 0 ? t->word[q] : 0) * 16u + t->word[r.c4 & 255] * 8u + (o != 256 && (int)o != q) * 4u + field_state(&r, o)) * 32 + lb];
         uint32_t p = 0, mrow = 256 | r.miss << 5 | lb, msel = 1;
         uint16_t *fp[NFLAG] = {0};
         vec8 x = v_join(0, 0);

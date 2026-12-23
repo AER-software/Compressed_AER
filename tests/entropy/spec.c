@@ -1,4 +1,4 @@
-/* A second decoder for CM blocks, written from research/entropy/SPEC-CM.md and sharing no code with
+/* A second decoder for CM blocks, written from FORMAT.md section 6 and sharing no code with
    src/entropy/cm.c. Both must accept the same payloads and produce the same bytes. Plain, not fast. */
 #include "entropy/cm.h"
 #include <stdio.h>
@@ -56,7 +56,7 @@ static struct {
     u32 *TS, *TL;
     u32 A, hs, hl, c4, c8, first, col, word, word1, punct, skel, fp, num, cmp, quoted, str, key, lstart, lprev, mp, ml, ms, cool, T;
     u16 SM[20][256], A1[65536][45], A2[65536][45], O1[65536], F0[256], F1[8192], FX[6][1 << 18];
-    int W[4][2048][24], V[256][4], FW[8][32][8];
+    int W[4][2048][24], V[256][4], FW[32][32][8];
     u32 MB[4096], FD[65536], TF[1 << 14];
     int bad;
     /* block */
@@ -118,7 +118,7 @@ static void create(int cfg)
     for (int i = 0; i < 256; i++) D.F0[i] = 0xc000;
     for (int i = 0; i < 8192; i++) D.F1[i] = 0xf000;
     for (int k = 0; k < 6; k++) for (int i = 0; i < 1 << 18; i++) D.FX[k][i] = 0xd000;
-    for (int f = 0; f < 8; f++) for (int r = 0; r < 32; r++) for (int i = 0; i < 8; i++) D.FW[f][r][i] = i ? 2340 : 8192;
+    for (int f = 0; f < 32; f++) for (int r = 0; r < 32; r++) for (int i = 0; i < 8; i++) D.FW[f][r][i] = i ? 2340 : 8192;
 }
 static int wordbyte(u32 c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' || c >= 128; }
 static int digit(u32 c) { return c >= '0' && c <= '9'; }
@@ -228,7 +228,7 @@ static int mixed(int q, u32 R, u32 Q, int X)
         if (b != 3 && b != 7)
             for (int v = 0; v < 2; v++)
                 for (int j = 0; j < N; j++) { s[v][j] = slot[j][2 * node + (u32)v]; P[v][j] = D.SM[j][s[v][j]]; }
-        y = decode((u32)(2 * pf + p1 + p2 + 2) >> 2);
+        y = decode((u32)(pf + p1 + 2 * p2 + 3) >> 2);
         for (int k = 0; k < 4; k++) train(x, row[k], N + 4, (((y << 16) - sq(o[k])) * rate) >> 5);
         train(o, D.V[c0], 4, (((y << 16) - pf) * 2) >> 5);
         shift(&r1[i + (f >> 6)], y, 6); shift(&r2[i + (f >> 6)], y, 6);
@@ -282,7 +282,7 @@ static int spec_decode(int *live, const uint8_t *src, size_t len, uint8_t *buf, 
         if (!D.mp) c = mixed(-1, 0, 0, 0);
         else {
             q = at(D.mp);
-            int *FW = D.FW[(o != 256 && o != (u32)q ? 4 : 0) + field_state()][B];
+            int *FW = D.FW[(wordbyte((u32)q) ? 16 : 0) + (wordbyte(D.c4 & 255) ? 8 : 0) + (o != 256 && o != (u32)q ? 4 : 0) + field_state()][B];
             const u32 R = 256 | D.ms << 5 | B;
             if (deep) {
                 u32 *f = &D.FD[(u32)q << 8 | (D.c4 & 255)], pd = *f >> 16;
@@ -423,6 +423,12 @@ int main(int argc, char **argv)
         }
         compare(in, n, (unsigned)(round & 3) << 4 | rnd() % 3, round % 5 ? 1u << (10 + rnd() % 5) : 1u << 30,
                 round & 4 ? N : 1500, round % 7 == 0, round % 2);
+    }
+    for (int round = 0; round < 40; round++) {   /* number columns under a small window and tiny blocks */
+        u32 n = 0;
+        for (u32 line = 0; n + 60 < N; line++)
+            n += (u32)snprintf((char *)in + n, 60, "{\"id\": \"%u\", t=%08x.%u}\n", 1000 + line * 7, rnd() >> 20 * (rnd() & 1), rnd() % 1000);
+        compare(in, n, (unsigned)(round & 3) << 4, 30 + rnd() % 200, 1 + rnd() % 40, 0, 0);
     }
     printf("ok %d checks, %d spoiled payloads, %d of them valid\n", cases, bad, accepted);
     return 0;

@@ -1,6 +1,6 @@
 # CM block (type 3): working state
 
-- Codec: `src/entropy/cm.c`, `cm.h`. Normative text: `SPEC-CM.md` (proposed FORMAT.md section 6). `tests/entropy/spec.c` is a
+- Codec: `src/entropy/cm.c`, `cm.h`. Normative text: FORMAT.md section 6. `tests/entropy/spec.c` is a
   second decoder written from that text; any format change must be made in all three, and the vectors in 6.10 redone
   (build spec.c with `-DSPEC_VECTORS`).
 - Component values: `ABLATION.md`, from `ablate.py`, which patches the shipped source. Backend comparison: `BACKENDS.md`, `backends.c`.

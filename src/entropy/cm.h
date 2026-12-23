@@ -1,5 +1,5 @@
 /* Context-mixing block codec (block type 3). Same calling rules as aer_lz_* in internal.h, except that
-   the decoder needs the state object too. Normative description: research/entropy/SPEC-CM.md. */
+   the decoder needs the state object too. Normative description: FORMAT.md section 6. */
 #ifndef AER_CM_H
 #define AER_CM_H
 #include "internal.h"

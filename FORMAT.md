@@ -1,4 +1,4 @@
-# .aer format, draft 0.4 (contract C-0.4)
+# .aer format, draft 0.5 (contract C-0.5)
 
 Experimental. Any change bumps the draft number here.
 
@@ -166,7 +166,7 @@ next free number if the triple is new:
     c = min(c, h);  o = min(o, h)
     successor: n_y = c, n_(1-y) = o, last = y if c and o are both nonzero, else 0
 
-There are 171 states. The initial probability of a state is ip = (2*n1 + 1) * 65536 / (2*(n0 + n1) + 2).
+There are 171 states. The initial probability of a state is ip = (6*n1 + 1) * 65536 / (6*(n0 + n1) + 2).
 
 ### 6.3 Arithmetic decoder
 
@@ -181,7 +181,7 @@ probability of a 1 in units of 2^-16:
 
 *End of block.* After raw_len bytes let k be the smallest number in 0..4 for which some multiple t of
 2^(32-8k) satisfies x1 <= t <= x2, and take the smallest such t. The payload is valid if and only if all code
-bytes were consumed, V = 4 - k, and x = t; otherwise it is CORRUPT. (An encoder writes a byte of x1 >> 24 each
+bytes were consumed, V = 4 - k, x = t, and no mixed byte was ruled out by its flag (6.7); otherwise it is CORRUPT. (An encoder writes a byte of x1 >> 24 each
 time the loop above runs, and finally the k high bytes of t. So each content has one valid payload for given
 cfg, thr and preceding state.)
 
@@ -202,15 +202,39 @@ All registers are 0 initially. Let G = 0x2F0B4C47. A byte is a *word byte* if it
     hs = hs * (G << 6) + c + 1;   hl = hl * (G << 2) + c + 1
     c8 = c8 << 8 | c4 >> 24;      c4 = c4 << 8 | c
     if col < 4: first = first << 8 | c
-    if c is space or tab, and indent = col: indent = indent + 1
     col = col + 1
     if c is a word byte: word = (word + c + 1) * G
     else:
-        if word != 0: word2 = word1; word1 = word; word = 0
+        if word != 0: word1 = word; word = 0
         punct = (punct + c + 1) * 0x3D4D51CB
-        if c = 10: lprev = lstart; lstart = A + 1; col = punct = indent = first = 0
+        if c = 10: lprev = lstart; lstart = A + 1; col = punct = first = 0
+    update the field pointer (below)
 
 c1 below is c4 & 255.
+
+**Field pointer.** `fp` is a position in an earlier line that is alike up to numbers (0 = none), kept by a table TF of 2^14
+positions, all 0. `num` counts the digits of the current number, `cmp` is 1 or 2 once it is known to be above or below the old
+one, `skel` is a hash of the line, `quoted`, `str` and `key` follow strings. "Digit" here means 0..9, or a letter a..f or A..F
+if num > 0. After the byte c at position A, using at(fp) as the old byte:
+
+    if c = '"': quoted = 1 - quoted; if quoted = 1: str = 0
+    else if quoted = 1: str = (str + c + 1) * G
+    else if c = ':': key = str
+    if c is a digit:
+        if fp != 0: { if cmp = 0: cmp = 1 if c > at(fp), 2 if c < at(fp), else 0;  fp = fp + 1 }
+        if num = 0: skel = (skel + 49) * G
+        num = num + 1
+    else:
+        num = cmp = 0;  skel = (skel + c + 1) * G
+        if c = 10: skel = quoted = str = key = 0
+        if c is a word byte: fp = fp + 1 if fp != 0 and at(fp) = c, else 0
+        else: e = TF[(skel * 0x9E3779B1) >> 18];  TF[same index] = A + 1
+              fp = e if e != 0 and e is visible before A + 1, else 0
+
+At the start of each block, if fp is not 0 and not visible before the block's first byte, fp = 0. Before a byte is decoded,
+o = at(fp), or 256 if fp = 0, and the *field state* is
+
+    fs = 2 if num > 0 and cmp > 0;  1 if num > 0 and cmp = 0;  3 if num = 0 and o is one of the bytes 0..9 in ASCII;  0 otherwise
 
 ### 6.6 Match and flag
 
@@ -235,20 +259,21 @@ Otherwise q = at(mp). Let B = bucket(ml):
 **4a.** If deep: f = FD[q << 8 | c1], p = f >> 16, plus 1 if p < 65535. hit = decode(p), then count(f, hit). If hit
 the byte is q; otherwise it is mixed with R = 256 | ms << 5 | B, Q = 1, X = 0.
 
-**4b.** Otherwise there are seven flag predictors (16-bit):
+**4b.** Otherwise there are eight flag predictors (16-bit). `wb(c)` is 1 for a word byte, else 0:
 
     F[0] = F0[ms << 5 | B]
     F[1] = F1[B << 8 | q]
-    F[2+i] = FX[i][(v[i] * 0x2C1B3C6D + q * 0x297A2D39) >> 14],  i = 0..4,
-             v = (c4 << 16, word, c4, punct, c4 << 8)
-    x[i] = st(F[i]);  sf = dot(x, FW[B]);  p = sq(sf)
+    F[2+i] = FX[i][(v[i] * 0x2C1B3C6D + q * 0x297A2D39) >> 14],  i = 0..5,
+             v = (c4 << 16, word, c4, punct, c4 << 8, o | min(col, 255) << 9 | cmp << 20)
+    D = 16*wb(q) + 8*wb(c1) + 4*(o != 256 and o != q) + fs
+    x[i] = st(F[i]);  sf = dot(x, FW[32*D + B]);  p = sq(sf)
 
 If p >= 256*thr: hit = decode(p). If hit the byte is q, else it is mixed with R = 256 | ms << 5 | B, Q = 1, X = 0.
 If p < 256*thr nothing is decoded here, and the byte is mixed with
 R = (sf + 2816) >> 5, Q = 2 + ((sf + 2816) >> 7), X = sf.
 
 **5.** With c the decoded byte, if mp != 0, let hit = (c = q). If not deep: shift(F[i], hit, r) with r = 6 for i < 2 and 4 for the
-others, and train(x, FW[B], (((hit << 16) - p) * 6) >> 5). These use the values read in 4b. In either case:
+others, and train(x, FW[32*D + B], (((hit << 16) - p) * 6) >> 5). These use the values read in 4b. In either case:
 
     mp = mp + 1
     if hit:  ml = min(ml + 1, 65535);  if cool > 0: cool = cool - 1;  else if ms > 0: ms = ms - 1, cool = 16
@@ -259,7 +284,8 @@ others, and train(x, FW[B], (((hit << 16) - p) * 6) >> 5). These use the values 
 
 ### 6.7 Mixed byte: contexts and slots
 
-Inputs: q (or none), and R, Q, X if there is a q. T counts mixed bytes, starting at 0 and stopping at 2^30.
+Inputs: q (or none), and R, Q, X if there is a q. If hit was decoded as 0 in 4a or 4b and the mixed byte turns out to be q, the
+payload is CORRUPT. T counts mixed bytes, starting at 0 and stopping at 2^30.
 rate = 7 + max(0, 8 - (T >> 12)), then T = T + 1.
 
 *Byte above.* U = lprev + col. above = at(U) if lprev != 0, lstart - lprev > col and U is visible before A; otherwise 0.
@@ -269,31 +295,36 @@ Context i has a pair (v, u):
 
 | i | v | u | i | v | u |
 |--:|---|---|--:|---|---|
-| 0 | c1 | 0 | 10 | first | word*3 + c1 |
-| 1 | c4 & 0xffff | 0 | 11 | 0 | 0 |
-| 2 | c4 & 0xffffff | 0 | 12 | c4 | c8 & 255 |
-| 3 | above << 8 \| c1 | above1 | 13 | c4 | c8 |
-| 4 | above << 16 \| col' | 0 | 14 | indent << 8 \| c1 | word |
-| 5 | c4 | 0 | 15 | word + first*5 | c1 |
-| 6 | c4 | c8 & 0xffff | 16 | word*3 + word1 | word2*5 + c1 |
-| 7 | word | c1 | 17 | c4 & 0xff00ff00 | 0 |
-| 8 | word*3 + word1 | c1 | 18 | above << 24 \| (c4 & 0xffff) | above1 |
-| 9 | punct | c1 \| above << 8 | 19 | punct | word |
+| 0 | c4 & 0xffff | 0 | 11 | fs != 0 ? dv : punct | fs != 0 ? du : c1 \| above << 8 |
+| 1 | c4 & 0xffffff | 0 | 12 | first | word*3 + c1 |
+| 2 | word | c1 | 13 | num | c1 if it is one of 0..9 in ASCII, else 0 |
+| 3 | fs != 0 ? dv : key | fs != 0 ? du : word*3 + c1 | 14 | 0 | 0 |
+| 4 | above << 16 \| col' | 0 | 15 | c4 & 0xff00ff00 | 0 |
+| 5 | above << 8 \| c1 | above1 | 16 | above << 24 \| (c4 & 0xffff) | above1 |
+| 6 | c4 | 0 | 17 | punct | word |
+| 7 | c4 | c8 & 0xffff | 18 | dv | du |
+| 8 | word*3 + word1 | c1 | 19 | key | str |
+| 9 | punct | c1 \| above << 8 | 20 | o << 16 \| q' | cmp |
+| 10 | q' << 8 \| c1 | ms | | | |
 
 | model M | contexts, in this order | N |
 |--:|---|--:|
-| 0 | 1, 5, 7, 9 | 4 |
-| 1 | 1, 2, 5, 7, 8, 9, 10, 11 | 8 |
-| 2 | 0..11 | 12 |
-| 3 | 0..19 | 20 |
+| 0 | 0, 2, 6, 11 | 4 |
+| 1 | 0, 1, 2, 3, 6, 8, 9, 10 | 8 |
+| 2 | 0, 1, 2, 3, 4, 6, 7, 8, 9, 10, 12, 13 | 12 |
+| 3 | 0..10, 12..20 | 20 |
 
     mix(h):  h = h ^ (h >> 15);  h = h * 0x9E3779B1;  result h ^ (h >> 13)
     h = mix(v * 0x2C1B3C6D + (u + i * 0x01000193) * 0x297A2D39)
 
+where q' = q, or 256 if there is none; o1 = at(fp + 1) if fp != 0 and fp + 1 is visible before A, else 0; and
+
+    (dv, du) = (o << 8 | o1,  2^31 | cmp << 8 | (num > 0))
+
 For the second nibble (b = 4), with c0 the 1 followed by the four bits decoded so far, m = mix(h + c0 * 0x9E3779B1) and
 
-    h = m                                              for i < 5
-    h = ((h ^ 1024) & ~1023) | (m & 1023)              for i >= 5
+    h = m                                              for i < 4, and for every i if M = 3
+    h = ((h ^ 1024) & ~1023) | (m & 1023)              otherwise
 
 *Slots.* The slot memory is 2^(H-6) lines of four slots of 16 bytes: a check byte and the states of 15 nodes.
 find(h): line = (h >> 10) mod 2^(H-6), chk = h & 255, f = (h >> 8) & 3. Look at slots f, f^1, f^2, f^3 in this order. Take
@@ -322,14 +353,14 @@ next bit of q, Z = MB[8R + b], a = st(Z >> 16). Inputs, all signed:
 
 **2.** Four weight rows, and one for the second layer:
 
-    W[0][c0]    W[1][8*(expected ? Q : 0) + b]    W[2][8*c1 + b]    W[3][8*seen + b]    V[c0]
+    W[0][256*fs + c0]    W[1][8*(expected ? Q : 0) + b]    W[2][8*c1 + b]    W[3][8*(21*fs + seen) + b]    V[c0]
     o[k] = dot(x, row k), k = 0..3;   g = dot(o, V[c0]);   pf = sq(g)
 
 **3.** Two maps of rows of 45 values, interpolated: A1 row c1 << 8 | c0; A2 row E << 8 | c0, where
 E = (q + 1) & 255 if expected, else 0. With t = g + 2816, i = t >> 7, f = t & 127:
 
     pk = (row[i] * (128 - f) + row[i+1] * f) >> 7
-    p = (2*pf + p1 + p2 + 2) >> 2
+    p = (pf + p1 + 2*p2 + 3) >> 2
 
 **4.** y = decode(p).
 
@@ -349,19 +380,20 @@ Slots, TS, TL, and all registers, ms, ml, mp, cool, T: 0.
 | element | entries | value |
 |---|---|---|
 | SM | N x states | ip of the state |
-| W | 256, 64, 2048, 21 rows of N+4 | 4096 |
+| W | 1024, 64, 2048, 672 rows of N+4 | 3700 for the N contexts, then 6000, 1400, 3700, 2000 |
 | V | 256 rows of 4 | 4096 |
 | A1, A2 | 65536 rows of 45 | sq(128*(j - 22)) for j < 44, sq(2815) for j = 44 |
 | MB | 4096 | 0x80000000 |
 | O1 | 65536 | 0x8000 |
 | FD | 65536 | 0xff000000 |
 | F0 | 256 | 0xc000 |
-| F1, FX | 8192, 5 x 2^18 | 0xf000 |
-| FW | 32 rows of 7 | 8192 for i = 0, else 2340 |
+| F1 | 8192 | 0xf000 |
+| FX | 6 x 2^18 | 0xd000 |
+| FW | 1024 rows of 8 | 8192 for i = 0, else 2340 |
 
 ### 6.10 Bounds and check values
 
-Every index above is in range for every input, so a decoder needs no checks other than those of 6.1 and 6.3. Work per
+Every index above is in range for every input, so a decoder needs no checks other than those of 6.1, 6.3 and 6.7. Work per
 byte is bounded: at most 8 + 1 calls of decode, 128 byte comparisons in `try` and 2N find calls. Intermediate values fit
 32 signed bits except where 64 bits are stated.
 
@@ -374,8 +406,8 @@ byte is bounded: at most 8 + 1 calls of decode, 128 byte comparisons in `try` an
 *Vector 1.* The 68 bytes `for (i = 0; i < 9; i++) a[i] = 0;\nfor (i = 0; i < 9; i++) b[i] = 1;\n` (`\n` = byte 10) as the first
 block with cfg 0x10 and thr 242 have the payload
 
-    10 f2 ae 61 a6 97 c0 b6 82 75 d6 6f 03 70 57 7b f7 75 88 21 cc 22 99 2f
-    53 2d d3 ef 15 63 32 d9 67
+    10 f2 a3 f0 5d d4 c3 77 14 7e d4 1e 14 18 3f 26 75 b5 1d f9 ff d3 c1 dc
+    1c c0 78 f6 0a ba 6d 9b 5c b4 9f
 
 *Vectors 2-5.* Content of 100000 bytes d[0..99999]: v = 1; for each i: v = v * 1103515245 + 12345, r = v >> 16; if i < 1000 or
 r mod 200 = 0, d[i] = 10 if r mod 11 = 0, else 32 + r mod 64; otherwise d[i] = d[i - 1000 + 7*((i / 5000) mod 3)].
@@ -383,14 +415,14 @@ XXH64 of the content is 18159da9f9bcf0dd. As one block with thr 242:
 
 | cfg | payload bytes | XXH64 of the payload |
 |---|--:|---|
-| 0x02 | 1999 | 366aef09fc792c6b |
-| 0x12 | 1942 | 35c23741a9a5fb71 |
-| 0x22 | 1962 | a351e0fb95fb3fda |
-| 0x32 | 2019 | c8ade2a9881630da |
+| 0x02 | 1992 | fa23e5505502a41b |
+| 0x12 | 1993 | 3f7aad6143a290d9 |
+| 0x22 | 1983 | 7e09c58aea00b188 |
+| 0x32 | 1972 | 5a24d59c98d831a6 |
 
-Memory of the reference decoder: 14.6 MiB + 2^H + 2^(K+3) bytes, that is 14.8 MiB for S = 0, 62.6 for S = 8, 110.6 for
-S = 10 and 174.6 for S = 11, besides the history window. An encoder should not use S = 11 with W = 2^27 if the total is to
-stay below 256 MiB: it needs 302.6 MiB.
+Memory of our decoder: 15.2 MiB + 2^H + 2^(K+3) bytes, that is 15.4 MiB for S = 0, 63.2 for S = 8, 111.2 for
+S = 10 and 175.2 for S = 11, besides the history window. An encoder should not use S = 11 with W = 2^27 if the total is to
+stay below 256 MiB: it needs 303.2 MiB.
 
 ## 7. Test-vector convention
 
