@@ -1,0 +1,9 @@
+# Codecs of the final evaluation (bench/PROTOCOL.md, "Final evaluation", item 1, plus two for context).
+aerc-10|1|{b}/aerc pack -L 10 -o {o} {i}|{b}/aerc unpack -o {o} {i}
+xz-lc4-d64m|1|xz -T1 -c --lzma2=preset=9e,lc=4,pb=0,dict=64MiB,nice=273 < >|xz -T1 -dc < >
+aerc-11|1|{b}/aerc pack -L 11 -o {o} {i}|{b}/aerc unpack -o {o} {i}
+aerc-9|1|{b}/aerc pack -L 9 -o {o} {i}|{b}/aerc unpack -o {o} {i}
+aerc-1|1|{b}/aerc pack -L 1 -o {o} {i}|{b}/aerc unpack -o {o} {i}
+kanzi-lzp-tpaq|1|{b}/kanzi -c -i {i} -o {o} -f -j 1 -v 0 -t TEXT+UTF+LZP -e TPAQ -b 32m|{b}/kanzi -d -i {i} -o {o} -f -j 1 -v 0
+zstd-19|1|zstd --single-thread -19 -q -f {i} -o {o}|zstd -d -q -f {i} -o {o}
+brotli-11|1|brotli -q 11 -w 24 -f -o {o} {i}|brotli -d -f -o {o} {i}
