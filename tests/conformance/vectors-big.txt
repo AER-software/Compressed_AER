@@ -47,7 +47,7 @@ block RL cm 100000
 out:spec
 {
 cm 0x02 242
-expect 1992 fa23e5505502a41b
+expect 1931 73e14d66f1ac8f2a
 }
 checksum
 
@@ -57,7 +57,7 @@ block RL cm 100000
 out:spec
 {
 cm 0x12 242
-expect 1993 3f7aad6143a290d9
+expect 1935 3f9b14106035f37e
 }
 checksum
 
@@ -67,7 +67,7 @@ block RL cm 100000
 out:spec
 {
 cm 0x22 242
-expect 1983 7e09c58aea00b188
+expect 1927 0f31a4530a555854
 }
 checksum
 
@@ -77,7 +77,7 @@ block RL cm 100000
 out:spec
 {
 cm 0x32 242
-expect 1972 5a24d59c98d831a6
+expect 1917 47855502e46dbf27
 }
 checksum
 
