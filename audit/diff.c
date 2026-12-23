@@ -94,7 +94,8 @@ int main(int argc, char **argv) {
             CHECK(aer_read_block_info(y + at, len - at, &bi) == AER_OK);
             at += bi.header_size + bi.payload_len; raw += bi.raw_len; K++; blocks[bi.type]++; resets += (uint64_t)bi.reset;
             since = bi.reset ? 1 : since + 1;
-            CHECK(!p.reset_blocks || since <= p.reset_blocks);
+            { size_t b = p.block_size ? p.block_size : bi.raw_len, least = p.level >= 10 && b ? (65535 + b) / b : 0;   /* aer.h: 64 KiB between CM restarts */
+              CHECK(!p.reset_blocks || since <= (p.reset_blocks > least ? p.reset_blocks : least)); }
         } while (!bi.last);
         CHECK(raw == n && at + (p.checksum ? 4u : 0u) == len && len <= n + 21 + 5 * K);
         slides += n >> fi.window_log;
