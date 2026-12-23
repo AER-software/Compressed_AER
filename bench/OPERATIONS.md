@@ -58,8 +58,8 @@ Break-even Mbit/s: the row's codec restores faster than the column's below this 
 - **For one restore, level 10 pays off only on very slow links.** On a P-core it beats xz below 0.8 Mbit/s and zstd -19 below 1.0. At 100 Mbit/s it takes
   15 s against 1.2 s for xz. Its case is storage, or many transfers per decode, not restore speed.
 - Level 11 beats level 10 only below 0.2 Mbit/s.
-- Level 9 sits with brotli and zstd: smaller than zstd -19, larger than xz and brotli-11, decode about 3x cheaper than xz. From 10 Mbit/s up those three
-  are within 6% of each other at 10 and 100 Mbit/s, so the choice among them is not a restore-time question.
+- Level 9 sits with brotli and zstd: smaller than zstd -19, larger than xz and brotli-11, decode about 3x cheaper than xz. At 10 and 100 Mbit/s those three
+  are within 5% of each other, so the choice among them is not a restore-time question.
 - The P-core table has no aerc level 1 or 9: no such run exists. Its aerc rows come from revision 1c56245, with identical total sizes.
 
 ## Time to first output byte
@@ -155,7 +155,7 @@ All full files round-tripped, and 20 random groups per aerc file were decoded al
 - Decoded amplification depends on block size, not codec: about 9x at 64 KiB and 500x at 4 MiB for 4 KiB reads. Density only lowers bytes read.
 - Level 9 splits blocks by content, so above 64 KiB its groups stay small (5x read, 15x decoded on caddy) whatever B is; it pays with a larger file.
 - Level 10 at 64 KiB groups is smaller than xz and zstd at the same size on all three files, but every decoded byte costs mixer time: the same
-  amplification is roughly 30–100x more CPU than for the others.
+  amplification is roughly 33–125x more decode CPU than for the others (E-core val totals).
 - Small groups cost density: level 10 on hermes grows from 634,017 at 4 MiB to 1,772,712 at 64 KiB (2.8x).
 
 **Not tested:** real networks, disks or cold caches; seek with an actual index; files other than these three for first byte and access.
