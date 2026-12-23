@@ -17,3 +17,4 @@
   repeated with -m 5000000000: both levels identical, finding 17).
 - **Holdout unsealed 2026-12-23 21:43** after 17 of 17 hashes matched. It is used from now on. Every file is its own project; neutral ids p01..p18.
 - Size run: 21:44, output scratch/i/eval/final/{holdout,solid-holdout}, log eval/size.log. Then keep, then time. NEVER run stage size again.
+- Size run done 22:11, rows committed in bench/results/raw/holdout/{files,solid}. Next: keep (z/), then time.

@@ -1,0 +1,2 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+xz-lc4-d64m,1,holdout.solid,all,solid,solid-holdout,144958380,9957020,82.346,73.347,603406336,0,0.694,0.653,68829184,0,1,11.5
