@@ -26,6 +26,9 @@ tar cf - project | ./build/aerc pack > project.tar.aer
 | 9 | near `zstd -19` in size | hundreds of MiB/s |
 | 1 | live streams | 685 MiB/s |
 
+The decode limit of level 10 holds for a set of files together, on an M2 Pro at moderate load; single files may need more, and a busy machine takes longer.
+`unpack` and `test` refuse more than 4 GiB of output unless told otherwise, for example `-m 100000000000`; `pack` does not warn about it.
+
 Level 10 is for storage. If a file is restored often or over a fast link, xz, zstd or level 9 give it back sooner (bench/OPERATIONS.md).
 
 From C: `include/aer.h`, link `build/libaer.a`; `examples/api.c` shows one-shot encoding and streaming decoding with limits. Set `aer_limits` for untrusted input.

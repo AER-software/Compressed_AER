@@ -1,11 +1,11 @@
 id,owner,session,branch,state,evidence,next
-A,math,t-1797952295-4,a-math,done,proofs/ tests/math,check proofs/05 against the frozen contract
+A,math,t-1797952295-4,a-math,done,proofs/ tests/math,
 B,benchmark,t-1797952152-2,b-bench,done,bench/ manifests/ references.csv,
 C,scalar LZ,t-1797952295-5,c-lz,done,src/lz tests/lz,
-D,reference decoder,t-1797952295-6,d-ref,active,reference/ tests/conformance,contract C-0.8
+D,reference decoder,t-1797952295-6,d-ref,done,reference/ tests/conformance,
 E,spacecraft,t-1797952152-3,e-space,done,research/space,
-F,entropy and CM,t-1797952295-7,f-cm,active,src/entropy research/entropy,wave 4 (modelling)
+F,entropy and CM,t-1797952295-7,f-cm,done,src/entropy research/entropy,
 G,structure,t-1797957309-8,g-struct,done,research/structure,
 H,performance,t-1797976763-10,h-perf,done,research/perf,
-I,audit,t-1797978263-11,i-audit,waiting,audit/PHASE1.md,phase 2 after the freeze
-L,lead framing and CLI,t-1797952012-c3f5a8,main,active,src/aer.c src/cli.c,freeze and handoff
+I,audit,t-1797978263-11,i-audit,done,audit/FINAL.md,
+L,lead framing and CLI,t-1797952012-c3f5a8,main,done,DECISION.md STATUS.md,
