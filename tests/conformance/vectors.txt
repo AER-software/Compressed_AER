@@ -541,28 +541,6 @@ cm 0x31 220
 }
 checksum
 
-vec cm-reset-new-cfg
-frame 3 12 300
-block R cm 100
-out:rand 25 1
-out:copy 25 75
-{
-cm 0x12 230
-}
-block R cm 100
-out:copy 100 100
-{
-cm 0x21 230
-}
-block R raw 20
-+copy 100 20
-block L cm 80             # first CM block after a RESET on a RAW block
-out:copy 100 80
-{
-cm 0x10 230
-}
-checksum
-
 vec cm-window             # W = 1024, period 1030: the match is lost at every block start
 frame 3 10 4000
 block R cm 1000
@@ -2128,17 +2106,20 @@ cm 0x11 242
 
 vec bad-cm-reset-state    # the second block is coded as if its RESET had not cleared the state
 err CORRUPT
-frame 0 16
+frame 0 17
 block R cm 90
 out:rand 20 6
 out:copy 20 70
 {
 cm 0x10 242
 }
+block . run 65446
+hex 00
+out:fill 65446 0
 block . cm 90
 cut 2
 hex 8b 5a                 # the same block header with RESET and LAST
-out:copy 90 90
+out:copy 65536 90
 {
 cm 0x10 242
 }
@@ -2165,4 +2146,45 @@ block L cm 50
 out:fill 50 0x41
 {
 cm-ruled-out 0x10 128
+}
+
+# Restart distance: states created 65535 bytes apart. The valid counterparts are in vectors-big.txt.
+vec bad-cm-restart-65535
+err CORRUPT
+frame 0 17
+block R cm 90
+out:rand 20 6
+out:copy 20 70
+{
+cm 0x10 242
+}
+block . run 65445
+hex 00
+out:fill 65445 0
+block RL cm 90
+out:rand 20 6
+out:copy 20 70
+{
+cm 0x10 242
+}
+
+vec bad-cm-restart-over-reset   # a RESET whose blocks are not CM does not end the distance
+err CORRUPT
+frame 0 17
+block R cm 90
+out:rand 20 6
+out:copy 20 70
+{
+cm 0x10 242
+}
+block R run 65440
+hex 00
+out:fill 65440 0
+block R raw 5
++str abcde
+block L cm 90
+out:rand 20 6
+out:copy 20 70
+{
+cm 0x10 242
 }

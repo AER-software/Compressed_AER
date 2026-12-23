@@ -302,7 +302,8 @@ static err decode_lz(input *payload, uint32_t raw_len, size_t lo, bytes *out)
 /* ---------- section 6: context mixing ---------- */
 
 /* Values a revision of the draft may change are gathered here and in cm_contexts. */
-enum { CM_CONTEXTS = 20, CM_NUMBERS = 21, CM_FLAGS = 8, CM_MAX_S = 11, CM_ROW = 45, CM_STATES = 171, CM_DEEP = 512 };
+enum { CM_CONTEXTS = 20, CM_NUMBERS = 21, CM_FLAGS = 8, CM_MAX_S = 11, CM_ROW = 45, CM_STATES = 171, CM_DEEP = 512,
+       CM_RESTART = 65536 };
 static const uint8_t cm_model[4][1 + CM_CONTEXTS] = {     /* N, then the contexts in order */
     { 4,  0, 2, 6, 11 },
     { 8,  0, 1, 2, 3, 6, 8, 9, 10 },
@@ -878,13 +879,18 @@ static void cm_start_block(cm *m, const uint8_t *content, size_t at, size_t lo)
     if (m->fp != 0 && !visible(m, m->fp)) m->fp = 0;
 }
 
-static err decode_cm(input *payload, uint32_t raw_len, size_t lo, bytes *out, cm **state)
+/* A new state may not begin before content byte *earliest (6.1, restart distance). */
+static err decode_cm(input *payload, uint32_t raw_len, size_t lo, bytes *out, cm **state, uint64_t *earliest)
 {
     REQUIRE(payload->n >= 2, CORRUPT);
     const unsigned cfg = payload->p[0], thr = payload->p[1];
     REQUIRE((cfg & 15) <= CM_MAX_S && cfg >> 6 == 0, CORRUPT);
     REQUIRE(!*state || (*state)->cfg == cfg, CORRUPT);
-    if (!*state) *state = cm_new(cfg, out->n);
+    if (!*state) {
+        REQUIRE(out->n >= *earliest, CORRUPT);
+        *earliest = (uint64_t)out->n + CM_RESTART;
+        *state = cm_new(cfg, out->n);
+    }
     REQUIRE(*state, NOMEM);
 
     cm *m = *state;
@@ -946,6 +952,7 @@ static err decode_blocks(input *in, uint64_t max_output, bytes *out, cm **model)
     const size_t window = (size_t)1 << h.wlog;
     const uint64_t block_max = window < (1u << 24) ? window : 1u << 24;
     size_t reset_at = 0;
+    uint64_t cm_earliest = 0;
 
     for (int first = 1, last = 0; !last; first = 0) {
         uint8_t tag, value;
@@ -996,7 +1003,7 @@ static err decode_blocks(input *in, uint64_t max_output, bytes *out, cm **model)
             TRY(get_span(in, comp_len, &payload));
             TRY(reserve(out, raw_len));
             if (type == 2) TRY(decode_lz(&payload, (uint32_t)raw_len, lo, out));
-            else TRY(decode_cm(&payload, (uint32_t)raw_len, lo, out, model));
+            else TRY(decode_cm(&payload, (uint32_t)raw_len, lo, out, model, &cm_earliest));
             break;
         }
     }

@@ -99,13 +99,15 @@ if [ "$aerc" != - ] && [ "$ref" != - ]; then
     round_trips "$tmp/r3" -L 1 &
     round_trips "$tmp/r4" -L 5 &
     wait
-    # The last two use small blocks, so that model state and history cross blocks and RESETs.
+    # From r7 on small blocks, so that model state and history cross blocks and RESETs; r9 restarts CM
+    # after the smallest distance allowed.
     round_trips "$tmp/r5" -L 9 &
     round_trips "$tmp/r6" -L 11 &
     round_trips "$tmp/r7" -L 5 -w 12 -b 4096 -r 3 &
     round_trips "$tmp/r8" -L 11 -w 12 -b 4096 -r 3 &
+    round_trips "$tmp/r9" -L 11 -w 12 -b 4096 -r 16 &
     wait
-    for d in "$tmp"/r[1-8]; do
+    for d in "$tmp"/r[1-9]; do
         checks=$((checks + files))
         [ -e "$d/done" ] || fail "round trips in $d did not finish"
         while read -r line; do fail "$line"; done < "$d/log"
