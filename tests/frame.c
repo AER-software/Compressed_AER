@@ -10,7 +10,7 @@ static uint32_t seed = 1;
 static uint32_t rnd(void) { seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5; return seed; }
 
 enum { MAXN = 300000 };
-static uint8_t x[MAXN], y[MAXN + 4096], w[MAXN + 1];
+static uint8_t x[MAXN], y[MAXN + 4096], w[MAXN + 1], v0[MAXN + 4096];
 static unsigned long checks;
 
 static void fill(int kind, size_t n) {
@@ -91,6 +91,10 @@ static void round_trips(void) {
                     CHECK(m == n && used == z && !memcmp(x, w, n));
                     checks++;
                     stream_decode(z, n, n < 100 ? 4 : 7000);
+                    p.content_size = n;                 /* how the input is cut must not change the frame */
+                    memcpy(v0, y, z);
+                    CHECK(stream_encode(n, &p, n < 100 ? 4 : 7000) == z && !memcmp(v0, y, z));
+                    p.content_size = UINT64_MAX;
                     z = stream_encode(n, &p, n < 100 ? 4 : 7000);
                     stream_decode(z, n, 100000);
                 }

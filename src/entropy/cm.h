@@ -21,11 +21,12 @@ void aer_cm_slide(aer_cm *z, uint32_t delta);
 void aer_cm_threshold(aer_cm *z, unsigned thr);
 
 /* Planning. The match stage depends on neither model nor threshold, so one cheap pass (arguments as for
-   encode) counts exactly how many bytes every choice would send to the mixer. choose then takes the
-   strongest model and highest threshold whose decode-cost estimate is within `cycles` for everything
-   probed; it returns 0 if even the fastest choice exceeds it. aer_cm_model applies the model and resets. */
+   encode) counts exactly how many bytes of that block every choice would send to the mixer. An object used
+   only for probing can run ahead of the encoder. choose then takes the strongest model (or keeps
+   *model if `fixed`) and highest threshold whose decode-cost estimate for the probed bytes is within `cycles`; it
+   returns 0 with the fastest choice if that exceeds it too. aer_cm_model applies the model and resets. */
 void aer_cm_probe(aer_cm *z, const uint8_t *base, uint32_t lo, uint32_t start, uint32_t end);
-int aer_cm_choose(const aer_cm *z, uint64_t cycles, unsigned *model, unsigned *thr);
+int aer_cm_choose(const aer_cm *z, uint64_t cycles, int fixed, unsigned *model, unsigned *thr);
 int aer_cm_model(aer_cm *z, unsigned model);
 /* Bytes coded by flag alone and by the mixer since the last reset, and the decode-cost estimate for them. */
 void aer_cm_counts(const aer_cm *z, uint64_t *flagged, uint64_t *mixed);

@@ -7,20 +7,44 @@
 - `cmtest.c`: driver. `full.sh LABEL DIR`: verified runs against rivals (`scratch/f/base3.txt`). `cost.sh`: cycles per flagged and mixed byte.
   `prof.sh`: profile by source line.
 
-## Results (payload + 8 bytes per 16 MiB block; decoded and compared)
+## Planner (level 10, `cm_plan` in src/aer.c)
 
-| set | bytes in | model 1, thr 242 | planner, 300 cycles/byte | best rival |
-|---|--:|--:|--:|--:|
-| train (tuned on) | 79,667,908 | 4,108,143 | 4,330,748 (prototype) | bzip3 5,432,700 |
-| val (confirm only) | 107,323,298 | 5,713,065 | 5,918,547 | xz lc4 128m 7,163,948 |
+- The encoder waits until its history buffer is full (window + a quarter, 160 MiB at most, or the whole input), counts with a probe-only model
+  how many bytes each threshold sends to the mixer, and takes one model, table size and threshold for all of it. Input beyond the buffer keeps
+  model and tables and gets an exact threshold per block, against the budget granted so far minus the estimated spend.
+- Costs: 106 cycles per flagged byte, 1400 / 1670 / 2060 / 2690 per mixed byte (quiet average + 15%).
+- Input over 16 MiB costs more than that. `aerc test`, load 10-15, few runs: +23% with 64 MiB tables, +11% with 8 MiB, +4% with 4 MiB on
+  train.solid, about 0 on an easier 48 MB mix. The budget is cut to 74 / 82 / 88% for these table sizes.
+- If the threshold would fall below 120 on such input, 8 MiB and then 4 MiB tables are used. Measured on train.solid, as bytes and share of the limit:
+  64 MiB, thr 0: 4,276,936, 0.96-1.03; 8 MiB, thr 160: 4,249,154, 0.95; 4 MiB, thr 122: 4,330,767, 0.87.
+  On single files (lua.tar, requests.log) smaller tables lost 0.7-1.5% and saved no time, so they are not used there.
+- Not built: LZ blocks for stretches that are nearly all mixed. Estimated about 1% smaller than small tables at equal time on train.solid
+  (`scratch/f/wave2/lp.py`), for a second encoder state and a choice per MiB.
+
+## Results of `aerc pack` (complete files, decoded and compared)
+
+`bench/run.sh`, one job at a time, load 11-13, one run each. Ratio = decode CPU / (0.25 s per file + 95.37 ns per byte).
+
+| set | level 10 bytes | decode s | ratio | ns/B | level 11 bytes | ratio |
+|---|--:|--:|--:|--:|--:|--:|
+| train | 4,091,880 | 12.38 | 1.045 | 155.4 | 3,893,209 | 1.564 |
+| val (confirm only) | 5,735,540 | 13.46 | 0.946 | 125.4 | 5,477,102 | 1.610 |
+| solid-train | 4,330,767 | 9.57 | 1.220 | 120.1 | 3,800,097 | 2.437 |
+| solid-val (confirm only) | 5,974,253 | 10.84 | **1.033** | 101.0 | 5,427,619 | 2.328 |
+
+**The time target is not met.** Before this planner solid-val took 14.38 s (1.37) for 5,664,207 bytes.
+
+**These times are not repeatable on this machine.** The same solid-train frame, always 61.0 G instructions, gave ratios of 0.87, 0.97, 1.06-1.15
+and 1.22 within 40 minutes (22 to 26 G cycles, clock 2.9 to 3.2 GHz); train gave 0.86, 0.89 and 1.05 for identical bytes. `test` and `unpack`
+cost the same. Only interleaved runs compare: on solid-train the new planner takes 0.69 of the old one's time (7.64 against 11.07 s).
+The large-input factors above were fitted in one of the faster spells, so they are probably too low for a loaded machine. They were not changed after val was seen.
 
 ## Open
 
-- **Decode time misses the target.** 10 s per 100 MiB is about 300 cycles/byte. Val: 518 cycles (172 ns) at thr 242, 396 (129 ns)
-  with the planner, on a loaded machine. A mixed byte costs about 2000 cycles, so a file with more than about 13% mixed bytes cannot
-  reach it: 7 of 16 val files and 8 of 17 train files exceed it at the fastest setting. The caller must decide what to do when
-  `aer_cm_choose` returns 0.
-- No quiet-machine timing. No SSE kernels: x86-64 uses the scalar path. Its tests pass under Rosetta with payloads identical to
+- Solid eligibility: needs a quiet repeat (PROTOCOL rule 4). If that fails: the fastest CM setting saves only about 2-5% more on solid-train, so
+  a guarantee needs LZ blocks (above) or a faster mixer.
+- requests.log (train) exceeds its own limit at the fastest setting; only the sum over a split has to fit.
+- x86-64 tests pass under Rosetta with payloads identical to
   arm64; no real x86 machine was used and its speed is unknown. No coverage-guided fuzzing yet.
 - Frame layer duties: if a CM payload is not used (encode returned 0, or RAW is smaller) the next CM block needs RESET. Blocks of other types only
   advance the position.
