@@ -1,0 +1,7 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+xz-lc4-d64m,1,express.tar,expressjs/express,repo-snapshots,none,4648960,133764,2.995,2.272,110723072,0,0.086,0.035,6356992,0,1,10.8
+xz-lc4-d64m,1,jq.patch,jqlang/jq,patches,none,2387396,455124,1.638,1.129,90914816,0,0.079,0.050,4079616,0,1,10.8
+xz-lc4-d64m,1,linux.log,loghub/Linux,logs,none,2349686,102608,2.430,1.641,81412096,0,0.041,0.026,4063232,0,1,10.8
+xz-lc4-d64m,1,ghe-a.jsonl,gharchive,jsonl-events,none,1499686,149012,0.704,0.546,82558976,0,0.031,0.022,3194880,0,1,11.5
+xz-lc4-d64m,1,swesmith-a.jsonl,SWE-bench/SWE-smith-trajectories,agent-transcripts,none,1516364,145456,0.848,0.640,82853888,0,0.049,0.023,3211264,0,1,11.5
+xz-lc4-d64m,1,ci-fd.log,sharkdp/fd,ci-log,none,166977,18880,0.109,0.077,54198272,0,0.013,0.008,1867776,0,1,11.5

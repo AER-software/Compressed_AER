@@ -1,0 +1,7 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+k-NONE-HUFFMAN,1,express.tar,expressjs/express,repo-snapshots,none,4648960,2577802,0.042,0.035,11862016,0,0.036,0.030,11796480,0,1,9.8
+k-NONE-HUFFMAN,1,jq.patch,jqlang/jq,patches,none,2387396,1499967,0.035,0.026,7340032,0,0.024,0.021,7290880,0,1,9.8
+k-NONE-HUFFMAN,1,linux.log,loghub/Linux,logs,none,2349686,1494899,0.022,0.019,7274496,0,0.027,0.021,7225344,0,1,9.8
+k-NONE-HUFFMAN,1,ghe-a.jsonl,gharchive,jsonl-events,none,1499686,981692,0.023,0.016,5554176,0,0.024,0.017,5521408,0,1,9.8
+k-NONE-HUFFMAN,1,swesmith-a.jsonl,SWE-bench/SWE-smith-trajectories,agent-transcripts,none,1516364,799523,0.027,0.017,5586944,0,0.024,0.015,5554176,0,1,9.8
+k-NONE-HUFFMAN,1,ci-fd.log,sharkdp/fd,ci-log,none,166977,112795,0.025,0.008,2883584,0,0.015,0.007,2719744,0,1,9.8

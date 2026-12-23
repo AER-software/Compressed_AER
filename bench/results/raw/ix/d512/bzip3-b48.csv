@@ -1,0 +1,7 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+bzip3-b48,1,express.tar,expressjs/express,repo-snapshots,d512,1373370,128967,0.222,0.189,210583552,0,0.156,0.136,211025920,0,1,11.4
+bzip3-b48,1,jq.patch,jqlang/jq,patches,d512,2213405,488204,0.517,0.437,212549632,0,0.309,0.269,213024768,0,1,11.4
+bzip3-b48,1,linux.log,loghub/Linux,logs,d512,2330366,136951,0.262,0.228,212877312,0,0.171,0.148,213385216,0,1,11.4
+bzip3-b48,1,ghe-a.jsonl,gharchive,jsonl-events,d512,1196381,149938,0.205,0.182,210616320,0,0.145,0.123,211042304,0,1,11.4
+bzip3-b48,1,swesmith-a.jsonl,SWE-bench/SWE-smith-trajectories,agent-transcripts,d512,1110563,146424,0.213,0.169,210321408,0,0.140,0.120,210763776,0,1,11.4
+bzip3-b48,1,ci-fd.log,sharkdp/fd,ci-log,d512,166981,21524,0.071,0.059,208551936,0,0.066,0.058,209059840,0,1,11.4
