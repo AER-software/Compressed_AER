@@ -63,5 +63,5 @@ Any later change is appended here with date and reason, before the holdout is op
   | kanzi-lzx-tpaq / kanzi-lzx-cm | 8,992,317 / 9,045,950 | larger |
   | kanzi-rolzx-tpaq / bsc-b64-e2-m3 | 12,447,372 / 12,925,638 | larger |
 
-  The near miss fails on RAM alone, by 26 MiB, and 16 MiB blocks are already at 256.9 MiB. It is the rival to quote if the RAM limit is ever raised.
+  The near miss fails on RAM by 26 MiB, with decode CPU estimated at 14.8 s against 14.2 s (E-core time scaled by the kanzi-l8 control), and 16 MiB blocks are already at 256.9 MiB. It is the rival to quote if the RAM limit is ever raised.
   OpenZL is not in this list: it was not built.
