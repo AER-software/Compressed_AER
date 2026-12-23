@@ -303,11 +303,11 @@ static err decode_lz(input *payload, uint32_t raw_len, size_t lo, bytes *out)
 
 /* Values a revision of the draft may change are gathered here and in cm_contexts. */
 enum { CM_CONTEXTS = 20, CM_NUMBERS = 21, CM_FLAGS = 8, CM_MAX_S = 11, CM_ROW = 45, CM_STATES = 171, CM_DEEP = 512,
-       CM_RESTART = 65536 };
+       CM_RESTART = 65536, CM_REALIGN = 24, CM_REACH = 32, CM_GATE = 1024 };
 static const uint8_t cm_model[4][1 + CM_CONTEXTS] = {     /* N, then the contexts in order */
     { 4,  0, 2, 6, 11 },
-    { 8,  0, 1, 2, 3, 6, 8, 9, 10 },
-    { 12, 0, 1, 2, 3, 4, 6, 7, 8, 9, 10, 12, 13 },
+    { 8,  0, 1, 3, 6, 8, 9, 10, 12 },
+    { 12, 0, 1, 3, 4, 6, 7, 8, 9, 10, 12, 13, 17 },
     { 20, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 13, 14, 15, 16, 17, 18, 19, 20 },
 };
 static const int32_t cm_weight[5] = { 3700, 6000, 1400, 3700, 2000 };   /* contexts, then N .. N+3 */
@@ -394,7 +394,7 @@ struct cm {
     uint32_t fp, num, cmp, skel, quoted, str, key, tf[1 << 14];
 
     /* 6.6 */
-    uint32_t mp, ml, ms, cool, *ts, *tl;
+    uint32_t mp, ml, ms, cool, rl, *ts, *tl;
     uint32_t fd[65536];
     uint16_t f0[256], f1[8192], fx[6][1 << 18];
     int32_t fw[1024][CM_FLAGS];
@@ -406,7 +406,7 @@ struct cm {
     uint16_t sm[CM_CONTEXTS][256];
     int32_t w0[4 * 256][CM_CONTEXTS + 4], w1[46 * 8][CM_CONTEXTS + 4], w2[2048][CM_CONTEXTS + 4],
             w3[4 * (CM_CONTEXTS + 1) * 8][CM_CONTEXTS + 4], v[256][4];
-    uint16_t a1[65536][CM_ROW], a2[65536][CM_ROW], o1[65536];
+    uint16_t a2[65536][CM_ROW], o1[65536];
     uint32_t mb[4096];
 };
 
@@ -555,17 +555,40 @@ static uint32_t cm_field_state(const cm *m)
     return is_digit(cm_old(m)) ? 3 : 0;
 }
 
-/* 6.6 step 2 */
-static void cm_try(cm *m, uint32_t p, unsigned least)
+/* 6.6 step 2. How many bytes before the current one are like those before p, up to `most`. */
+static uint32_t cm_same(const cm *m, uint32_t p, uint32_t most)
 {
     uint32_t a = cm_position(m), n = 0;
+    while (n < most && visible(m, p - n - 1) && cm_at(m, a - n - 1) == cm_at(m, p - n - 1)) n++;
+    return n;
+}
+
+static void cm_try(cm *m, uint32_t p, unsigned least)
+{
     if (p == 0 || p == m->mp || !visible(m, p)) return;
-    while (n < 64 && visible(m, p - n - 1) && cm_at(m, a - n - 1) == cm_at(m, p - n - 1)) n++;
+    uint32_t n = cm_same(m, p, 64);
     if (n >= least && n > m->ml) {
         m->mp = p;
         m->ml = n;
         m->ms = 0;
     }
+}
+
+/* After a miss: looks for the old text a few bytes before or after the match position. */
+static void cm_realign(cm *m)
+{
+    const uint32_t back = cm_position(m) - m->mp, after_lo = (uint32_t)(m->at - m->lo) - back;
+    if (after_lo < CM_REACH + 4 || back <= CM_REACH) return;
+    for (uint32_t d = 1; d <= CM_REACH; d++)
+        for (int side = 0; side < 2; side++) {
+            uint32_t p = side == 0 ? m->mp + d : m->mp - d;
+            if (cm_same(m, p, 4) == 4) {
+                m->mp = p;
+                m->ml = cm_same(m, p, 32);
+                m->ms = 2;
+                return;
+            }
+        }
 }
 
 static uint32_t cm_bucket(uint32_t n)
@@ -700,13 +723,12 @@ static uint8_t cm_mixed_byte(cm *m, uint32_t R, uint32_t Q, int32_t X)
         /* 3 */
         const uint32_t E = expected ? ((uint32_t)q + 1) & 255 : 0;
         const uint32_t pos = (uint32_t)(g + 2816), i = pos >> 7, f = pos & 127;
-        uint16_t *map[2] = { m->a1[c1 << 8 | c0], m->a2[E << 8 | c0] };
-        uint32_t mapped[2];
-        for (int k = 0; k < 2; k++) mapped[k] = (map[k][i] * (128 - f) + map[k][i + 1] * f) >> 7;
+        uint16_t *map = m->a2[E << 8 | c0];
+        const uint32_t p2 = (map[i] * (128 - f) + map[i + 1] * f) >> 7;
 
         /* 4 */
         m->bit = b;
-        const unsigned y = m->decide(m, ((uint32_t)pf + mapped[0] + 2 * mapped[1] + 3) >> 2);
+        const unsigned y = m->decide(m, ((uint32_t)pf + 3 * p2 + 2) >> 2);
 
         /* 5, after reading ahead: contexts may share slots, so the order matters */
         uint8_t s_next[CM_CONTEXTS] = { 0 };
@@ -717,9 +739,12 @@ static uint8_t cm_mixed_byte(cm *m, uint32_t R, uint32_t Q, int32_t X)
                 s_next[j] = slot[j][node_next];
                 P_next[j] = m->sm[j][s_next[j]];
             }
-        for (int k = 0; k < 4; k++) train(x, row[k], N + 4, (((int32_t)(y << 16) - sq(o[k])) * rate) >> 5);
-        train(o, m->v[c0], 4, (((int32_t)(y << 16) - pf) * 2) >> 5);
-        for (int k = 0; k < 2; k++) shift(&map[k][i + (f >> 6)], y, 6);
+        const int32_t miss = (int32_t)(y << 16) - pf;
+        if (abs(miss) > CM_GATE) {
+            for (int k = 0; k < 4; k++) train(x, row[k], N + 4, (((int32_t)(y << 16) - sq(o[k])) * rate) >> 5);
+            train(o, m->v[c0], 4, (miss * 2) >> 5);
+        }
+        shift(&map[i + (f >> 6)], y, 6);
         for (unsigned j = 0; j < N; j++) {
             uint16_t updated = (uint16_t)P[j];
             shift(&updated, y, 7);
@@ -747,6 +772,10 @@ static uint8_t cm_byte(cm *m, uint32_t thr)
     if (m->ml < 16) cm_try(m, *tl, 14);                          /* 2 */
     if (m->ml < 16) cm_try(m, *ts, 6);
     *ts = *tl = A;
+    if (m->rl > 0) {
+        m->rl--;
+        if (m->ml < 4 && m->mp != 0) cm_realign(m);
+    }
 
     uint8_t c;
     if (m->mp == 0) {                                            /* 3 */
@@ -804,6 +833,7 @@ static uint8_t cm_byte(cm *m, uint32_t thr)
                 m->cool = 16;
             }
         } else {
+            if (m->ml >= 6) m->rl = CM_REALIGN;
             m->ml = 0;
             m->cool = 16;
             if (m->ms < 7) m->ms++;
@@ -854,7 +884,7 @@ static cm *cm_new(unsigned cfg, size_t start)
     }
     for (int r = 0; r < 256; r++) FILL(m->v[r], 4096);
     for (int r = 0; r < 65536; r++)
-        for (int j = 0; j < CM_ROW; j++) m->a1[r][j] = m->a2[r][j] = (uint16_t)sq(j < 44 ? 128 * (j - 22) : 2815);
+        for (int j = 0; j < CM_ROW; j++) m->a2[r][j] = (uint16_t)sq(j < 44 ? 128 * (j - 22) : 2815);
     FILL(m->mb, 0x80000000u);
     FILL(m->o1, 0x8000);
     FILL(m->fd, 0xff000000u);
