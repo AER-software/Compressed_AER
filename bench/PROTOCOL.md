@@ -50,3 +50,18 @@ Any later change is appended here with date and reason, before the holdout is op
 - 2026-12-22, after the train/val runs, holdout unopened: lpaq8 memory levels 4–7 were added to the unconstrained table (codecs_lpaq.txt) and
   a 13-codec subset (codecs_general.txt) was used for `general`. No rule, limit or split changed. The baseline named on val is `xz-lc4-d64m`; it ties
   `xz-lc4-d128m` byte for byte per file and is preferred because it needs less RAM and stays within 1 GiB on solid-val.
+- 2026-12-23, holdout unopened: baseline challenged on val with the auditor's list (audit/codecs_challenge.txt on i-audit, run by the auditor) and
+  `bench/codecs_rival.txt` (raw: results/raw/rival). **No eligible rival beats 7,163,948; `xz-lc4-d64m` stands.** All runs were on E-cores.
+
+  | codec | bytes on val | against the baseline |
+  |---|--:|---|
+  | kanzi-l8 | 6,277,831 | smaller, ineligible: decode RSS 449 MiB |
+  | kanzi-lzp-tpaq, 32 MiB blocks | 6,393,370 | smaller, ineligible: decode RSS 282 MiB; decode CPU near the limit on a P-core (estimate) |
+  | 7z-lzma-lc8 | 7,187,302 | larger by 0.33% |
+  | zpaq-lz-cm (method argument corrected) | 8,172,038 | larger; also decode RSS 403 MiB |
+  | kanzi-lzp-tpaq, 16 / 8 / 4 MiB blocks | 8,445,487 / 11,070,024 / 13,900,234 | larger: repeats between snapshots fall outside the block |
+  | kanzi-lzx-tpaq / kanzi-lzx-cm | 8,992,317 / 9,045,950 | larger |
+  | kanzi-rolzx-tpaq / bsc-b64-e2-m3 | 12,447,372 / 12,925,638 | larger |
+
+  The near miss fails on RAM by 26 MiB, with decode CPU estimated at 14.8 s against 14.2 s (E-core time scaled by the kanzi-l8 control), and 16 MiB blocks are already at 256.9 MiB. It is the rival to quote if the RAM limit is ever raised.
+  OpenZL is not in this list: it was not built.

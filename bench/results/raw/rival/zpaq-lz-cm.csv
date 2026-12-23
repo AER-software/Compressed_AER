@@ -1,0 +1,17 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+zpaq-lz-cm,1,caddy.tar,caddyserver/caddy,repo-snapshots,val,21196800,1105390,45.965,31.572,402276352,0,58.452,37.992,422789120,0,1,14.3
+zpaq-lz-cm,1,clap.tar,clap-rs/clap,repo-snapshots,val,12400640,561959,24.993,18.216,349913088,0,27.317,19.769,362545152,0,1,13.7
+zpaq-lz-cm,1,deb-bash.log,debian-buildd/bash,ci-log,val,544051,47451,1.245,0.926,282722304,0,1.360,0.988,282755072,0,1,13.7
+zpaq-lz-cm,1,deb-coreutils.log,debian-buildd/coreutils,ci-log,val,803676,50053,1.625,1.225,284999680,0,1.764,1.321,285048832,0,1,13.8
+zpaq-lz-cm,1,deb-nginx.log,debian-buildd/nginx,ci-log,val,384678,30566,0.944,0.625,281788416,0,0.927,0.685,281673728,0,1,13.8
+zpaq-lz-cm,1,gtk-ci.log,GNOME/gtk,ci-log,val,1062271,93796,2.155,1.588,285966336,0,2.371,1.772,286539776,0,1,13.5
+zpaq-lz-cm,1,hadoop.log,loghub/Hadoop,logs,val,239767,14514,0.528,0.398,269910016,0,0.598,0.436,269811712,0,1,13.7
+zpaq-lz-cm,1,hermes.jsonl,lambda/hermes-agent-reasoning-traces,agent-transcripts,val,10260373,677268,24.299,15.792,342343680,0,28.224,19.320,353239040,0,1,13.0
+zpaq-lz-cm,1,hono.tar,honojs/hono,repo-snapshots,val,22999040,1993757,46.377,30.993,389677056,0,62.184,36.219,412205056,0,1,13.5
+zpaq-lz-cm,1,hpc.log,loghub/HPC,logs,val,7999989,514185,18.778,12.726,319455232,0,21.825,14.772,331382784,0,1,11.7
+zpaq-lz-cm,1,leveldb.tar,google/leveldb,source-tree,val,1013760,159619,2.846,1.923,286130176,0,3.131,2.194,286605312,0,1,11.5
+zpaq-lz-cm,1,libuv.log,libuv/libuv,patches,val,3722857,482509,10.007,6.740,302841856,0,11.161,7.663,307757056,0,1,11.4
+zpaq-lz-cm,1,tornado.patch,tornadoweb/tornado,patches,val,1440255,231230,4.060,2.545,288817152,0,4.175,2.880,289603584,0,1,11.5
+zpaq-lz-cm,1,wikimedia.jsonl,wikimedia/recentchange,jsonl-events,val,8998943,602746,20.902,13.907,334839808,0,28.081,16.831,344670208,0,1,12.6
+zpaq-lz-cm,1,zlib.tar,madler/zlib,source-tree,val,3829760,1372138,11.250,7.785,304611328,0,12.543,8.615,308527104,0,1,13.3
+zpaq-lz-cm,1,zookeeper.log,loghub/Zookeeper,logs,val,10426438,234857,24.559,16.890,337068032,0,26.851,18.385,348651520,0,1,12.2
