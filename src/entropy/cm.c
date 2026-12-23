@@ -42,8 +42,13 @@ enum {
 #define CTX2 0x0037dfu
 #define CTX3 0x1ff7ffu
 static const uint32_t model_t[4] = {CTX0, CTX1, CTX2, CTX3};
-/* Decode cycles per mixed byte: the average measured on a quiet M2 Pro plus 15%, because files differ that much. FC likewise. */
-static const uint32_t mixed_cost[4] = {1400, 1670, 2060, 2690};
+/* Planner costs: the averages measured on a quiet M2 Pro plus 15%, because files differ that much. On content of
+   tens of megabytes more accesses miss the caches and the TLB: the caller lowers its budget for that. */
+static const uint16_t mixed_cost[4] = {1400, 1670, 2060, 2690};
+static uint64_t cost(unsigned model, uint64_t flagged, uint64_t mixed)
+{
+    return flagged * FC + mixed * mixed_cost[model];
+}
 
 typedef struct { uint32_t x1, x2, x; const uint8_t *in, *in_end; uint8_t *out, *out_end; int over; } coder;
 
@@ -918,24 +923,26 @@ aer_status aer_cm_decode(aer_cm *z, const uint8_t *src, size_t n, uint8_t *base,
 void aer_cm_probe(aer_cm *z, const uint8_t *base, uint32_t lo, uint32_t start, uint32_t end)
 {
     coder c = {0};
+    memset(z->hist, 0, sizeof z->hist);
+    z->nflag = z->nfull = 0;
     run(z, &c, base, NULL, lo, start, end, PROBE, 0);
 }
-int aer_cm_choose(const aer_cm *z, uint64_t cycles, unsigned *model, unsigned *thr)
+int aer_cm_choose(const aer_cm *z, uint64_t cycles, int fixed, unsigned *model, unsigned *thr)
 {
+    const unsigned top = fixed ? *model : 3, low = fixed ? *model : 0;
     uint64_t n = z->nflag + z->nfull;
     for (int i = 0; i < 256; i++) n += z->hist[i];
-    for (int least = 160; least >= 0; least -= 160)      /* prefer a weaker model to a threshold below 160 */
-        for (int m = 3; m >= 0; m--) {
-            uint64_t mixed = z->nfull;                   /* right predictions below the threshold are mixed too */
-            int best = -1;
-            for (int i = 0; i <= 250; i++) {
-                if (mixed * mixed_cost[m] + (n - mixed) * FC <= cycles) best = i;
-                mixed += z->hist[i];
-            }
-            if (best >= least) { *model = (unsigned)m; *thr = (unsigned)best; return 1; }
+    for (unsigned m = top + 1; m-- > low;) {
+        uint64_t mixed = z->nfull;                       /* right predictions below the threshold are mixed too */
+        int best = -1;
+        for (int i = 0; i <= 250; i++) {
+            if (cost(m, n - mixed, mixed) <= cycles) best = i;
+            mixed += z->hist[i];
         }
-    *model = *thr = 0;
+        if (best >= 160 || (m == low && best >= 0)) { *model = m; *thr = (unsigned)best; return 1; }   /* a weaker model beats a low threshold */
+    }
+    *model = low; *thr = 0;
     return 0;
 }
 void aer_cm_counts(const aer_cm *z, uint64_t *flagged, uint64_t *mixed) { *flagged = z->nflag; *mixed = z->nfull; }
-uint64_t aer_cm_cycles(const aer_cm *z) { return z->nflag * FC + z->nfull * mixed_cost[z->cfg >> 4]; }
+uint64_t aer_cm_cycles(const aer_cm *z) { return cost(z->cfg >> 4, z->nflag, z->nfull); }

@@ -175,9 +175,12 @@ static void planning(void)
     aer_cm *z = aer_cm_new(&heap, 2);
     unsigned m = 9, t = 999;
     aer_cm_probe(z, in, 0, 0, N);
-    CHECK(aer_cm_choose(z, UINT64_MAX, &m, &t) && m == 3 && t == 250);
-    CHECK(!aer_cm_choose(z, 0, &m, &t) && m == 0 && t == 0);
-    CHECK(aer_cm_choose(z, 700ull * N, &m, &t) && m < 4 && t <= 250);
+    CHECK(aer_cm_choose(z, UINT64_MAX, 0, &m, &t) && m == 3 && t == 250);
+    CHECK(!aer_cm_choose(z, 0, 0, &m, &t) && m == 0 && t == 0);
+    CHECK(aer_cm_choose(z, 700ull * N, 0, &m, &t) && m < 4 && t <= 250);
+    m = 2;
+    CHECK(aer_cm_choose(z, UINT64_MAX, 1, &m, &t) && m == 2 && t == 250);
+    CHECK(!aer_cm_choose(z, 0, 1, &m, &t) && m == 2 && t == 0);
     /* the prediction is exact: the encoder mixes as many bytes as the probe said */
     uint64_t want = z ? 0 : 1, f, x, pf, px;
     aer_cm_counts(z, &pf, &px);
@@ -188,6 +191,24 @@ static void planning(void)
     aer_cm_counts(z, &f, &x);
     CHECK(f + x == N && x == px && want == 0);              /* threshold 0 mixes only the misses */
     CHECK(!aer_cm_model(z, 4));
+    /* a probe one block ahead stays exact over blocks, thresholds and a moving window */
+    const uint32_t bl = N / 5, win = N / 3;
+    aer_cm_reset(z); aer_cm_model(q, 1);
+    unsigned pt;
+    m = 1; want = 0;
+    for (uint32_t s = 0, off = 0; s + bl <= N; s += bl) {
+        uint32_t d = s > win ? s - win - off : 0, b = s - off - d;
+        off += d;
+        aer_cm_slide(z, d); aer_cm_slide(q, d);
+        aer_cm_probe(z, in + off, b > win ? b - win : 0, b, b + bl);
+        CHECK(aer_cm_choose(z, 500ull * bl, 1, &m, &t) || t == 0);
+        aer_cm_threshold(q, t);
+        CHECK(aer_cm_encode(q, in + off, b > win ? b - win : 0, b, b + bl, buf, sizeof buf));
+        uint64_t cost = aer_cm_cycles(q) - want;
+        want += cost;
+        CHECK(aer_cm_choose(z, cost, 1, &m, &pt) && pt >= t);   /* what the block took is what the plan said, to the cycle */
+        CHECK(!aer_cm_choose(z, cost - 1, 1, &m, &pt) || pt < t);
+    }
     aer_cm_free(z); aer_cm_free(q);
     CHECK(!aer_cm_memory(12) && !aer_cm_memory(0x40) && aer_cm_memory(0x3b) && !aer_cm_new(&heap, 0xff));
     CHECK(aer_cm_memory(0x3a) <= (size_t)112 << 20);        /* with a 128 MiB window this stays under 256 MiB */
