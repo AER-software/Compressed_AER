@@ -6,6 +6,7 @@
 #define aer_cm_free s_free
 #define aer_cm_reset s_reset
 #define aer_cm_slide s_slide
+#define aer_cm_copy s_copy
 #define aer_cm_threshold s_threshold
 #define aer_cm_probe s_probe
 #define aer_cm_choose s_choose
@@ -22,6 +23,7 @@
 #undef aer_cm_free
 #undef aer_cm_reset
 #undef aer_cm_slide
+#undef aer_cm_copy
 #undef aer_cm_threshold
 #undef aer_cm_probe
 #undef aer_cm_choose

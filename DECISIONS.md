@@ -20,3 +20,5 @@
 | 16 | 2026-12-23 | Level 10 buffers and plans the whole window of input before the first block. | One probe of the match stage gives exact counts for every model and threshold; the first-block plan missed the solid budget (137%). |
 | 17 | 2026-12-23 | `pack -o` decodes the result before publishing it. | An LZ encoder bug (fixed in 384d3d2) produced archives that would not unpack. |
 | 18 | 2026-12-23 | No more format changes before the release candidate; later ideas go to the "next experiment" list. | G5 needs a frozen candidate. |
+| 19 | 2026-12-23 | Level 10 plans for 90% of the decode budget (270 cycles per byte, 540 M per file). | On the loaded machine 300 cycles gave 97% on val and 108% on solid-val. Costs about 1% in size. |
+| 20 | 2026-12-23 | CM blocks default to 1 MiB; the model is saved before a near-random block and restored if it ends up RAW. | bench/OPERATIONS.md: the first output byte took 5-6 s with 16 MiB blocks. |

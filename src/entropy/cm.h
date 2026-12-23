@@ -15,6 +15,7 @@ aer_cm *aer_cm_new(const aer_allocator *a, unsigned cfg);   /* NULL = no memory 
 void aer_cm_free(aer_cm *z);
 void aer_cm_reset(aer_cm *z);
 void aer_cm_slide(aer_cm *z, uint32_t delta);
+void aer_cm_copy(aer_cm *to, const aer_cm *from);           /* same size code; takes over the whole state */
 
 /* Encoder choice for the next block: match flags are used where the hit probability is >= thr/256.
    0..255, default 242. Lower is faster and larger. */

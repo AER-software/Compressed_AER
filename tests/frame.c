@@ -214,6 +214,28 @@ static void restarts(void) {
     CHECK(aer_decode(w, MAXN, &m, v0, 7 + 2 * len, NULL, &l) == AER_E_CORRUPT);
 }
 
+/* Random data stored RAW must not cost the text around it its history. */
+static void raw_between(void) {
+    enum { T = 60000, R = 100000, B = 20000 };
+    size_t z, base, m;
+    aer_params p;
+    aer_limits l;
+    aer_params_init(&p);
+    aer_limits_init(&l);
+    p.block_size = B;
+    fill(3, T);
+    CHECK(aer_encode(y, sizeof y, &base, x, T, &p) == AER_OK);
+    memcpy(x + T + R, x, T);
+    for (int i = 0; i < R; i++) x[T + i] = (uint8_t)rnd();
+    CHECK(aer_encode(y, sizeof y, &z, x, 2 * T + R, &p) == AER_OK);
+    CHECK(aer_decode(w, MAXN, &m, y, z, NULL, &l) == AER_OK && m == 2 * T + R && !memcmp(x, w, m));
+    CHECK(z < R + base + base / 4);
+    memmove(x, x + T, R + T);                 /* random first: the model starts later, without a RESET */
+    CHECK(aer_encode(y, sizeof y, &z, x, T + R, &p) == AER_OK);
+    CHECK(aer_decode(w, MAXN, &m, y, z, NULL, &l) == AER_OK && m == T + R && !memcmp(x, w, m));
+    CHECK(z < R + base + base / 20);
+}
+
 static int live, countdown;
 static void *t_alloc(void *o, size_t n) {
     (void)o;
@@ -257,6 +279,7 @@ int main(void) {
     failures(10, 11);
     planner();
     restarts();
+    raw_between();
     allocators(9);
     allocators(10);
     printf("frame: %lu checks passed\n", checks);

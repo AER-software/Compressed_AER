@@ -471,6 +471,14 @@ void aer_cm_free(aer_cm *z)
     const aer_allocator a = z->a;
     aer_dealloc(&a, z);
 }
+void aer_cm_copy(aer_cm *to, const aer_cm *from)
+{
+    uint8_t *ht = to->ht;
+    uint32_t *ms = to->ms, *ml = to->ml;
+    memcpy(to, from, sizeof *to);
+    to->ht = ht; to->ms = ms; to->ml = ml;
+    memcpy(ht, from->ht, body_size(from->ht_bits, from->mm_bits));    /* ms and ml follow ht */
+}
 void aer_cm_slide(aer_cm *z, uint32_t delta) { z->bias += delta; }
 void aer_cm_threshold(aer_cm *z, unsigned thr) { z->thr = thr > 255 ? 255 : thr; }
 int aer_cm_model(aer_cm *z, unsigned model)
