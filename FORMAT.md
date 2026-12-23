@@ -178,8 +178,8 @@ There are 171 states. The initial probability of a state is ip = (6*n1 + 1) * 65
 ### 6.3 Arithmetic decoder
 
 Registers x1 = 0, x2 = 2^32 - 1, x = the first four code bytes, most significant first. Bytes past the end of
-the payload read as 0. They are counted in V, and code bytes consumed in U. `decode(p)`, with 1 <= p <= 65535 the
-probability of a 1 in units of 2^-16:
+the payload read as 0. They are counted in V, and code bytes consumed in U. `decode(p)`, with 0 <= p <= 65535 the
+probability of a 1 in units of 2^-16 (p = 0 still leaves room for y = 1):
 
     mid = x1 + (((x2 - x1) * p) >> 16)                 (64-bit product)
     if x <= mid: y = 1, x2 = mid;  else: y = 0, x1 = mid + 1
@@ -264,7 +264,7 @@ Then, if rl > 0: set rl = rl - 1, and after that, if ml < 4 and mp != 0, *realig
   there is none, nothing changes.
 
 cool does not change. Step 3 uses the new mp, ml and ms; deep keeps its value from step 1. If other blocks precede the first CM block, P can be 0:
-then mp = 0 and there is no prediction, but ml and ms are set as stated. rl, like ms, survives block ends and blocks of other types, also when mp is dropped.
+then mp = 0, ml = 0 and there is no prediction; ms is set as stated. rl, like ms, survives block ends and blocks of other types, also when mp is dropped.
 
 **3.** If mp = 0 there is no prediction: q = none, and the byte is mixed (6.7) with expected byte none.
 Otherwise q = at(mp). Let B = bucket(ml):

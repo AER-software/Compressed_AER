@@ -292,7 +292,7 @@ static void realign(void)
         for (int side = 0; side < 2; side++) {
             const u32 P = side ? D.mp - d : D.mp + d;
             if (alike(P, 4) < 4) continue;
-            D.mp = P; D.ml = (u32)alike(P, 32); D.ms = 2;
+            D.mp = P; D.ml = P ? (u32)alike(P, 32) : 0; D.ms = 2;
             return;
         }
 }

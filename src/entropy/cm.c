@@ -166,7 +166,7 @@ INL void shift_up(uint16_t *s, int y, int rate) { *s = (uint16_t)(*s + (((-y & 6
 #ifndef CM_ACCOUNT                       /* hook for research/entropy/backends.c */
 #define CM_ACCOUNT(y, p) ((void)0)
 #endif
-/* ---- binary arithmetic coder; p = P(1) in 1..65535 ---- */
+/* ---- binary arithmetic coder; p = P(1) in 0..65535 ---- */
 INL void enc_bit(coder *c, uint32_t y, uint32_t p)
 {
     CM_ACCOUNT(y, p);
@@ -763,7 +763,7 @@ INL uint32_t code_byte(aer_cm *z, regs *r, coder *cd, const uint8_t *base, uint3
         uint16_t *a2 = z->apm[(ms ? (uint32_t)(expb + 1) << 8 & 0xff00 : 0) | c0];
         int i2;
         const uint32_t p2 = apm_p(a2, sf, &i2);
-        const uint32_t p = (pf + p2 * 3 + 2) >> 2;  /* 1..65535 because pf is */
+        const uint32_t p = (pf + p2 * 3 + 2) >> 2;  /* may be 0: the coder then keeps one value for y = 1 */
 
         /* Fetch the likely successor before the bit is known; a wrong guess only costs time. */
         const int more = b != 3 && b != 7;
@@ -864,7 +864,7 @@ INL void realign(regs *r, uint32_t bias, const uint8_t *base, uint32_t lo, uint3
     const uint8_t *const q = base + (r->mptr - bias);
     uint32_t n = 4;
     while (n < 32 && (size_t)(q - base) - n > lo && q[-(ptrdiff_t)n - 1] == base[pos - n - 1]) n++;
-    r->mlen = n;
+    r->mlen = r->mptr ? n : 0;           /* landed on "none": a length would keep the match search off */
     r->miss = 2;
 }
 /* Fetches what the match stage of the next byte needs if this one is q, as predicted, and the next prediction is qn. */

@@ -165,7 +165,8 @@ struct aer_enc {
 
 /* Archive decode budget: 10 s per 100 MiB plus 0.25 s per file is 305 and 800 M cycles at 3.2 GHz. Planning for less
    leaves room for a loaded machine. */
-enum { BUDGET_PER_BYTE = 270, BUDGET_START = 540000000, THR_MIN = 120, L_CM = 10, L_MAX = 11 };
+enum { BUDGET_PER_BYTE = 270, BUDGET_START = 540000000, THR_MIN = 120, L_CM = 10, L_MAX = 11,
+       SAMPLE = 32768 };           /* bytes that cm_hopeless codes on trial */
 /* Decoder heap that level 10 and 11 frames stay under, so that the process fits in 256 MiB. */
 #define DEC_HEAP ((size_t)244 << 20)
 
@@ -213,6 +214,7 @@ size_t aer_encoder_memory(const aer_params *in) {
     if (resolve(&p)) return 0;
     size_t cap = hist_capacity((size_t)1 << p.window_log, p.block_size, p.content_size);
     return sizeof(aer_enc) + (cap ? cap : 1) + enc_obuf_size(p.block_size) +
+           (p.level == L_CM ? aer_cm_memory(0) + SAMPLE : 0) +    /* cm_hopeless */
            (p.level >= L_CM ? aer_cm_memory(cm_size_code(p.content_size, cap, p.block_size)) * (p.level == L_MAX ? 2 : 3) :
             p.level ? aer_lz_memory(p.level, p.window_log) : 0);
 }
@@ -300,7 +302,6 @@ static int looks_random(const uint8_t *x, size_t n) {
 
 /* The block will be stored: its bytes are spread evenly, the probe foresaw almost none of them, and neither end shrinks. */
 static int cm_hopeless(const aer_enc *e, const uint8_t *x, size_t n, const aer_cm_tally *y) {
-    enum { SAMPLE = 32768 };
     uint64_t sure = y->flagged;
     for (int i = 128; i < 256; i++) sure += y->hist[i];
     if (sure > n / 64 || !looks_random(x, n)) return 0;

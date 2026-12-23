@@ -303,7 +303,8 @@ static err decode_lz(input *payload, uint32_t raw_len, size_t lo, bytes *out)
 
 /* Values a revision of the draft may change are gathered here and in cm_contexts. */
 enum { CM_CONTEXTS = 20, CM_NUMBERS = 21, CM_FLAGS = 8, CM_MAX_S = 11, CM_ROW = 45, CM_STATES = 171, CM_DEEP = 512,
-       CM_RESTART = 65536, CM_REALIGN = 24, CM_REACH = 32, CM_GATE = 1024 };
+       CM_RESTART = 65536, CM_REALIGN = 24, CM_REACH = 32, CM_GATE = 1024,
+       CM_RATE = 14, CM_RUN_MAX = 15 };
 static const uint8_t cm_model[4][1 + CM_CONTEXTS] = {     /* N, then the contexts in order */
     { 4,  0, 2, 6, 11 },
     { 8,  0, 1, 3, 6, 8, 9, 10, 12 },
@@ -398,17 +399,17 @@ struct cm {
     uint32_t mp, ml, ms, cool, rl, *ts, *tl;
     uint32_t fd[65536];
     uint16_t f0[256], f1[8192], fx[6][1 << 18];
-    int32_t fw[1024][CM_FLAGS];
+    int32_t fw[8 * 1024][CM_FLAGS];
 
     /* 6.7 and 6.8 */
     int q;                                   /* expected byte, -1 for none */
-    uint32_t t;
     uint8_t (*slots)[16];
+    struct { uint8_t byte, run, check; } rt[65536];
     uint16_t sm[CM_CONTEXTS][256];
-    int32_t w0[4 * 256][CM_CONTEXTS + 4], w1[46 * 8][CM_CONTEXTS + 4], w2[2048][CM_CONTEXTS + 4],
-            w3[4 * (CM_CONTEXTS + 1) * 8][CM_CONTEXTS + 4], v[256][4];
+    int32_t w0[16 * 256][CM_CONTEXTS + 4], w1[46 * 8][CM_CONTEXTS + 4], w2[512 * 8][CM_CONTEXTS + 4],
+            w3[4 * 4 * (CM_CONTEXTS + 1) * 8][CM_CONTEXTS + 4], v[256][4];
     uint16_t a2[65536][CM_ROW], o1[65536];
-    uint32_t mb[4096];
+    uint32_t mb[4096], rp[3 * 16 * 8];
 };
 
 /* 6.3 */
@@ -666,14 +667,35 @@ static uint8_t *cm_find(cm *m, uint32_t h)
     return line[best];
 }
 
+static uint32_t cm_class(uint32_t c)
+{
+    if (c == 10) return 0;
+    if (c <= 32) return 1;
+    if (c >= '0' && c <= '9') return 2;
+    if (c >= 'a' && c <= 'z') return 3;
+    if (c >= 'A' && c <= 'Z') return 4;
+    if (c >= 128) return 5;
+    return c == '"' || c == '\'' || c == '_' ? 6 : 7;
+}
+
+/* Whether the bits decoded so far, c0, are the leading b bits of `byte`. */
+static int cm_leads(uint32_t c0, uint32_t byte, int b) { return (byte | 256) >> (8 - b) == c0; }
+
 /* 6.7 and 6.8: decodes one byte with the mixer. */
-static uint8_t cm_mixed_byte(cm *m, uint32_t R, uint32_t Q, int32_t X)
+static uint8_t cm_mixed_byte(cm *m, uint32_t R, uint32_t Q)
 {
     const unsigned N = m->n;
     const int q = m->q;
     const uint32_t c1 = m->c4 & 255, fs = cm_field_state(m);
-    const int32_t late = 8 - (int32_t)(m->t >> 12), rate = 7 + (late > 0 ? late : 0);
-    if (m->t < 1u << 30) m->t++;
+
+    const uint32_t t = cm_mix(m->word * H1 + (m->c4 & 0xffff) * H2);
+    const uint32_t rb = m->rt[t >> 16].byte, rn = m->rt[t >> 16].check == (t & 15) ? m->rt[t >> 16].run : 0;
+    const uint32_t same = q < 0 ? 0 : rb == (uint32_t)q ? 1 : 2;     /* u */
+
+    const uint32_t k1 = cm_class(c1), k2 = cm_class((m->c4 >> 8) & 255), k3 = cm_class((m->c4 >> 16) & 255);
+    const uint32_t E0 = 8 * m->quoted + k1;
+    const uint32_t E2 = 256u * (k3 >= 2 && k3 <= 5) + 32 * k1 + 4 * k2 + (m->ml > 0) + (m->ml > 11) + (m->ml > 31);
+    const uint32_t E3 = 21 * (4 * (rn > 0 ? 1 + same : 0) + fs);     /* without seen */
 
     uint32_t v[CM_NUMBERS], u[CM_NUMBERS], hash[CM_CONTEXTS], P[CM_CONTEXTS], c0 = 1, node = 1, seen = 0;
     uint8_t *slot[CM_CONTEXTS], s[CM_CONTEXTS];
@@ -703,21 +725,25 @@ static uint8_t cm_mixed_byte(cm *m, uint32_t R, uint32_t Q, int32_t X)
         }
 
         /* 1 */
-        const int expected = q >= 0 && ((uint32_t)q | 256) >> (8 - b) == c0;
+        const int expected = q >= 0 && cm_leads(c0, (uint32_t)q, b);
         const unsigned eb = expected ? ((unsigned)q >> (7 - b)) & 1 : 0;
         uint32_t *Z = &m->mb[8 * R + (unsigned)b];
         const int32_t a = st(*Z >> 16);
+        const int run_expected = rn > 0 && cm_leads(c0, rb, b);
+        const unsigned nb = run_expected ? (rb >> (7 - b)) & 1 : 0;
+        uint32_t *Y = &m->rp[8 * (16 * same + rn) + (unsigned)b];
+        const int32_t a_run = st(*Y >> 16);
         int32_t x[CM_CONTEXTS + 4], o[4];
         for (unsigned j = 0; j < N; j++) x[j] = st(P[j]);
         x[N] = !expected ? 0 : eb ? a : -a;
-        x[N + 1] = !expected ? 0 : eb ? X : -X;
+        x[N + 1] = !run_expected ? 0 : nb ? a_run : -a_run;
         uint16_t *order1 = &m->o1[c1 << 8 | c0];
         x[N + 2] = st(*order1);
         x[N + 3] = 256;
 
         /* 2 */
-        int32_t *row[4] = { m->w0[256 * fs + c0], m->w1[8 * (expected ? Q : 0) + (unsigned)b],
-                            m->w2[8 * c1 + (unsigned)b], m->w3[8 * (21 * fs + seen) + (unsigned)b] };
+        int32_t *row[4] = { m->w0[256 * E0 + c0], m->w1[8 * (expected ? Q : 0) + (unsigned)b],
+                            m->w2[8 * E2 + (unsigned)b], m->w3[8 * (E3 + seen) + (unsigned)b] };
         for (int k = 0; k < 4; k++) o[k] = dot(x, row[k], N + 4);
         const int32_t g = dot(o, m->v[c0], 4), pf = sq(g);
 
@@ -742,7 +768,7 @@ static uint8_t cm_mixed_byte(cm *m, uint32_t R, uint32_t Q, int32_t X)
             }
         const int32_t miss = (int32_t)(y << 16) - pf;
         if (abs(miss) > CM_GATE) {
-            for (int k = 0; k < 4; k++) train(x, row[k], N + 4, (((int32_t)(y << 16) - sq(o[k])) * rate) >> 5);
+            for (int k = 0; k < 4; k++) train(x, row[k], N + 4, (((int32_t)(y << 16) - sq(o[k])) * CM_RATE) >> 5);
             train(o, m->v[c0], 4, (miss * 2) >> 5);
         }
         shift(&map[i + (f >> 6)], y, 6);
@@ -756,13 +782,18 @@ static uint8_t cm_mixed_byte(cm *m, uint32_t R, uint32_t Q, int32_t X)
         }
         shift(order1, y, 6);
         if (expected) count(Z, y == eb);
+        if (run_expected) count(Y, y == nb);
 
         memcpy(s, s_next, sizeof s);
         memcpy(P, P_next, sizeof P);
         node = node_next;
         c0 = c0 * 2 + y;
     }
-    return (uint8_t)c0;
+    const uint8_t c = (uint8_t)c0;
+    m->rt[t >> 16].run = rn == 0 || rb != c ? 1 : rn < CM_RUN_MAX ? (uint8_t)(rn + 1) : CM_RUN_MAX;
+    m->rt[t >> 16].byte = c;
+    m->rt[t >> 16].check = t & 15;
+    return c;
 }
 
 /* 6.6: one byte of content. */
@@ -783,7 +814,7 @@ static uint8_t cm_byte(cm *m, uint32_t thr)
     uint8_t c;
     if (m->mp == 0) {                                            /* 3 */
         m->q = -1;
-        c = cm_mixed_byte(m, 0, 0, 0);
+        c = cm_mixed_byte(m, 0, 0);
     } else {
         const uint8_t q = cm_at(m, m->mp);
         const uint32_t B = cm_bucket(m->ml), miss = 256 | m->ms << 5 | B;
@@ -791,7 +822,9 @@ static uint8_t cm_byte(cm *m, uint32_t thr)
         int32_t x[CM_FLAGS] = { 0 }, p = 0;
         const uint32_t o = cm_old(m);
         const uint32_t D = 16u * is_word(q) + 8u * is_word(c1) + 4u * (o != 256 && o != q) + cm_field_state(m);
-        int32_t *weights = m->fw[32 * D + B];
+        const uint32_t col = m->col;
+        const uint32_t CB = col < 32 ? col >> 3 : col < 64 ? 4 : col < 128 ? 5 : col < 256 ? 6 : 7;
+        int32_t *weights = m->fw[32 * (32 * CB + D) + B];
         unsigned hit = 1;                    /* the flag; stays 1 if none is decoded */
         m->q = q;
         m->bit = -1;
@@ -801,7 +834,7 @@ static uint8_t cm_byte(cm *m, uint32_t thr)
             if (p < 65535) p++;
             hit = m->decide(m, (uint32_t)p);
             count(f, hit);
-            c = hit ? q : cm_mixed_byte(m, miss, 1, 0);
+            c = hit ? q : cm_mixed_byte(m, miss, 1);
         } else {                                                 /* 4b */
             const uint32_t v[6] = { m->c4 << 16, m->word, m->c4, m->punct, m->c4 << 8,
                                     o | (m->col < 255 ? m->col : 255) << 9 | m->cmp << 20 };
@@ -813,10 +846,10 @@ static uint8_t cm_byte(cm *m, uint32_t thr)
             p = sq(sf);
             if ((uint32_t)p >= 256 * thr) {
                 hit = m->decide(m, (uint32_t)p);
-                c = hit ? q : cm_mixed_byte(m, miss, 1, 0);
+                c = hit ? q : cm_mixed_byte(m, miss, 1);
             } else {
                 const uint32_t level = (uint32_t)(sf + 2816);
-                c = cm_mixed_byte(m, level >> 5, 2 + (level >> 7), sf);
+                c = cm_mixed_byte(m, level >> 5, 2 + (level >> 7));
             }
         }
 
@@ -889,12 +922,13 @@ static cm *cm_new(unsigned cfg, size_t start)
     for (int r = 0; r < 65536; r++)
         for (int j = 0; j < CM_ROW; j++) m->a2[r][j] = (uint16_t)sq(j < 44 ? 128 * (j - 22) : 2815);
     FILL(m->mb, 0x80000000u);
+    FILL(m->rp, 0xc0000000u);
     FILL(m->o1, 0x8000);
     FILL(m->fd, 0xff000000u);
     FILL(m->f0, 0xc000);
     FILL(m->f1, 0xf000);
     for (int i = 0; i < 6; i++) FILL(m->fx[i], 0xd000);
-    for (int r = 0; r < 1024; r++)
+    for (int r = 0; r < 8 * 1024; r++)
         for (int i = 0; i < CM_FLAGS; i++) m->fw[r][i] = i == 0 ? 8192 : 2340;
 #undef FILL
     return m;

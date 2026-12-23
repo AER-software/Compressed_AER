@@ -312,7 +312,40 @@ static void allocators(int level) {
     CHECK(aer_encode(y, sizeof y, &z, x, 1, &p) == AER_E_PARAM);
 }
 
+static size_t held, peak;
+static void *c_alloc(void *o, size_t n) {
+    (void)o;
+    size_t *q = malloc(n + 16);
+    if (!q) return NULL;
+    *q = n;
+    if ((held += n) > peak) peak = held;
+    return q + 2;
+}
+static void c_free(void *o, void *q) {
+    (void)o;
+    if (q) { held -= ((size_t *)q)[-2]; free((size_t *)q - 2); }
+}
+/* aer_encoder_memory is an upper bound, also with text, noise and text again, which needs every helper object. */
+static void memory(void) {
+    static const size_t len[] = {0, 1, 5000, 280000};
+    for (int level = 0; level <= 11; level++)
+        for (int i = 0; i < 4; i++) {
+            size_t z;
+            aer_params p;
+            aer_params_init(&p);
+            p.level = level;
+            if (len[i] > 70000) { p.window_log = 15; p.block_size = 20000; }   /* planned in parts */
+            p.content_size = len[i];
+            p.allocator = (aer_allocator){c_alloc, c_free, NULL};
+            fill(2, 280000);
+            for (int k = 0; k < 280000; k++) if (k / 40000 & 1) x[k] = (uint8_t)(rnd() >> 9);
+            peak = 0;
+            CHECK(aer_encode(y, sizeof y, &z, x, len[i], &p) == AER_OK && !held && peak <= aer_encoder_memory(&p));
+        }
+}
+
 int main(void) {
+    memory();
     round_trips();
     failures(9, 1);
     failures(10, 11);
