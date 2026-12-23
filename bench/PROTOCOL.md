@@ -81,3 +81,9 @@ Any later change is appended here with date and reason, before the holdout is op
 5. Whatever comes out is reported. Any later change of codec, planner or format makes this holdout a used one; new claims then need new data.
 6. TARGET MET: the primary number is at least 3% smaller, the whole interval is below 0, and the candidate is eligible on both sets. TARGET MISSED: otherwise, if every run is valid.
    INSUFFICIENT EVIDENCE: a run is invalid, for example a round-trip failure of the baseline.
+7. Load rule for the timings of item 4, added 2026-12-23 before the freeze. On this shared laptop the same frame decoded in 6.5-7.0 s of CPU at load 3-5 and in 7.1-10.6 s at load
+   10-20, because other programs of the owner compete for caches, memory and clock. So the timing starts when the 1-minute load has been below 6 for five
+   minutes, waiting at most two hours; the owner's programs are not touched. If that never happens the timing runs anyway and is marked "loaded".
+   Both sets of numbers, if both exist, are published. The size measurement does not wait.
+8. Known before the freeze: solid-train is coded with the fastest setting the codec has (4 MiB tables, model 0, threshold 0), so no plan can make it faster. It took
+   8.5-10.2 s of 7.85 allowed at load 12-20 on 2026-12-23.

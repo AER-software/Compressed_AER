@@ -25,3 +25,4 @@
 | 21 | 2026-12-23 | Entry 18 reopened: section 6 changed three more times (C-0.7 to C-0.9) before the freeze. | Measured, untried gains above 0.1% remained, so the plateau rule of the brief did not hold. Now it does: four distinct tries in a row below 0.1% on train and val (research/entropy/EXPERIMENTS.md, W5). |
 | 22 | 2026-12-23 | At levels 10 and 11 RESETs are at least 65536 bytes apart, whatever `reset_blocks` asks. | The model may not start again sooner; blocks in between would be stored RAW (audit finding 14). |
 | 23 | 2026-12-23 | The realignment idea (worker G's candidate) is in the codec, in a simplified form. | -0.15% on train; prior art exists, no novelty claim (research/structure/RESULTS.md). |
+| 24 | 2026-12-23 | Frozen: tag `rc1`, contract C-0.9. Primary candidate level 10, baseline xz-lc4-d64m carried from val. No change of codec, format or planner after this. | All suites green on this revision; plateau reached (entry 21). |
