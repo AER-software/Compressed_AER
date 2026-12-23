@@ -47,7 +47,7 @@ enum {
 static const uint32_t model_t[4] = {CTX0, CTX1, CTX2, CTX3};
 /* Planner costs: the averages measured on a quiet M2 Pro plus 15%, because files differ that much. On content of
    tens of megabytes more accesses miss the caches and the TLB: the caller lowers its budget for that. */
-static const uint16_t mixed_cost[4] = {1345, 1605, 2005, 2580};
+static const uint16_t mixed_cost[4] = {1305, 1509, 1905, 2430};
 static uint64_t cost(unsigned model, uint64_t flagged, uint64_t mixed)
 {
     return flagged * FC + mixed * mixed_cost[model];
