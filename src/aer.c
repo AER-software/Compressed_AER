@@ -189,10 +189,11 @@ size_t aer_compress_bound(size_t n) {
 
 static size_t enc_obuf_size(size_t block) { return block + 32; }
 
-/* Largest table size useful for n bytes that keeps the decoder within DEC_HEAP. */
+/* Largest table size useful for n bytes that keeps the decoder within DEC_HEAP. A window that cannot fit
+   anyway does not shrink the tables below 16 MiB. */
 static unsigned cm_size_code(uint64_t n, size_t hist_cap, size_t block) {
     unsigned s = aer_cm_size_code(n);
-    while (s && hist_cap + block + aer_cm_memory(s) > DEC_HEAP) s--;
+    while (s > 8 && hist_cap + block + aer_cm_memory(s) > DEC_HEAP) s--;
     return s;
 }
 
