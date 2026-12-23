@@ -29,7 +29,7 @@ Plots: bench/plots/.
 ## Most important weaknesses
 
 1. **Decode CPU depends on load.** The seven deciding timings used 80% (files) and 87% (concatenated) of the limit, all below 100%. The single size run on the busier machine used 115% and
-   104%. The concatenated training set is over the limit on a busy machine.
+   104%. The concatenated training set is over the limit on a busy machine. A later run of 30 blocks on the validation data gave medians of 73% and 79%, with 3 of 60 sums over the limit (bench/PROTOCOL.md, addendum).
 2. Encoding and decoding cost about the same; there is no cheap decoder for the dense levels.
 3. Evidence comes from one Apple M2 Pro. x86-64 ran only through Rosetta: equal bytes, unknown speed.
 4. The format is experimental and new. Keep originals.

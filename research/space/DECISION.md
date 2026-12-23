@@ -96,11 +96,50 @@ Labels, headers and trailing bytes are counted. MER and CRISM files were rebuilt
 streams were re-encoded bit for bit, using the public fixed Huffman table, which is not counted. The
 last column adds verified parts plus 16 bytes of framing; no single container file was written.
 
+## Resources (one M2 Pro, shared machine, load 8-12)
+
+`measure.sh`, all 24 scenes, every decode compared, medians of 5; rows in `results/resources.csv`. Mean cycles per sample, encode / decode:
+
+| Method | Mastcam 8b | MER 8b | MER 12b | CRISM 12b | First block | One sample needs |
+|---|--:|--:|--:|--:|---|---|
+| LOCO, one segment per plane | 104 / 89 | 122 / 105 | 134 / 116 | 87 / 71 | 16 rows, 0.03-0.5 ms | the whole plane |
+| LOCO, 16 strips | 105 / 90 | 123 / 106 | 134 / 117 | 89 / 75 | the same | one strip: at most 69 KB, 65,536 samples |
+| Rice, J=16 | 45 / 47 | 51 / 52 | 61 / 58 | 41 / 41 | whole plane, 1-19 ms | the whole plane |
+| 5/3 wavelet + bit planes | 156 / 214 | 201 / 266 | 304 / 415 | 131 / 173 | whole plane, 4-140 ms | the whole plane |
+| Inter-band, one previous band | | | | 80 / 90 | one band, 1.7 ms | every band before it |
+
+* Peak memory is at most 17 MiB per process, which holds the input, the coded data and the decoded copy.
+* **Equal access and integrity.** xz -9e with one block per strip, an index and CRC32 per block gives the same access. Bytes, 16 LOCO strips against it:
+  Mastcam 4,088,904 / 4,595,072, MER 8b 4,690,423 / 5,066,948, MER 12b 2,819,653 / 3,393,024, CRISM 3,158,624 / 3,919,360 (-7 to -19%).
+  Our strips carry lengths but no checksum; 4 bytes per strip would add 256 bytes to a Mastcam image and at most 3,520 to a CRISM cube.
+* **Largest expansion** (from the code lengths, not measured): Rice b + 4/J bits per b-bit sample plus 27 bytes. LOCO has no raw mode; its longest code is
+  24 + 1 + (b+1) bits, 4.25 times an 8-bit sample. A production coder needs a raw fallback per strip.
+* No energy figure: there is no calibrated meter here.
+
+## Drift (S5): reordered and missing fields
+
+First 1 MiB of 8 validation logs, frozen contexts against the base mixer on the same changed input, all decoded (`drift.sh`, `results/drift.csv`):
+
+| Input | Base | + 4 structure contexts | + 3 generic controls |
+|---|--:|--:|--:|
+| unchanged | 405,722 | 349,057 (-13.97%) | 395,797 (-2.45%) |
+| one new field order for the file | 461,172 | 415,381 (-9.93%) | 451,363 (-2.13%) |
+| each field missing with chance 1/8 | 456,649 | 423,405 (-7.28%) | 442,363 (-3.13%) |
+| new field order on every line | 796,174 | 761,520 (-4.35%) | 776,604 (-2.46%) |
+
+Predictions were written first (`results/drift-predictions.txt`). Right: about half the gain is left with missing fields, and no file got larger than the base.
+Wrong: a new fixed order costs 4 points, not under 3, and random order keeps 4.35%, not under 3%. The contexts need no gate.
+
+## Spectral wavelet (S5, the idea of CCSDS 122.1 with 122.0)
+
+A 5-level 5/3 wavelet across the bands before a 3-level 9/7 per band: 3,122,412 bytes on the five CRISM cubes against 3,169,907 without it (-1.5%, worse on 3 of 5).
+One previous band with column sums needs 2,421,848. Discard. This is our own bitstream (`results/spectral-wavelet.csv`), not a 122.1 conformance result.
+
 ## Outstanding
 
 * Official CCSDS 123 vectors need a login, so conformance is untested. The vectors here are our own encoder's output, except four Rice vectors worked by hand.
-* No energy, cycles/sample, time-to-first-block or seek measurements. Speeds are CPU time on a loaded, shared machine.
 * 24 image products is a small sample. The mixer learning rate was tuned on three training files.
-* Predicted sizes were not written down before the runs.
-* Missing channels, variable-width rows and interrupted reads were covered only through generic truncation and random-input tests.
+* Except for the drift test, predicted sizes were not written down before the runs.
 * These formats have no checksum. The production container must supply one.
+
+Missing channels, variable-width and shuffled rows, and interrupted reads are tested by `stress.c` and `vectors/interrupted.sh` (part of `make check`).

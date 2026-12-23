@@ -1,27 +1,33 @@
 # STATUS
 
-Goal: section 0 of AER_COMPRESSION.md. Lead session `t-1797952012-c3f5a8`.
+Goal: section 0 of AER_COMPRESSION.md. Codec frozen at tag `rc1`; nothing in src, include, reference, tests or Makefile has changed since.
 
-| Gate | State |
-|---|---|
-| G0 Control | **pass**: bench/PLATFORM.md, bench/PROTOCOL.md, bench/results/, manifests/, FORMAT.md, tasks.csv |
-| G1 First useful release | **pass** at tag `g1` |
-| G2 Trust | **pass** for C-0.9: 1870 conformance checks with the independent decoder, sanitizers clean, 4.2 GiB stream round-trips at levels 1, 9, 10 |
-| G3 Research | **pass**: experiments.csv, research/, bench/INTERACTIONS.md, bench/SURVEY.md. OpenZL not measured (build not approved) |
-| G4 Optimization | **pass**: five waves, plateau rule met (four tries in a row below 0.1% on train and val), frozen at tag `rc1` |
-| G5 Evaluation | **pass**: audit/FINAL.md, sealed run done once, verdict TARGET MET |
-| G6 Handoff | **pass**: DECISION.md, README.md, examples/api.c, LICENCES.md, experiments.csv, bench/plots |
+**Engineering: COMPLETE**, with the exceptions listed below. **Evidence**: one sealed run, one machine, loaded timings, one model family. **Benchmark: TARGET MET**, -23.6% (DECISION.md).
 
-**Verdict: COMPLETE. TARGET MET.** Holdout 7,702,945 against 10,084,464 bytes (-23.6%), see DECISION.md. The holdout is used; any change of the codec needs a new one.
+## Gates, checked against the brief on 2026-12-24
 
-## Constraints
-- Specialists: Claude Opus 5.6 sessions only (no other model CLIs; Fable needs paid credits).
-- Only the lead edits FORMAT.md, include/, src/internal.h, Makefile, STATUS.md, tasks.csv, DECISIONS.md, and pushes main.
-- The holdout in `../scratch/SEALED_HOLDOUT` was opened by the auditor on 2026-12-23 and is used up.
+| Gate | Requirement | Evidence |
+|---|---|---|
+| G0 | capabilities, assignments | bench/PLATFORM.md, tasks.csv, DECISIONS.md |
+| | corpus, rules, references, format draft | manifests/, bench/corpus_*.sh, bench/PROTOCOL.md, bench/results/, FORMAT.md, lab/ (S0) |
+| G1 | pack, list, test, unpack; raw, RLE, LZ; truncation, bad offset, output limit | tag `g1`; `make test` (tests/frame.c, tests/lz, tests/cli.sh) |
+| G2 | independent decoder, vectors, inverse arguments, sanitizers, other architecture | reference/, tests/conformance: `make test-reference`, 1870 checks, 0 failures; proofs/; `make sanitize`; x86_64 through Rosetta only |
+| G3 | sections 2-5: survey, predictions, interactions | references.csv, bench/SURVEY.md, bench/INTERACTIONS.md, FORMAT.md, include/aer.h |
+| | two entropy backends, own candidate, ablations | research/entropy/BACKENDS.md, ABLATION.md; research/structure/RESULTS.md |
+| | section 8: S0-S6, evidence table, vectors, resources, stress, drift | research/space/: DECISION.md, flight-evidence.md, spacecraft-experiments.csv; `make -C research/space check` |
+| G4 | three optimization families, caps, plateau rule, freeze | experiments.csv, research/entropy/waves.csv, research/perf/NOTES.md, DECISIONS.md |
+| G5 | clean rebuild by an independent worker, sealed split once | audit/FINAL.md, bench/results/raw/holdout |
+| G6 | build, examples, plots, licences, memo, release checks on the artifact | README.md, examples/api.c, bench/plots, LICENCES.md, DECISION.md; fresh clone of main: all suites pass |
 
-## Last green revision
-Tag `rc1`. Level 10: val 5,656,368 against xz-lc4-d64m 7,163,948 bytes (-21.0%), decode 10.80 s of 14.24 allowed (bench/results/raw/c09).
-solid-val 5,947,221 (-16.0%), solid-train 4,275,160 (-19.4%). Solid decode CPU depends on host load, see bench/PROTOCOL.md items 7 and 8.
+An earlier version of this file marked G3 passed while parts of section 8.3 and the S5 drift test were missing, and some tools were Python although section 1 asks for C17.
+Both were fixed on 2026-12-24. The port also showed that the ablation table described a codec older than rc1; it was measured again.
+
+## Exceptions, none hidden in a "pass"
+- **OpenZL is unmeasured**: its build was refused by the permission check. It is listed as excluded in references.csv. RAR is excluded for its licence.
+- **CCSDS 123 vectors** need a login: no conformance statement.
+- Decode CPU: within the limit in the medians, over it on a heavily loaded machine (bench/PROTOCOL.md, addendum).
+- Shell scripts drive the tests and benchmarks; the logic and measurements are C17.
+- The holdout is used. Any change of the codec needs a new one.
 
 ## Resume
-Nothing is running. For further work start with "Most promising next experiment" in DECISION.md and collect a new holdout first.
+Next experiment: "Most promising next experiment" in DECISION.md. Command: `make release test test-reference`.

@@ -6,7 +6,7 @@ RP = 0 1 2
 IP = 0 1 2 3
 .PHONY: check clean
 .SECONDARY:
-check: $(RP:%=$(B)/rice.%.ok) $(IP:%=$(B)/image.%.ok) $(B)/imagevec.ok $(B)/lanes.ok $(B)/cm.ok
+check: $(RP:%=$(B)/rice.%.ok) $(IP:%=$(B)/image.%.ok) $(B)/imagevec.ok $(B)/lanes.ok $(B)/cm.ok $(B)/stress.ok $(B)/space $(B)/measure $(B)/report.ok
 $(B)/%: %.c $(wildcard *.h)
 	@mkdir -p $(B)
 	$(CC) $(W) -O2 $< -o $@
@@ -30,6 +30,17 @@ $(B)/lanes.ok: $(B)/lanes $(B)/lanes.san vectors/lanes.txt
 	$(B)/lanes.san selftest
 	bash vectors/lanes.sh $(B)/lanes vectors/lanes.txt
 	bash vectors/lanes.sh $(B)/lanes.san vectors/lanes.txt
+	@touch $@
+$(B)/stress.ok: $(B)/stress $(B)/stress.san $(B)/lanes $(B)/lanes.san
+	$(B)/stress test
+	$(B)/stress.san test
+	bash vectors/interrupted.sh $(B)/lanes
+	bash vectors/interrupted.sh $(B)/lanes.san
+	@touch $@
+$(B)/measure: space.c
+$(B)/report.ok: $(B)/report $(B)/report.san
+	$(B)/report.san gate results/transfer-train.csv results/transfer-val.csv | cmp - results/gate.csv
+	$(B)/report.san ledger | cmp - spacecraft-experiments.csv
 	@touch $@
 $(B)/cm.ok: $(B)/cm $(B)/cm.san
 	printf '' > $(B)/e0; printf a > $(B)/e1

@@ -1,8 +1,10 @@
 /* Spacecraft experiment driver. Test-only C17. Every measured row is decoded and compared.
    space mastcam FILE.DAT HUFFMAN_TABLE.TXT W H OUT     decode flight lossless stream to 8-bit mosaic
    space be16 FILE OFFSET W H BANDS bil|bsq BITS OUT    16-bit big-endian samples to canonical samples
+   space rebuild FILE RAW OFFSET W H BANDS              do the canonical samples rebuild the original file?
    space pgm RAW W H BITS OUT                           canonical samples to PGM for image baselines
    space planes RAW W H BITS OUT                        2x2 mosaic to four stacked colour planes
+   space spectral NAME RAW W H BANDS BITS               wavelet across bands on and off, CSV with total CPU seconds
    space bench NAME RAW W H BANDS BITS MOSAIC           ablation rows as CSV
    Canonical samples: BSQ order, one byte when BITS <= 8, else two bytes little-endian. */
 #include "image.h"
@@ -71,6 +73,13 @@ static void be16(char **a) {
     }
     if (mx >> bits) die("sample exceeds declared depth");
     put_samples(a[7], x, W * H * Z, bits); printf("%zu samples, max %u\n", W * H * Z, mx);
+}
+/* Reassembly check: header + 16-bit big-endian samples (line-interleaved bands) + tail must equal the original file. */
+static void rebuild(char **a) {
+    size_t n, r, off = num(a[2]), W = num(a[3]), H = num(a[4]), Z = num(a[5]), N = W * H * Z; uint8_t *f = slurp(a[0], &n), *x = slurp(a[1], &r);
+    int two = r == 2 * N; if ((!two && r != N) || off + 2 * N > n) die("geometry");
+    for (size_t y = 0, k = 0; y < H; y++) for (size_t z = 0; z < Z; z++) for (size_t i = 0; i < W; i++, k++) {
+        size_t s = (z * H + y) * W + i; if (f[off + 2 * k] != (two ? x[2 * s + 1] : 0) || f[off + 2 * k + 1] != x[two ? 2 * s : s]) die("reassembly differs"); }
 }
 static void planes(const uint16_t *x, size_t W, size_t H, uint16_t *o) {
     size_t k = 0; for (size_t c = 0; c < 4; c++) for (size_t y = c / 2; y < H; y += 2) for (size_t i = c % 2; i < W; i += 2) o[k++] = x[y * W + i];
@@ -193,6 +202,21 @@ static void spec_row(const uint16_t *x, size_t w, size_t h, size_t Z, unsigned P
     if (memcmp(x, yb, 2 * N)) die("spec mismatch");
     char p[40]; snprintf(p, sizeof p, "interband P=%u O=%u%s", P, om, col ? " column" : ""); row(grp, p, "bounded", ctx ? "golomb+ctx" : "rice J=16", tot + HDR + 4 * (Z - 1), te, td); free(u); free(s); free(u16);
 }
+/* S5, the idea of CCSDS 122.1 + 122.0: 5-level 5/3 integer wavelet across the bands, then a 3-level integer 9/7 per band
+   with our bit-plane coder. Lossless and decoded, but not the standard's bitstream. */
+static void spectral(char **a) {
+    size_t W = num(a[2]), H = num(a[3]), Z = num(a[4]), b = W * H; BT = (unsigned)num(a[5]); N = b * Z; if (!N || Z < 2 || Z > 512) die("shape");
+    uint16_t *x = get_samples(a[1], N, BT); int32_t *v = xm(4 * N), l[512], t[512]; zc = 4 * b + 4096; zb = xm(zc);
+    for (int lev = 0; lev <= 5; lev += 5) { size_t tot = 0, bad = 0; double t0 = cpu();
+        for (size_t i = 0; i < b; i++) { for (size_t z = 0; z < Z; z++) l[z] = x[z * b + i]; size_t n = Z; for (int k = 0; k < lev && n > 1; k++, n = (n + 1) / 2) wav_fwd(l, n, W_53, t); for (size_t z = 0; z < Z; z++) v[z * b + i] = l[z]; }
+        for (size_t z = 0; z < Z; z++) { int32_t *p = v + z * b; if (wav2d(p, W, H, 3, W_97M, 0)) die("wav"); size_t n = planes_code(p, W, H, 3, zb, zc, 0); memset(p, 0x33, 4 * b); planes_code(p, W, H, 3, zb, n, 1); if (wav2d(p, W, H, 3, W_97M, 1)) die("wav"); tot += n; }
+        for (size_t i = 0; i < b; i++) { size_t len[6] = {Z}; int k = 0; for (; k < lev && len[k] > 1; k++) len[k + 1] = (len[k] + 1) / 2;
+            for (size_t z = 0; z < Z; z++) l[z] = v[z * b + i];
+            while (k--) wav_inv(l, len[k], W_53, t);
+            for (size_t z = 0; z < Z; z++) bad += l[z] != x[z * b + i]; }
+        if (bad) die("spectral mismatch");
+        double s = cpu() - t0; printf("%s,%zu,%u,bands,%d spectral levels,9/7m 3 levels,bitplane AC,%zu,%.4f,%.2f\n", a[0], N, BT, lev, tot + HDR + 4 * (Z - 1), 8.0 * (double)tot / (double)N, s); }
+}
 static void bench(char **a) {
     nm = a[0]; size_t W = num(a[2]), H = num(a[3]), Z = num(a[4]); BT = (unsigned)num(a[5]); int mos = (int)num(a[6]); N = W * H * Z; if (!N || BT < 2 || BT > 16) die("shape");
     uint16_t *x = get_samples(a[1], N, BT); zc = 4 * N + 4096; zb = xm(zc); yb = xm(2 * N);
@@ -221,6 +245,8 @@ int main(int ac, char **av) {
     const char *c = ac > 1 ? av[1] : "";
     if (!strcmp(c, "mastcam") && ac == 7) mastcam(av + 2);
     else if (!strcmp(c, "be16") && ac == 10) be16(av + 2);
+    else if (!strcmp(c, "rebuild") && ac == 8) rebuild(av + 2);
+    else if (!strcmp(c, "spectral") && ac == 8) spectral(av + 2);
     else if (!strcmp(c, "bench") && ac == 9) bench(av + 2);
     else if ((!strcmp(c, "pgm") || !strcmp(c, "planes")) && ac == 7) {
         size_t W = num(av[3]), H = num(av[4]); unsigned b = (unsigned)num(av[5]); uint16_t *x = get_samples(av[2], W * H, b);

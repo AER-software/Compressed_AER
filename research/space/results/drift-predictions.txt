@@ -1,0 +1,6 @@
+Written before the first run (S5 drift, section 8.2). Mask 2098 = frozen COL+DELTA+KEY+SELECT, 1792 = three generic contexts, 0 = base.
+Input: first 1 MiB of each space-separated validation log, changed by `stress MODE 1`, seed 1. Sizes are compared with the base mixer on the same changed input.
+swap    (one new field order per file): the gain of 2098 stays within 3 percentage points of the unchanged file.
+drop    (each field missing with chance 1/8): the gain falls to about half.
+shuffle (new order on every line): the gain falls below 3%, and below the gain of 1792.
+In no case does 2098 cost more than 1% over the base. If it does, the contexts need a gate.

@@ -2,65 +2,70 @@
 
 Codec: `src/entropy/cm.c` as shipped, threshold 242. Each row changes one thing, then encodes, decodes and compares.
 Set: 8 files, 17.8 MB, taken from train (`scratch/f/mix`). Reproduce with
-`uv run python -I research/entropy/ablate.py FILES`.
+`cc -std=c17 -O2 research/entropy/ablate.c -o build/ablate-tool && build/ablate-tool FILES` (codec of tag rc1, C-0.9).
 
 Bytes are exact. **Cycles and ns are from a shared machine (load 8-11, three jobs at once), so differences below about
-8% are noise.** Example: rows that only blank a context do the same work, yet range from 509 to 611.
+8% are noise.** Example: rows that only blank a context do the same work, yet range from 406 to 430.
 
 | variant | bytes | change | decode cycles/B | ns/B |
 |---|--:|--:|--:|--:|
-| model 0 as shipped | 969491 | +0.00% | 499 | 169 |
-| model 1 as shipped | 946007 | +0.00% | 610 | 207 |
-| model 2 as shipped | 935964 | +0.00% | 655 | 223 |
-| model 3 as shipped | 923966 | +0.00% | 837 | 282 |
-| match: no flags, every byte mixed | 945202 | -0.09% | 1420 | 464 |
-| match: no deep path | 945979 | -0.00% | 549 | 184 |
-| match: no 16-byte table | 960923 | +1.58% | 560 | 185 |
-| match: no 6-byte table | 968823 | +2.41% | 579 | 188 |
-| match: pointer dropped on a miss | 950804 | +0.51% | 521 | 171 |
-| flag: weights fixed | 975054 | +3.07% | 548 | 188 |
-| flag: weights not selected by byte class | 948474 | +0.26% | 598 | 205 |
-| flag: weights not selected by field | 948571 | +0.27% | 568 | 193 |
-| flag: no field predictor | 948527 | +0.27% | 492 | 161 |
-| field: no numeric delta (key context everywhere) | 950560 | +0.48% | 476 | 152 |
-| field: mixer sets not selected by it | 947495 | +0.16% | 430 | 133 |
-| field: pointer off (none of the above) | 953181 | +0.76% | 422 | 132 |
-| start: old weights and flag predictors | 947480 | +0.16% | 444 | 139 |
-| mixer: final layer not selected | 947496 | +0.16% | 497 | 160 |
-| slots: second nibble in its own line for all | 944467 | -0.16% | 502 | 159 |
-| slots: no own line at all | 950901 | +0.52% | 412 | 128 |
-| states: probabilities fixed | 948537 | +0.27% | 469 | 152 |
-| input: match bit predictor off | 956204 | +1.08% | 504 | 164 |
-| input: flag-stage opinion off | 946667 | +0.07% | 519 | 171 |
-| input: direct order-1 off | 948291 | +0.24% | 498 | 162 |
-| input: bias off | 948649 | +0.28% | 507 | 166 |
-| mixer: set 0 not selected (partial byte) | 948122 | +0.22% | 504 | 164 |
-| mixer: set 1 not selected (match opinion) | 947452 | +0.15% | 502 | 164 |
-| mixer: set 2 not selected (previous byte) | 950648 | +0.49% | 492 | 159 |
-| mixer: set 3 not selected (known contexts) | 948361 | +0.25% | 553 | 186 |
-| mixer: no rate decay | 946902 | +0.09% | 529 | 178 |
-| final: no maps | 952004 | +0.63% | 537 | 185 |
-| final: order-1 map only | 948284 | +0.24% | 577 | 200 |
-| final: expected-byte map only | 947807 | +0.19% | 593 | 208 |
-| slots: no check byte | 990206 | +4.67% | 589 | 206 |
-| states: last bit not kept | 946598 | +0.06% | 595 | 208 |
-| model 1 without context 0 | 948609 | +0.28% | 611 | 215 |
-| model 1 without context 1 | 945682 | -0.03% | 597 | 210 |
-| model 1 without context 2 | 941902 | -0.43% | 540 | 182 |
-| model 1 without context 3 | 944824 | -0.13% | 516 | 171 |
-| model 1 without context 6 | 949569 | +0.38% | 528 | 175 |
-| model 1 without context 8 | 946624 | +0.07% | 509 | 167 |
-| model 1 without context 9 | 959369 | +1.41% | 558 | 192 |
-| model 1 without context 10 | 945621 | -0.04% | 561 | 194 |
+| model 0 as shipped | 943652 | +0.00% | 315 | 95 |
+| model 1 as shipped | 917299 | +0.00% | 366 | 111 |
+| model 2 as shipped | 907431 | +0.00% | 401 | 121 |
+| model 3 as shipped | 899749 | +0.00% | 570 | 177 |
+| match: no flags, every byte mixed | 918014 | +0.08% | 1129 | 344 |
+| match: no deep path | 917347 | +0.01% | 401 | 124 |
+| match: no 16-byte table | 931226 | +1.52% | 419 | 136 |
+| match: no 6-byte table | 931653 | +1.56% | 406 | 124 |
+| match: pointer dropped on a miss | 923317 | +0.66% | 421 | 133 |
+| flag: weights fixed | 948645 | +3.42% | 384 | 120 |
+| flag: weights not selected by byte class | 919290 | +0.22% | 421 | 132 |
+| flag: weights not selected by field | 918042 | +0.08% | 410 | 128 |
+| field: no numeric delta (key context everywhere) | 921097 | +0.41% | 414 | 131 |
+| field: pointer off (none of the above) | 921506 | +0.46% | 407 | 128 |
+| start: old weights and flag predictors | 919990 | +0.29% | 377 | 116 |
+| mixer: final layer not selected | 917858 | +0.06% | 405 | 126 |
+| slots: second nibble in its own line for all | 915266 | -0.22% | 439 | 137 |
+| slots: no own line at all | 921176 | +0.42% | 404 | 127 |
+| states: probabilities fixed | 919375 | +0.23% | 377 | 116 |
+| input: match bit predictor off | 936335 | +2.08% | 390 | 119 |
+| input: direct order-1 off | 919786 | +0.27% | 394 | 121 |
+| input: bias off | 920556 | +0.36% | 432 | 135 |
+| mixer: set 1 not selected (match opinion) | 917334 | +0.00% | 429 | 134 |
+| flag: weights not selected by column | 919068 | +0.19% | 426 | 133 |
+| flag: no field predictor | 918845 | +0.17% | 424 | 132 |
+| field: mixer sets not selected by it | 917827 | +0.06% | 417 | 130 |
+| match: no realignment after a miss | 917790 | +0.05% | 419 | 131 |
+| input: run predictor off | 921826 | +0.49% | 436 | 137 |
+| mixer: set 0 not selected (partial byte) | 923502 | +0.68% | 451 | 141 |
+| mixer: set 0 not selected (quote, byte class) | 923270 | +0.65% | 433 | 136 |
+| mixer: set 2 not selected (byte classes, match length) | 928789 | +1.25% | 459 | 146 |
+| mixer: set 3 not selected (runs, field, known contexts) | 919050 | +0.19% | 440 | 138 |
+| mixer: set 3 not selected by the run predictor | 918203 | +0.10% | 437 | 137 |
+| mixer: trained on every bit | 918643 | +0.15% | 415 | 129 |
+| states: no fixed probabilities | 919767 | +0.27% | 426 | 132 |
+| final: no map | 921264 | +0.43% | 414 | 129 |
+| final: map only | 922928 | +0.61% | 426 | 133 |
+| slots: no check byte | 954536 | +4.06% | 416 | 129 |
+| states: last bit not kept | 917529 | +0.03% | 440 | 139 |
+| model 1 without context 0 | 917117 | -0.02% | 429 | 135 |
+| model 1 without context 1 | 917362 | +0.01% | 430 | 135 |
+| model 1 without context 3 | 922093 | +0.52% | 413 | 129 |
+| model 1 without context 6 | 920038 | +0.30% | 418 | 131 |
+| model 1 without context 8 | 918659 | +0.15% | 416 | 130 |
+| model 1 without context 9 | 927346 | +1.10% | 406 | 126 |
+| model 1 without context 10 | 915960 | -0.15% | 415 | 128 |
+| model 1 without context 12 | 917615 | +0.03% | 409 | 126 |
 
 ## Reading it
 
-- Largest: slot check byte 4.7%, trained flag weights 3.1%, the two match tables 2.4% and 1.6%, context 9 1.4%, match bit predictor 1.1%.
-- The field pointer and what hangs on it is worth 0.76% here and 84% on a file of counters.
-- Mixing every byte would gain 0.09% and cost 2.3 times the cycles. The deep path is worth nothing in bytes; it is there for long repeats.
-- A second-nibble line for every context would gain 0.16% for a few percent more cycles: only model 3 and contexts 0-3 have it.
+- Largest: slot check byte 4.1%, trained flag weights 3.4%, match bit predictor 2.1%, the two match tables 1.6% and 1.5%, weight set 2 1.3%, context 9 1.1%.
+- The field pointer is worth 0.46% here; an earlier version measured 84% on a file of counters.
+- Mixing every byte would save nothing (+0.08%) and cost three times the cycles. The deep path is worth nothing in bytes; it is there for long repeats.
+- A second-nibble line for every context would gain 0.22%: only model 3 and contexts 0-3 have it.
+- Weight set 1 (match opinion) is worth 0.00% in model 1 on these files: a candidate for removal in a later format.
 - "Without context i" blanks the context to a constant, which leaves an order-0 context in its place, so a small minus does not mean that
-  dropping it helps. Context 2 in model 1 (-0.43% on these 8 files) was not followed up on all of train: the format is frozen.
+  dropping it helps. Context 10 in model 1 (-0.15%) was not followed up: the format is frozen.
 
 ## Bit histories against direct probabilities
 

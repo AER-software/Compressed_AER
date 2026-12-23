@@ -87,3 +87,16 @@ Any later change is appended here with date and reason, before the holdout is op
    Both sets of numbers, if both exist, are published. The size measurement does not wait.
 8. Known before the freeze: solid-train is coded with the fastest setting the codec has (4 MiB tables, model 0, threshold 0), so no plan can make it faster. It took
    8.5-10.2 s of 7.85 allowed at load 12-20 on 2026-12-23.
+
+## Addendum after the evaluation: 30 decode timing blocks
+
+The brief asks for 30 timing blocks where feasible; the final evaluation used 7, which makes its timing exploratory by the brief's own wording. The holdout is
+used, so the longer run is on val and solid-val: `bench/blocks.sh`, 30 blocks, codec order drawn per block, raw rows in bench/results/raw/blocks30.
+
+| set | level 10, median (10th to 90th percentile) | limit | share | over the limit | xz |
+|---|--:|--:|--:|--:|--:|
+| val | 10.35 s (9.74-11.49) | 14.24 s | 72.7% | 2 of 30 | 0.52 s |
+| solid-val | 8.33 s (7.58-9.39) | 10.49 s | 79.4% | 1 of 30 | 0.47 s |
+
+All 960 decodes were identical to the input. Load was 6.2-14.1, so this set is "loaded" too. The blocks over the limit are the first two, when the lead was
+compiling and testing on the same machine. This confirms audit finding 16: the limit holds at moderate load and can break under heavy load.

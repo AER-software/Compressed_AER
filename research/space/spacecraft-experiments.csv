@@ -68,3 +68,7 @@ E066,S6,"lanes: exhaustive choice of 7 modes, backend xz",complete bytes,val 1 M
 E067,S6,"lanes: forced on (mode 5), backend xz",complete bytes,val 1 MiB n=16,not recorded in advance,1998632,2009860,+0.56,,decoded and compared,discard
 E068,S6,"lanes: threshold on hit fraction, backend xz",complete bytes,val 1 MiB n=16,not recorded in advance,1998632,2000184,+0.08,,decoded and compared,discard: does not transfer
 E069,S6,"lanes: 64 KiB trial with zstd -3, backend xz",complete bytes,val 1 MiB n=16,not recorded in advance,1998632,1953236,-2.27,,decoded and compared,keep if an LZ backend is used
+E070,S5,"drift: frozen contexts, unchanged input",complete bytes,val logs 1 MiB n=8,results/drift-predictions.txt,405722,349057,-13.97,,decoded and compared,keep: never worse than the base
+E071,S5,"drift: frozen contexts, one new field order per file",complete bytes,val logs 1 MiB n=8,results/drift-predictions.txt,461172,415381,-9.93,,decoded and compared,keep: never worse than the base
+E072,S5,"drift: frozen contexts, 1 field in 8 missing",complete bytes,val logs 1 MiB n=8,results/drift-predictions.txt,456649,423405,-7.28,,decoded and compared,keep: never worse than the base
+E073,S5,"drift: frozen contexts, new field order on every line",complete bytes,val logs 1 MiB n=8,results/drift-predictions.txt,796174,761520,-4.35,,decoded and compared,keep: never worse than the base
