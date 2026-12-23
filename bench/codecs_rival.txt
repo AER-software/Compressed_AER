@@ -1,0 +1,7 @@
+# Near-miss from the audit (kanzi LZP + TPAQ) with smaller blocks to fit 256 MiB, plus its own neighbours.
+kanzi-lzp-tpaq-b4|1|{b}/kanzi -c -i {i} -o {o} -f -j 1 -v 0 -t TEXT+UTF+LZP -e TPAQ -b 4m|{b}/kanzi -d -i {i} -o {o} -f -j 1 -v 0
+kanzi-lzp-tpaq-b8|1|{b}/kanzi -c -i {i} -o {o} -f -j 1 -v 0 -t TEXT+UTF+LZP -e TPAQ -b 8m|{b}/kanzi -d -i {i} -o {o} -f -j 1 -v 0
+kanzi-lzp-tpaq-b16|1|{b}/kanzi -c -i {i} -o {o} -f -j 1 -v 0 -t TEXT+UTF+LZP -e TPAQ -b 16m|{b}/kanzi -d -i {i} -o {o} -f -j 1 -v 0
+kanzi-l8|1|{b}/kanzi -c -i {i} -o {o} -f -j 1 -v 0 -l 8 -b 64m|{b}/kanzi -d -i {i} -o {o} -f -j 1 -v 0
+# audit/codecs_challenge.txt has "-m x6.3..." with a space, which zpaq rejects (all 16 rows failed there). The method must be attached.
+zpaq-lz-cm|1|{b}/zpaq a {o} {i} -mx6.3ci1,1,1,1,2am -t1 -noattributes|{b}/zpaq x {i} {f} -to {o} -t1 -f

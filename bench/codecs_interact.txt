@@ -1,0 +1,10 @@
+# Backends for bench/interactions.sh. {b} also holds a link named aerc.
+huff|1|{b}/kanzi -c -i {i} -o {o} -f -j 1 -v 0 -t NONE -e HUFFMAN -b 64m|{b}/kanzi -d -i {i} -o {o} -f -j 1 -v 0
+zstd-3|1|zstd --single-thread -3 -q -f {i} -o {o}|zstd -d -q -f {i} -o {o}
+zstd-3-long|1|zstd --single-thread -3 --long=27 -q -f {i} -o {o}|zstd -d --long=27 -q -f {i} -o {o}
+aerc-9|1|{b}/aerc pack -L 9 -o {o} {i}|{b}/aerc unpack -o {o} {i}
+xz-lc4-d64m|1|xz -T1 -c --lzma2=preset=9e,lc=4,pb=0,dict=64MiB,nice=273 < >|xz -T1 -dc < >
+bzip3-b48|1|{b}/bzip3 -e -f -b 48 {i} {o}|{b}/bzip3 -d -f {i} {o}
+bsc-b48-e2|1|{b}/bsc e {i} {o} -b48 -e2|{b}/bsc d {i} {o}
+aerc-10|1|{b}/aerc pack -L 10 -o {o} {i}|{b}/aerc unpack -o {o} {i}
+aerc-11|1|{b}/aerc pack -L 11 -o {o} {i}|{b}/aerc unpack -o {o} {i}
