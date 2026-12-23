@@ -263,7 +263,8 @@ Then, if rl > 0: set rl = rl - 1, and after that, if ml < 4 and mp != 0, *realig
   order look at P = mp + d and then at P = mp - d. At the first P with same(P, 4) = 4: mp = P, ml = same(P, 32), ms = 2, and stop. If
   there is none, nothing changes.
 
-cool does not change. Step 3 uses the new mp, ml and ms; deep keeps its value from step 1.
+cool does not change. Step 3 uses the new mp, ml and ms; deep keeps its value from step 1. If other blocks precede the first CM block, P can be 0:
+then mp = 0 and there is no prediction, but ml and ms are set as stated. rl, like ms, survives block ends and blocks of other types, also when mp is dropped.
 
 **3.** If mp = 0 there is no prediction: q = none, and the byte is mixed (6.7) with expected byte none.
 Otherwise q = at(mp). Let B = bucket(ml):
@@ -393,7 +394,7 @@ With t = g + 2816, i = t >> 7, f = t & 127:
     shift(O1[c1 << 8 | c0], y, 6)
     if expected: count(Z, y = eb)
 
-(The rate still depends on T, which counts every mixed byte.)
+(The rate still depends on T, which counts every mixed byte. No sq(x) is exactly 1024 away from 0 or 65536, so > and >= mean the same.)
 
 ### 6.9 Initial state
 
