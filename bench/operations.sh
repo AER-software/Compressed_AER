@@ -17,7 +17,7 @@ echo 'file,codec,block,groups,raw,compressed,read_bytes_per_byte_4k,decoded_byte
 cost() { echo "$1,$2,$3,$("$OPS" access 4096 10000 < "$O/index"),$("$OPS" access 65536 10000 < "$O/index" | cut -d, -f4,5)" >> "$R/access.csv"; }
 for f in $FILES; do for b in 65536 262144 1048576 4194304; do
   for L in 9 10; do z=$O/$f.L$L.b$b; [ -s "$z" ] || "$A" pack -L $L -b $b -r 1 -o "$z" "$V/$f"; "$A" unpack < "$z" | cmp - "$V/$f"; "$OPS" slice "$z" "$V/$f" 20; "$OPS" index "$z" > "$O/index"; cost $f aerc-$L $b; done
-  z=$O/$f.b$b.xz; [ -s "$z" ] || xz -T1 --block-size=$b -c $XZ < "$V/$f" > "$z"; xz -T1 -dc "$z" | cmp - "$V/$f"; xz --robot -lvv "$z" | awk '$1=="block"{print $7,$6}' > "$O/index"; cost $f xz-lc4-d64m $b
+  z=$O/$f.b$b.xz; [ -s "$z" ] || xz -T1 --block-size=$b -c $XZ < "$V/$f" > "$z"; xz -T1 -dc "$z" | cmp - "$V/$f"; xz --robot -lvv "$z" | awk '$1=="block"{print $8,$7}' > "$O/index"; cost $f xz-lc4-d64m $b
   rm -rf "$O/chunks"; mkdir "$O/chunks"; split -a 4 -b $b "$V/$f" "$O/chunks/c"; : > "$O/index"; : > "$O/frames.zst"
   for c in "$O"/chunks/c*; do zstd --single-thread -19 -q -c "$c" > "$O/one.zst"; echo "$(stat -f %z "$c") $(stat -f %z "$O/one.zst")" >> "$O/index"; cat "$O/one.zst" >> "$O/frames.zst"; done
   zstd -dcq "$O/frames.zst" | cmp - "$V/$f"; cost $f zstd-19 $b
