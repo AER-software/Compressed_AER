@@ -1,5 +1,17 @@
 # Operational metrics
 
+**Update for rc1 (contract C-0.9, 2026-12-23).** Everything below was measured on the older revision 06261d9. Since then CM blocks hold 1 MiB instead of 16, so output
+starts much earlier, and mixing is about 30% cheaper. Repeated at normal priority, load about 11, median of 9:
+
+| file | level | first byte s | total wall s | CPU s |
+|---|--:|--:|--:|--:|
+| caddy.tar (21 MB) | 10 / 11 | 0.22 / 0.55 | 1.61 / 3.43 | 1.42 / 3.05 |
+| hpc.log (8 MB) | 10 / 11 | 0.14 / 0.17 | 1.01 / 1.23 | 0.88 / 1.10 |
+| hermes.jsonl (10 MB) | 10 / 11 | 0.17 / 0.32 | 1.23 / 2.21 | 1.11 / 2.01 |
+
+With the val totals of rc1 (5,656,368 bytes, 10.8 s; xz 7,163,948 bytes, 0.6 s) one serial restore is faster than with xz below about 1.2 Mbit/s. The conclusion stays:
+level 10 is for storage, not for restore speed. Random access and the other tables were not repeated.
+
 aerc revision 06261d9 (contract C-0.4 era; main has moved on). Data: val split, 16 files, 107,323,298 bytes. Run everything with
 `nice -n 20 taskpolicy -b bash bench/operations.sh`. Tool: `bench/ops.c`. Raw data: `bench/results/ops/`, `bench/results/raw/ops-val/`.
 
