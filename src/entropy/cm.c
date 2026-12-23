@@ -34,7 +34,7 @@ enum {
     NFLAG = 8, NFX = NFLAG - 2, FXBITS = 18, TTBITS = 14,
                                                     /* flag predictors */
     DEEP = 512,                          /* match length from which one predictor is enough */
-    FC = 92                              /* decode cycles per flagged byte, for aer_cm_choose */
+    FC = 106                             /* decode cycles per flagged byte, for aer_cm_choose */
 };
 /* Contexts of each model as a bit mask; the count is a multiple of 4. */
 #define CTX0 0x000845u
@@ -42,7 +42,8 @@ enum {
 #define CTX2 0x0037dfu
 #define CTX3 0x1ff7ffu
 static const uint32_t model_t[4] = {CTX0, CTX1, CTX2, CTX3};
-static const uint32_t mixed_cost[4] = {1220, 1450, 1790, 2340};
+/* Decode cycles per mixed byte: the average measured on a quiet M2 Pro plus 15%, because files differ that much. FC likewise. */
+static const uint32_t mixed_cost[4] = {1400, 1670, 2060, 2690};
 
 typedef struct { uint32_t x1, x2, x; const uint8_t *in, *in_end; uint8_t *out, *out_end; int over; } coder;
 

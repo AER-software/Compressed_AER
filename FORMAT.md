@@ -138,6 +138,9 @@ cfg. Blocks of other types leave the state untouched, except that they advance t
 any block type adds 1, modulo 2^32. Position 0 is reserved to mean "none". `at(P)` is the content byte at
 position P. In block B, position P is *visible* before the byte at position A if 1 <= A - P <= A - L (modulo
 2^32), where L is the position of the byte `lo` of section 2 for block B.
+If blocks of other types lie between the RESET and that first CM block, their bytes have the positions 0, -1, -2, ... modulo
+2^32. They are visible if they are not before `lo`, and at() reads them, for example when `try` (6.6) compares bytes. A
+*stored* position of 0 still means "none".
 
 Table sizes follow from cfg alone: H = 16 + S; slots occupy 2^H bytes; two match tables have 2^K entries of
 32 bits, with K = H - 2 if H <= 24, else 22. All other state has a fixed size (6.10).
@@ -196,7 +199,8 @@ cfg, thr and preceding state.)
 
 ### 6.5 History
 
-All registers are 0 initially. Let G = 0x2F0B4C47. A byte is a *word byte* if it is an ASCII letter or digit,
+All registers are 0 initially. Only bytes of CM blocks pass through this section: RAW, RUN and LZ blocks advance the position
+and can be read with at(), but change no register and no table. Let G = 0x2F0B4C47. A byte is a *word byte* if it is an ASCII letter or digit,
 `_`, or >= 128. After the byte c at position A has been decoded, in this order:
 
     hs = hs * (G << 6) + c + 1;   hl = hl * (G << 2) + c + 1
@@ -284,14 +288,15 @@ others, and train(x, FW[32*D + B], (((hit << 16) - p) * 6) >> 5). These use the 
 
 ### 6.7 Mixed byte: contexts and slots
 
-Inputs: q (or none), and R, Q, X if there is a q. If hit was decoded as 0 in 4a or 4b and the mixed byte turns out to be q, the
+Inputs: q (or none), and R, Q, X, which are all 0 if there is no q. If hit was decoded as 0 in 4a or 4b and the mixed byte turns out to be q, the
 payload is CORRUPT. T counts mixed bytes, starting at 0 and stopping at 2^30.
 rate = 7 + max(0, 8 - (T >> 12)), then T = T + 1.
 
 *Byte above.* U = lprev + col. above = at(U) if lprev != 0, lstart - lprev > col and U is visible before A; otherwise 0.
 above1 = at(U + 1) if above != 0 and U + 1 is visible before A; otherwise 0. col' = min(col, 255).
 
-Context i has a pair (v, u):
+Context number i has a pair (v, u). The model lists which numbers it uses. The number i enters the hash and selects the
+rule for the second nibble; the ordinal j = 0..N-1 in the list selects SM[j] and the mixer input x[j].
 
 | i | v | u | i | v | u |
 |--:|---|---|--:|---|---|
@@ -380,7 +385,7 @@ Slots, TS, TL, and all registers, ms, ml, mp, cool, T: 0.
 | element | entries | value |
 |---|---|---|
 | SM | N x states | ip of the state |
-| W | 1024, 64, 2048, 672 rows of N+4 | 3700 for the N contexts, then 6000, 1400, 3700, 2000 |
+| W | 1024 (4*256), 368 (46*8), 2048 (256*8), 672 (4*21*8) rows of N+4 | 3700 for the N contexts, then 6000, 1400, 3700, 2000 |
 | V | 256 rows of 4 | 4096 |
 | A1, A2 | 65536 rows of 45 | sq(128*(j - 22)) for j < 44, sq(2815) for j = 44 |
 | MB | 4096 | 0x80000000 |
