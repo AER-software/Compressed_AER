@@ -77,3 +77,78 @@ Train, all 17 files, start 4,118,212. "Alone" = the final codec against the fina
 
 Costs were measured on a loaded machine (load 11-33), as ratios of interleaved pairs of runs, 56-70 pairs for models 1 and 2 (`scratch/f/w3/pr.py`): 0.959 [0.948, 0.988]
 and 0.973 [0.961, 1.001] against the start; models 0 and 3 medians of 7 and 5 runs, 0.956 and 0.924. The constants were scaled by these, model 3 only by 0.96.
+
+# W4: strongest remaining modelling hypotheses (C-0.7), 2026-12-23
+
+Start e3761bd (codec of dd782d9), train level 10 4,091,162. Everything in this part above "Results" was written before the first run.
+Step one is a screen at equal model on the 8 files of `scratch/f/mix`, extra cost ignored, so it is an upper bound of what the item can give in the planner.
+Below 0.1% there the item is dead. Survivors: all of train, planner on, cost measured in interleaved pairs. Keep rule as in W3.
+
+**1. A second input per context from the confidence of the bit history.** stretch(p) says how skewed a state is, not how often it was seen; an unseen state
+adds its learned prior to the sum as if it were evidence. Variants: (a) added input (p - 1/2); (b) added input stretch(p) only for states that saw one symbol;
+(c) stretch(p) scaled by n / (n + 1.5), 0 when unseen, *instead of* the plain one, free in time. Predicted -0.5% (a), -0.4% (b), -0.1% (c) at equal model. Cost of a and b:
+the mixer width grows from 8/16/16 to 16/24/32 lanes, 5-10% cycles, worth 0.4-0.8% by the planner's exchange rate. So a and b probably end near 0; c is the one that can win.
+Adversarial: small files (more weights to learn), random_numbers.csv (nothing deterministic).
+
+**2. Last byte and its run length per slot** for contexts 6 and 9 (11 in model 0). Hypothesis: a byte-wise view reaches a sure prediction after 2-3 repeats where eight bit
+histories each need their own. Bound: the match model and the deterministic states already see most of it. Predicted -0.3% added to the set, about 0 instead of a context.
+Cost: one more cache miss per context. Adversarial: data with alternating successors (counters.csv, JSON values).
+
+**3. Final stage and selectors.** Map index: match length bucket and expected bit, or hashed order 2, instead of the expected byte; average in the logistic domain; weight set 2 by class
+of the previous byte and match length instead of by the previous byte. The whole expected-byte map was worth 0.19-0.4% and set 2 0.49%, so a better index can win only a part of that: predicted
+-0.05% to -0.1%, set 2 a loss. Costs nothing in time except order 2 (one more miss per bit). Adversarial: binary files without word classes (bash.bin).
+
+## Results of W4
+
+Screen: 8 files, model 1, equal model and threshold, extra cost ignored. The bold rows went on; the others stopped here.
+
+| item | variant | change |
+|---|---|--:|
+| 1 | **(b) added input for states that saw one symbol** | -0.57% |
+| 1 | (a) added input p - 1/2, scale 1/32 (1/16) | -0.11% (+0.87%) |
+| 1 | (c) stretch(p) times n / (n + 1.5) instead of the plain input | +1.04% |
+| 1 | **stretch(p) times 5/4 for those states, 0 for unseen ones, no new input** | -0.34% on top of set 2 |
+| 2 | run predictor for context 6; 9; both | -0.36%; -0.18%; -0.53% |
+| 2 | **one run predictor in place of the flag stage's opinion**, order 4 | -0.24% on top of items 1 and 3 |
+| 2 | the same by order 3, 5, 6, words, line, string, column, word + last two bytes, against order 4 | 0.00, -0.05, +0.01, +0.10, -0.21 (model 2: +0.17), 0.00, +0.06, **-0.15** |
+| 3 | map index: match length; order 2; order 1; misses | -0.11 to -0.25%; -0.04%; +0.08%; +0.06% |
+| 3 | average in the logistic domain | +0.03% |
+| 3 | set 2: class + match length; column; **two classes + match bucket** | -0.30%; +0.30%; -0.90% |
+| 3 | set 2: third class, two groups | -0.14% on top |
+| 3 | set 0: **quoted and class of the last byte** instead of the field state | -0.57% on top |
+| 3 | set 1 without expectation, set 3 by run | -0.07% to -0.01% |
+
+Train level 10, all 17 files, planner on, costs charged, each file decoded and compared; val measured afterwards in the same order.
+
+| build | train | step | worst file, step 0 = start | val | step |
+|---|--:|--:|---|--:|--:|
+| start (C-0.7) | 4,091,162 | | | 5,753,475 | |
+| + item 3, set 2 by two classes and match bucket | 4,065,639 | -0.62% | jq.patch +0.31% | 5,732,563 | -0.36% |
+| + item 1, 5/4 and 0 | 4,057,052 | -0.21% | jq.patch +0.19% | 5,725,399 | -0.12% |
+| + item 2, run predictor | 4,045,778 | -0.28% | openstack.log -0.05% | 5,713,457 | -0.21% |
+| + item 3, third class | 4,039,645 | -0.15% | jq.patch -0.15% | 5,705,954 | -0.13% |
+| + item 3, set 0 | 4,023,271 | -0.41% | jq.patch -0.31% | 5,688,745 | -0.30% |
+| final cost of model 0 (1435 -> 1455) | **4,023,271** | 0 | jq.patch -0.31% | **5,691,091** | +0.04% |
+
+In total train -1.66%, val -1.08%. On val hpc.log grows by 0.63%, all other files shrink. Level 11, train: 3,895,946 -> 3,813,892 (-2.11%) in equal time.
+solid-train 4,389,527 -> 4,288,173 (-2.31%), solid-val 6,035,525 -> 5,967,181 (-1.13%).
+
+**Plateau.** Four different changes on top of the final build, each kept out by the 0.1% rule on train:
+
+| not kept | train | val |
+|---|--:|--:|
+| map index by match length, bit and class | -0.03% | -0.03% |
+| second input for states that saw one symbol, mixer cost +5% (uncharged: -0.26% on train) | -0.08% | +0.10% |
+| second layer selected by class of the last byte | -0.05% | -0.07% |
+| average in the logistic domain | 0.00% | 0.00% |
+
+This shows that these four are exhausted, not that the model is: items 1 to 3 were expected to give 0 to -0.3% together and gave -1.7%, almost all of it from
+weight-set selectors nobody had varied before. Selectors are where a further wave should look. The +5% was an assumption; the slow test version of that input needed 13-20% more instructions.
+
+- Predictions: item 1 (c), the favourite, was wrong by sign: young states deserve more weight, not less. "Set 2 a loss" was wrong too.
+- Selecting the second layer by a value that stays the same for a whole nibble gave 0.15% but cost 4% cycles in model 1, gone once the bit number was added, and so was the gain: probably each bit then waits for the weight update of the bit before.
+- Cost, decode cycles against the start, interleaved pairs, load 8-23: model 0 1.10 [1.06, 1.14], model 1 1.05 [1.01, 1.09], model 2 1.07 [1.06, 1.10], model 3 1.06 [1.04, 1.08].
+  Charged: 1.08, 1.045, 1.08, 1.08.
+- Adversarial, models 0 and 1: counters.csv -9.4%, -5.3%; random_numbers.csv -0.01%, -0.12%; bash.bin -0.63%, -0.68%; odd_quotes.txt -0.14%, -0.13%.
+- The synthetic vectors 2-5 of the specification grow by 1.4 to 3.6%: random printable text with copies, where classes and words mean nothing.
+- About 75 minutes of work in two parts (11:23-11:36 and 14:52-15:55).

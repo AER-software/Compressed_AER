@@ -1,0 +1,19 @@
+item,hypothesis,predicted,measured_bytes,change_alone,change_when_added,revision,corpus,decode_cycles_ratio,encode_peak_rss_mib,decode_peak_rss_mib,correctness,decision,next
+W3-0,start of the wave,,4118212,,,9223bd1,train,1.000,237,125,17 files decoded and compared,baseline,
+W3-1,order-1 map repeats the order-1 input; training on nearly right bits is wasted,-0.44%,4108865,not run,-0.23%,W3 commit,train,0.96,236,125,17 files decoded and compared,keep,gate 1024 best of 0/512/768/1024
+W3-2,models 0-2 are not at a local optimum,-0.4%,"4091162 with, 4096000 approx without",-0.12%,-0.16%,W3 commit,train,1.008,225,119,17 files decoded and compared,keep,one swap per model; a second one costs JSON up to 1.2%
+W3-3,own line for the second nibble has fewer collisions,-0.1% to +0.2%,"4100281 (model 2), 4106825 (models 1 and 2), against 4097286 (best in-budget model per file)",,"+0.07%, +0.23%",not committed,train,"1.09 (model 2), 1.13 (model 1)",237,125,"encode only, sizes at the planned threshold; pack runs of the same builds decoded",revert,only if the mixer gets cheaper
+W3-4,after an insertion or deletion the match goes on nearby,-0.3%,4091162,-0.15%,-0.15%,W3 commit,train,1.01,225,119,17 files decoded and compared,keep,constants are flat: 7 variants within 0.01%
+W3-5a,the planner takes stronger models at too low a threshold,"not predicted, found on the way",4091162,-0.20%,-0.14%,W3 commit,train,-,225,119,17 files decoded and compared,keep,
+W3-5b,one cost per model misjudges small and large tables,about 0,4098303 against 4093868,,+0.11%,not committed,train,-,225,119,17 files decoded and compared,revert,
+W3-5c,blocks stored RAW must not be charged,0 on train,4091162,0,0,W3 commit,train; 4 texts behind 4 MiB of noise: -7 to -15%,-,225,119,new test in tests/frame.c fails without it,keep,
+W4-0,start of the wave,,4091162,,,e3761bd,train,1.000,227,120,17 files decoded and compared,baseline,
+W4-3a,weight set 2 by classes of two bytes and match bucket,a loss,4065639,,-0.62%,W4 commit,train,1.003 to 1.04 by model,227,120,17 files decoded and compared,keep,
+W4-1,stretch times 5/4 for states that saw one symbol and 0 for unseen ones,-0.1% (as n/(n+1.5): wrong sign),4057052,,-0.21%,W4 commit,train,about +1%,227,120,17 files decoded and compared,keep,
+W4-1b,the same as a second input per context,about 0 after cost,4020154 against 4023271,,-0.08%,not committed,train,1.05 assumed,228,117,17 files decoded and compared,revert,val +0.10%
+W4-2,last byte and its run by word and two bytes replaces the flag stage's opinion,about 0,4045778,,-0.28%,W4 commit,train,about +3%,226,120,17 files decoded and compared,keep,order 4 instead: -0.11%
+W4-3b,third byte class in set 2,not predicted,4039645,,-0.15%,W4 commit,train,within noise,226,120,17 files decoded and compared,keep,
+W4-3c,weight set 0 by quote state and class instead of field state,not predicted,4023271,,-0.41%,W4 commit,train,"all of W4: 1.10, 1.05, 1.07, 1.06",226,120,17 files decoded and compared,keep,other selectors
+W4-3d,map index by match length and class,-0.05% to -0.1%,4021997,,-0.03%,not committed,train,within noise,228,121,17 files decoded and compared,revert,val -0.03%
+W4-3e,second layer selected by class,not predicted,4021314,,-0.05%,not committed,train,within noise,228,121,17 files decoded and compared,revert,val -0.07%
+W4-3f,average in the logistic domain,-0.05% to -0.1%,4023107,,0.00%,not committed,train,within noise,228,121,17 files decoded and compared,revert,val 0.00%
