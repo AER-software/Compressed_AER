@@ -70,3 +70,19 @@ Not measured: single small messages, flush latency, real terminal streams.
 
 ## Not done
 2 bits per step, stretched-domain state maps, single lookup per byte, 24-cell maps, AVX2 kernels, -mcpu builds, real x86 hardware, quiet machine.
+
+# Wave 4 (after C-0.7), 2026-12-23, start 11:25, cap 2 h
+
+Predictions, written before the first run. Keep: train at equal decode budget at least 0.1% smaller and no file more than 0.5% larger.
+`size.sh`: the real planner and codec with mixed_cost scaled by the measured ratio, round trip checked. `ratio.sh`: cycles over main, interleaved.
+
+1. Slots. (a) Both nibbles in one 64-byte line (contexts 4 and up). M2 lines are 128 bytes, so no miss saved here: cycles 0%, bytes +0.8%.
+   (b) One lookup per byte: the second nibble takes the partner slot of the first (same way, neighbouring line), checked but not searched. Saves about
+   half the 4-way searches: cycles -2%, bytes +0.7%. (c) as (b) only for contexts 6, 7, 12 and up: cycles -1%, bytes +0.2%. Expect no keep.
+   Adversarial: JSON (ghe-b, swesmith) with many successors per context.
+2. State maps. (a) Logistic-domain entry moved by x += (+-LIM - x) >> 7, no table lookup: cycles -4%, bytes +0.5% (wrong scale, weights must repair it).
+   (b) Entries fixed for contexts 6 and 7: cycles -1%, bytes +0.1%. (c) 24-cell final map: cycles -0.5%, bytes +0.05%, 2.8 MB less memory.
+   Adversarial: binary-like and skewed text (jq.patch), short files (ci-fd.log).
+3. Two bits per step. The size-neutral form (three nodes prepared per step) was 7-10% slower before; expect the same. Bound: the encoder knows
+   every bit, so encode/decode cycles limit what removing the bit-to-bit dependency can give; two bits per step removes at most half of it.
+4. Bit-identical. Next byte's match and flag rows fetched at bit 7 with the guessed byte: -1%. Prefetch on flagged bytes too: -1 to +1%.
