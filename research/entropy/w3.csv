@@ -1,9 +1,0 @@
-item,hypothesis,predicted,measured_bytes,change_alone,change_when_added,revision,corpus,decode_cycles_ratio,encode_peak_rss_mib,decode_peak_rss_mib,correctness,decision,next
-0,start of the wave,,4118212,,,9223bd1,train,1.000,237,125,17 files decoded and compared,baseline,
-1,order-1 map repeats the order-1 input; training on nearly right bits is wasted,-0.44%,4108865,not run,-0.23%,W3 commit,train,0.96,236,125,17 files decoded and compared,keep,gate 1024 best of 0/512/768/1024
-2,models 0-2 are not at a local optimum,-0.4%,"4091162 with, 4096000 approx without",-0.12%,-0.16%,W3 commit,train,1.008,225,119,17 files decoded and compared,keep,one swap per model; a second one costs JSON up to 1.2%
-3,own line for the second nibble has fewer collisions,-0.1% to +0.2%,"4100281 (model 2), 4106825 (models 1 and 2), against 4097286 (best in-budget model per file)",,"+0.07%, +0.23%",not committed,train,"1.09 (model 2), 1.13 (model 1)",237,125,"encode only, sizes at the planned threshold; pack runs of the same builds decoded",revert,only if the mixer gets cheaper
-4,after an insertion or deletion the match goes on nearby,-0.3%,4091162,-0.15%,-0.15%,W3 commit,train,1.01,225,119,17 files decoded and compared,keep,constants are flat: 7 variants within 0.01%
-5a,the planner takes stronger models at too low a threshold,"not predicted, found on the way",4091162,-0.20%,-0.14%,W3 commit,train,-,225,119,17 files decoded and compared,keep,
-5b,one cost per model misjudges small and large tables,about 0,4098303 against 4093868,,+0.11%,not committed,train,-,225,119,17 files decoded and compared,revert,
-5c,blocks stored RAW must not be charged,0 on train,4091162,0,0,W3 commit,train; 4 texts behind 4 MiB of noise: -7 to -15%,-,225,119,new test in tests/frame.c fails without it,keep,

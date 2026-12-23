@@ -22,3 +22,6 @@
 | 18 | 2026-12-23 | No more format changes before the release candidate; later ideas go to the "next experiment" list. | G5 needs a frozen candidate. |
 | 19 | 2026-12-23 | Level 10 plans for 90% of the decode budget (270 cycles per byte, 540 M per file). | On the loaded machine 300 cycles gave 97% on val and 108% on solid-val. Costs about 1% in size. |
 | 20 | 2026-12-23 | CM blocks default to 1 MiB; the model is saved before a near-random block and restored if it ends up RAW. | bench/OPERATIONS.md: the first output byte took 5-6 s with 16 MiB blocks. |
+| 21 | 2026-12-23 | Entry 18 reopened: section 6 changed three more times (C-0.7 to C-0.9) before the freeze. | Measured, untried gains above 0.1% remained, so the plateau rule of the brief did not hold. Now it does: four distinct tries in a row below 0.1% on train and val (research/entropy/EXPERIMENTS.md, W5). |
+| 22 | 2026-12-23 | At levels 10 and 11 RESETs are at least 65536 bytes apart, whatever `reset_blocks` asks. | The model may not start again sooner; blocks in between would be stored RAW (audit finding 14). |
+| 23 | 2026-12-23 | The realignment idea (worker G's candidate) is in the codec, in a simplified form. | -0.15% on train; prior art exists, no novelty claim (research/structure/RESULTS.md). |

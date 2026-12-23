@@ -1,4 +1,4 @@
-# .aer format, draft 0.8 (contract C-0.8)
+# .aer format, draft 0.9 (contract C-0.9)
 
 Experimental. Any change bumps the draft number here.
 
@@ -274,7 +274,7 @@ Otherwise q = at(mp). Let B = bucket(ml):
                 min(31, 10 + 2l + ((n >> (l-1)) & 1)),  l = floor(log2 n),  otherwise
 
 **4a.** If deep: f = FD[q << 8 | c1], p = f >> 16, plus 1 if p < 65535. hit = decode(p), then count(f, hit). If hit
-the byte is q; otherwise it is mixed with R = 256 | ms << 5 | B, Q = 1, X = 0.
+the byte is q; otherwise it is mixed with R = 256 | ms << 5 | B, Q = 1.
 
 **4b.** Otherwise there are eight flag predictors (16-bit). `wb(c)` is 1 for a word byte, else 0:
 
@@ -283,14 +283,15 @@ the byte is q; otherwise it is mixed with R = 256 | ms << 5 | B, Q = 1, X = 0.
     F[2+i] = FX[i][(v[i] * 0x2C1B3C6D + q * 0x297A2D39) >> 14],  i = 0..5,
              v = (c4 << 16, word, c4, punct, c4 << 8, o | min(col, 255) << 9 | cmp << 20)
     D = 16*wb(q) + 8*wb(c1) + 4*(o != 256 and o != q) + fs
-    x[i] = st(F[i]);  sf = dot(x, FW[32*D + B]);  p = sq(sf)
+    CB = col >> 3 if col < 32, 4 if col < 64, 5 if col < 128, 6 if col < 256, else 7
+    x[i] = st(F[i]);  sf = dot(x, FW[32*(32*CB + D) + B]);  p = sq(sf)
 
-If p >= 256*thr: hit = decode(p). If hit the byte is q, else it is mixed with R = 256 | ms << 5 | B, Q = 1, X = 0.
+If p >= 256*thr: hit = decode(p). If hit the byte is q, else it is mixed with R = 256 | ms << 5 | B, Q = 1.
 If p < 256*thr nothing is decoded here, and the byte is mixed with
-R = (sf + 2816) >> 5, Q = 2 + ((sf + 2816) >> 7), X = sf.
+R = (sf + 2816) >> 5, Q = 2 + ((sf + 2816) >> 7).
 
 **5.** With c the decoded byte, if mp != 0, let hit = (c = q). If not deep: shift(F[i], hit, r) with r = 6 for i < 2 and 4 for the
-others, and train(x, FW[32*D + B], (((hit << 16) - p) * 6) >> 5). These use the values read in 4b. In either case:
+others, and train(x, FW[32*(32*CB + D) + B], (((hit << 16) - p) * 6) >> 5). These use the values read in 4b. In either case:
 
     mp = mp + 1
     if hit:  ml = min(ml + 1, 65535);  if cool > 0: cool = cool - 1;  else if ms > 0: ms = ms - 1, cool = 16
@@ -303,9 +304,8 @@ others, and train(x, FW[32*D + B], (((hit << 16) - p) * 6) >> 5). These use the 
 
 ### 6.7 Mixed byte: contexts and slots
 
-Inputs: q (or none), and R, Q, X, which are all 0 if there is no q. If hit was decoded as 0 in 4a or 4b and the mixed byte turns out to be q, the
-payload is CORRUPT. T counts mixed bytes, starting at 0 and stopping at 2^30.
-rate = 7 + max(0, 8 - (T >> 12)), then T = T + 1.
+Inputs: q (or none), and R, Q, which are both 0 if there is no q. If hit was decoded as 0 in 4a or 4b and the mixed byte turns out to be q, the
+payload is CORRUPT.
 
 *Byte above.* U = lprev + col. above = at(U) if lprev != 0, lstart - lprev > col and U is visible before A; otherwise 0.
 above1 = at(U + 1) if above != 0 and U + 1 is visible before A; otherwise 0. col' = min(col, 255).
@@ -356,6 +356,18 @@ first of equals, set its check byte to chk and its 15 nodes to 0.
 Before b = 0 and again before b = 4 call find for the N contexts in order. seen is the number of contexts whose node 1 is
 not 0 immediately after its own call. (A later call may clear or share an earlier slot; the slots stay as they are then.)
 
+*Run predictor.* A table RT of 2^16 entries (byte, run 0..15, check 0..15), all 0. Before the first bit let
+t = mix(word * 0x2C1B3C6D + (c4 & 0xffff) * 0x297A2D39), e = RT[t >> 16], rb = e.byte, and rn = e.run if e.check = (t & 15), else 0.
+u = 0 if q is none, 1 if rb = q, 2 otherwise. After the last bit, with c the byte decoded, the entry becomes
+(c, rn > 0 and rb = c ? min(rn + 1, 15) : 1, t & 15).
+
+*Classes.* class(c) = 0 for byte 10; 1 for any other c <= 32; 2 for 0..9; 3 for a..z; 4 for A..Z; 5 for c >= 128; 6 for `"`, `'` and `_`; 7 for the rest.
+With k1 = class(c4 & 255), k2 = class((c4 >> 8) & 255), k3 = class((c4 >> 16) & 255), and a comparison counting as 1 if true, else 0:
+
+    E0 = 8*quoted + k1
+    E2 = 256*(2 <= k3 <= 5) + 32*k1 + 4*k2 + (ml > 0) + (ml > 11) + (ml > 31)          (ml as in step 3 of 6.6)
+    E3 = 21*(4*(rn > 0 ? 1 + u : 0) + fs) + seen                                       (seen changes before b = 4)
+
 ### 6.8 Mixed byte: one bit
 
 c0 is 1 followed by the bits already decoded of this byte. node is 1 followed by the bits already decoded of this nibble.
@@ -365,17 +377,18 @@ SM[j][s] is the 16-bit probability of state s in the j-th context of the model, 
 they are read *before* the updates (step 5) of the bit above, although the node depends on that bit's value.
 
 **1.** The bit is *expected* if q is not none and the bits already decoded are the leading bits of q. Then eb is the
-next bit of q, Z = MB[8R + b], a = st(Z >> 16). Inputs, all signed:
+next bit of q, Z = MB[8R + b], a = st(Z >> 16). The bit is *run-expected* if rn > 0 and the bits already decoded are the leading bits
+of rb. Then nb is the next bit of rb, Y = RP[8*(16*u + rn) + b], a' = st(Y >> 16). Inputs, all signed:
 
     x[j] = st(P[j]), j < N
     x[N]   = eb ? a : -a   if expected, else 0
-    x[N+1] = eb ? X : -X   if expected, else 0
+    x[N+1] = nb ? a' : -a'   if run-expected, else 0
     x[N+2] = st(O1[c1 << 8 | c0])
     x[N+3] = 256
 
 **2.** Four weight rows, and one for the second layer:
 
-    W[0][256*fs + c0]    W[1][8*(expected ? Q : 0) + b]    W[2][8*c1 + b]    W[3][8*(21*fs + seen) + b]    V[c0]
+    W[0][256*E0 + c0]    W[1][8*(expected ? Q : 0) + b]    W[2][8*E2 + b]    W[3][8*E3 + b]    V[c0]
     o[k] = dot(x, row k), k = 0..3;   g = dot(o, V[c0]);   pf = sq(g)
 
 **3.** One map of rows of 45 values, interpolated: row A2[E << 8 | c0], where E = (q + 1) & 255 if expected, else 0.
@@ -389,7 +402,7 @@ With t = g + 2816, i = t >> 7, f = t & 127:
 **5.** Updates. Every right-hand side uses the values read in steps 1 to 3 (and, for s and P, when they were read):
 
     if abs((y << 16) - pf) > 1024:
-        train(x, row k, (((y << 16) - sq(o[k])) * rate) >> 5), k = 0..3
+        train(x, row k, (((y << 16) - sq(o[k])) * 14) >> 5), k = 0..3
         train(o, V[c0], (((y << 16) - pf) * 2) >> 5)
     shift(row[i + (f >> 6)], y, 6) in A2
     for j = 0..N-1 in order:
@@ -397,26 +410,28 @@ With t = g + 2816, i = t >> 7, f = t & 127:
         node of slot j = nx(s[j], y)
     shift(O1[c1 << 8 | c0], y, 6)
     if expected: count(Z, y = eb)
+    if run-expected: count(Y, y = nb)
 
-(The rate still depends on T, which counts every mixed byte. No sq(x) is exactly 1024 away from 0 or 65536, so > and >= mean the same.)
+(No sq(x) is exactly 1024 away from 0 or 65536, so > and >= mean the same.)
 
 ### 6.9 Initial state
 
-Slots, TS, TL, and all registers, ms, ml, mp, cool, rl, T: 0.
+Slots, TS, TL, and all registers, ms, ml, mp, cool, rl, and all entries of RT: 0.
 
 | element | entries | value |
 |---|---|---|
 | SM | N x states | ip of the state |
-| W | 1024 (4*256), 368 (46*8), 2048 (256*8), 672 (4*21*8) rows of N+4 | 3700 for the N contexts, then 6000, 1400, 3700, 2000 |
+| W | 4096 (16*256), 368 (46*8), 4096 (512*8), 2688 (4*4*21*8) rows of N+4 | 3700 for the N contexts, then 6000, 1400, 3700, 2000 |
 | V | 256 rows of 4 | 4096 |
 | A2 | 65536 rows of 45 | sq(128*(j - 22)) for j < 44, sq(2815) for j = 44 |
 | MB | 4096 | 0x80000000 |
+| RP | 384 | 0xc0000000 |
 | O1 | 65536 | 0x8000 |
 | FD | 65536 | 0xff000000 |
 | F0 | 256 | 0xc000 |
 | F1 | 8192 | 0xf000 |
 | FX | 6 x 2^18 | 0xd000 |
-| FW | 1024 rows of 8 | 8192 for i = 0, else 2340 |
+| FW | 8192 rows of 8 | 8192 for i = 0, else 2340 |
 
 ### 6.10 Bounds and check values
 
@@ -433,8 +448,8 @@ byte is bounded: at most 8 + 1 calls of decode, 128 byte comparisons in `try`, 2
 *Vector 1.* The 68 bytes `for (i = 0; i < 9; i++) a[i] = 0;\nfor (i = 0; i < 9; i++) b[i] = 1;\n` (`\n` = byte 10) as the first
 block with cfg 0x10 and thr 242 have the payload
 
-    10 f2 a4 08 e6 96 11 90 61 4e a6 72 91 f3 1f 81 28 5d 26 0e 75 e6 cd 9e
-    21 91 84 a5 ca 5d f8 5a 8f 46 7e
+    10 f2 a4 08 e6 d7 c3 f5 7f 78 df 19 0a 59 70 52 fc 59 e9 c0 85 16 e1 03
+    62 8c 67 5f eb 37 e4 68 11 37 46
 
 *Vectors 2-5.* Content of 100000 bytes d[0..99999]: v = 1; for each i: v = v * 1103515245 + 12345, r = v >> 16; if i < 1000 or
 r mod 200 = 0, d[i] = 10 if r mod 11 = 0, else 32 + r mod 64; otherwise d[i] = d[i - 1000 + 7*((i / 5000) mod 3)].
@@ -442,14 +457,14 @@ XXH64 of the content is 18159da9f9bcf0dd. As one block with thr 242:
 
 | cfg | payload bytes | XXH64 of the payload |
 |---|--:|---|
-| 0x02 | 1965 | 6743b339298d435e |
-| 0x12 | 1939 | aa28bdb17a454d06 |
-| 0x22 | 1920 | be705b4d74111ecb |
-| 0x32 | 1904 | dc9cd8257cbc3aee |
+| 0x02 | 1982 | 2367c60104237fdd |
+| 0x12 | 1954 | cb59abe352cde882 |
+| 0x22 | 1932 | 3675f7df88e03e1b |
+| 0x32 | 1916 | 6875e4f700596a40 |
 
-Memory of our decoder: 9.6 MiB + 2^H + 2^(K+3) bytes, that is 9.8 MiB for S = 0, 57.6 for S = 8, 105.6 for
-S = 10 and 169.6 for S = 11, besides the history window. An encoder should not use S = 11 with W = 2^27 if the total is to
-stay below 256 MiB: it needs 297.6 MiB.
+Memory of our decoder: 10.1 MiB + 2^H + 2^(K+3) bytes, that is 10.3 MiB for S = 0, 58.1 for S = 8, 106.1 for
+S = 10 and 170.1 for S = 11, besides the history window. An encoder should not use S = 11 with W = 2^27 if the total is to
+stay below 256 MiB: it needs 298.1 MiB.
 
 ## 7. Test-vector convention
 
