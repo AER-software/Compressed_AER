@@ -185,7 +185,11 @@ static aer_status resolve(aer_params *p) {
     uint32_t bmax = p->window_log < 24 ? 1u << p->window_log : BLOCK_LIMIT;
     uint32_t usual = p->level >= L_CM ? 1u << 20 : 1u << 18;   /* the CM state spans blocks */
     if (!p->block_size) p->block_size = bmax < usual ? bmax : usual;
-    return p->block_size > bmax ? AER_E_PARAM : AER_OK;
+    if (p->block_size > bmax) return AER_E_PARAM;
+    /* The model may not start again within CM_RESTART bytes; an earlier RESET would leave only RAW blocks. */
+    uint32_t least = (CM_RESTART + p->block_size - 1) / p->block_size;
+    if (p->level >= L_CM && p->reset_blocks && p->reset_blocks < least) p->reset_blocks = least;
+    return AER_OK;
 }
 
 size_t aer_compress_bound(size_t n) {
@@ -208,7 +212,7 @@ size_t aer_encoder_memory(const aer_params *in) {
     aer_params p = *in;
     if (resolve(&p)) return 0;
     size_t cap = hist_capacity((size_t)1 << p.window_log, p.block_size, p.content_size);
-    return sizeof(aer_enc) + cap + enc_obuf_size(p.block_size) +
+    return sizeof(aer_enc) + (cap ? cap : 1) + enc_obuf_size(p.block_size) +
            (p.level >= L_CM ? aer_cm_memory(cm_size_code(p.content_size, cap, p.block_size)) * (p.level == L_MAX ? 2 : 3) :
             p.level ? aer_lz_memory(p.level, p.window_log) : 0);
 }
