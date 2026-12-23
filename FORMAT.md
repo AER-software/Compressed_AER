@@ -1,4 +1,4 @@
-# .aer format, draft 0.7 (contract C-0.7)
+# .aer format, draft 0.8 (contract C-0.8)
 
 Experimental. Any change bumps the draft number here.
 
@@ -334,6 +334,8 @@ rule for the second nibble; the ordinal j = 0..N-1 in the list selects SM[j] and
 | 2 | 0, 1, 3, 4, 6, 7, 8, 9, 10, 12, 13, 17 | 12 |
 | 3 | 0..10, 12..20 | 20 |
 
+Context numbers 0, 1, 2, 6 and 7 have *fixed* state maps: SM[j] keeps its initial values (6.9) if the j-th context of the model has one of these numbers.
+
     mix(h):  h = h ^ (h >> 15);  h = h * 0x9E3779B1;  result h ^ (h >> 13)
     h = mix(v * 0x2C1B3C6D + (u + i * 0x01000193) * 0x297A2D39)
 
@@ -390,7 +392,9 @@ With t = g + 2816, i = t >> 7, f = t & 127:
         train(x, row k, (((y << 16) - sq(o[k])) * rate) >> 5), k = 0..3
         train(o, V[c0], (((y << 16) - pf) * 2) >> 5)
     shift(row[i + (f >> 6)], y, 6) in A2
-    for j = 0..N-1 in order: SM[j][s[j]] = P[j] + (((y ? 65535 : 0) - P[j]) >> 7);  node of slot j = nx(s[j], y)
+    for j = 0..N-1 in order:
+        if the map of j is not fixed (6.7): SM[j][s[j]] = P[j] + (((y ? 65535 : 0) - P[j]) >> 7)
+        node of slot j = nx(s[j], y)
     shift(O1[c1 << 8 | c0], y, 6)
     if expected: count(Z, y = eb)
 
@@ -429,8 +433,8 @@ byte is bounded: at most 8 + 1 calls of decode, 128 byte comparisons in `try`, 2
 *Vector 1.* The 68 bytes `for (i = 0; i < 9; i++) a[i] = 0;\nfor (i = 0; i < 9; i++) b[i] = 1;\n` (`\n` = byte 10) as the first
 block with cfg 0x10 and thr 242 have the payload
 
-    10 f2 a3 ee ef 5f 46 4d e2 5c 81 0e 22 8c 29 90 2a d8 dc d5 60 fe 13 15
-    58 82 af 20 8a 66 11 29 cc ce 86
+    10 f2 a4 08 e6 96 11 90 61 4e a6 72 91 f3 1f 81 28 5d 26 0e 75 e6 cd 9e
+    21 91 84 a5 ca 5d f8 5a 8f 46 7e
 
 *Vectors 2-5.* Content of 100000 bytes d[0..99999]: v = 1; for each i: v = v * 1103515245 + 12345, r = v >> 16; if i < 1000 or
 r mod 200 = 0, d[i] = 10 if r mod 11 = 0, else 32 + r mod 64; otherwise d[i] = d[i - 1000 + 7*((i / 5000) mod 3)].
@@ -438,10 +442,10 @@ XXH64 of the content is 18159da9f9bcf0dd. As one block with thr 242:
 
 | cfg | payload bytes | XXH64 of the payload |
 |---|--:|---|
-| 0x02 | 1931 | 73e14d66f1ac8f2a |
-| 0x12 | 1935 | 3f9b14106035f37e |
-| 0x22 | 1927 | 0f31a4530a555854 |
-| 0x32 | 1917 | 47855502e46dbf27 |
+| 0x02 | 1965 | 6743b339298d435e |
+| 0x12 | 1939 | aa28bdb17a454d06 |
+| 0x22 | 1920 | be705b4d74111ecb |
+| 0x32 | 1904 | dc9cd8257cbc3aee |
 
 Memory of our decoder: 9.6 MiB + 2^H + 2^(K+3) bytes, that is 9.8 MiB for S = 0, 57.6 for S = 8, 105.6 for
 S = 10 and 169.6 for S = 11, besides the history window. An encoder should not use S = 11 with W = 2^27 if the total is to
