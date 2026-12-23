@@ -1,5 +1,5 @@
 /* Context-mixing block codec. A predicted match byte costs one binary flag; every other byte is coded bit
-   by bit from hashed bit histories, a two-layer logistic mixer and two adaptive probability maps.
+   by bit from hashed bit histories, a two-layer logistic mixer and an adaptive probability map.
    Integer arithmetic only, so all platforms agree. The NEON and SSE2 kernels compute exactly what the scalar ones do. */
 #include "entropy/cm.h"
 #include "lz/lz.h"                       /* lz_read64 */
@@ -33,18 +33,19 @@ enum {
     LIM = 2816,                          /* logistic domain is [-LIM, LIM), 256 = one nat */
     NFLAG = 8, NFX = NFLAG - 2, FXBITS = 18, TTBITS = 14,
                                                     /* flag predictors */
+    NEAR = 32,                           /* reach of realign */
     DEEP = 512,                          /* match length from which one predictor is enough */
     FC = 106                             /* decode cycles per flagged byte, for aer_cm_choose */
 };
 /* Contexts of each model as a bit mask; the count is a multiple of 4. */
 #define CTX0 0x000845u
-#define CTX1 0x00074fu
-#define CTX2 0x0037dfu
+#define CTX1 0x00174bu
+#define CTX2 0x0237dbu
 #define CTX3 0x1ff7ffu
 static const uint32_t model_t[4] = {CTX0, CTX1, CTX2, CTX3};
 /* Planner costs: the averages measured on a quiet M2 Pro plus 15%, because files differ that much. On content of
    tens of megabytes more accesses miss the caches and the TLB: the caller lowers its budget for that. */
-static const uint16_t mixed_cost[4] = {1400, 1670, 2060, 2690};
+static const uint16_t mixed_cost[4] = {1345, 1605, 2005, 2580};
 static uint64_t cost(unsigned model, uint64_t flagged, uint64_t mixed)
 {
     return flagged * FC + mixed * mixed_cost[model];
@@ -64,6 +65,7 @@ typedef struct {
     uint32_t num, cmp;                   /* digits so far in this number; 1 or 2 once it is above or below the old one */
     uint32_t inq, str, key;              /* inside quotes, hash of the string, hash of the string before the last colon */
     uint32_t mptr, mlen, miss, cool;     /* match: position, length, recent misses, hits until one is forgiven */
+    uint32_t brk;                        /* bytes left to look for the match after an insertion or deletion */
     uint32_t mixed;                      /* bytes mixed so far, saturating; sets the learning rate */
 } regs;
 
@@ -84,12 +86,13 @@ struct aer_cm {
     uint32_t bias;                       /* absolute position = buffer position + bias; 0 means none */
     int fresh;                           /* no block since the last reset */
     regs r;
-    uint64_t nflag, nfull, hist[256];    /* probe counts; hist: right predictions by probability / 256 */
+    uint64_t nflag, nfull;               /* bytes coded by flag alone and mixed */
+    uint64_t *hist;                      /* of the tally being probed for */
     tables t;
     uint32_t sm[MAXC][256];              /* state -> probability | stretch(probability) << 16 */
     int16_t w1[NSET][2048][MAXIN];
     int16_t w2[256][8];
-    uint16_t apm1[65536][45], apm2[65536][45];
+    uint16_t apm[65536][45];
     uint32_t msm[4096];                  /* bit predictor of the match byte: 22-bit probability, 10-bit count */
     uint16_t o1[65536];                  /* direct order-1 probabilities */
     uint32_t fd[65536];                  /* flag predictor deep inside a match */
@@ -432,16 +435,14 @@ void aer_cm_reset(aer_cm *z)
     memset(z->ht, 0, body_size(z->ht_bits, z->mm_bits));     /* also clears ms and ml, which follow it */
     memset(&z->r, 0, sizeof z->r);
     memset(z->tt, 0, sizeof z->tt);
-    memset(z->hist, 0, sizeof z->hist);
     z->nflag = z->nfull = 0;
     z->fresh = 1;
     for (int i = 0; i < MAXC; i++) for (int j = 0; j < 256; j++) z->sm[i][j] = pair(&z->t, z->t.init[j]);
     for (int j = 0; j < MAXIN; j++) z->w1[0][0][j] = j < nc ? 3700 : j < nc + 4 ? tail[j - nc] : 0;
     for (int i = 1; i < NSET * 2048; i++) memcpy(z->w1[i >> 11][i & 2047], z->w1[0][0], sizeof z->w1[0][0]);
     for (int i = 0; i < 256; i++) for (int j = 0; j < 8; j++) z->w2[i][j] = j < NSET ? 4096 : 0;
-    for (int j = 0; j < 45; j++) z->apm1[0][j] = (uint16_t)squash(&z->t, j < 44 ? (j - 22) * 128 : LIM - 1);
-    for (int i = 1; i < 65536; i++) memcpy(z->apm1[i], z->apm1[0], sizeof z->apm1[0]);
-    memcpy(z->apm2, z->apm1, sizeof z->apm2);
+    for (int j = 0; j < 45; j++) z->apm[0][j] = (uint16_t)squash(&z->t, j < 44 ? (j - 22) * 128 : LIM - 1);
+    for (int i = 1; i < 65536; i++) memcpy(z->apm[i], z->apm[0], sizeof z->apm[0]);
     for (int i = 0; i < 4096; i++) z->msm[i] = 0x80000000u;
     for (int i = 0; i < 65536; i++) { z->o1[i] = 0x8000; z->fd[i] = 0xff000000u; }
     for (int i = 0; i < 256; i++) z->f0[i] = 0xc000;
@@ -716,10 +717,10 @@ INL uint32_t code_byte(aer_cm *z, regs *r, coder *cd, const uint8_t *base, uint3
         const uint64_t ob = v_low(o);
         const int sf = v_dot(o, wo);
         const uint32_t pf = squash(t, sf);
-        uint16_t *a1 = z->apm1[c1 << 8 | c0], *a2 = z->apm2[(ms ? (uint32_t)(expb + 1) << 8 & 0xff00 : 0) | c0];
-        int i1, i2;
-        const uint32_t p1 = apm_p(a1, sf, &i1), p2 = apm_p(a2, sf, &i2);
-        const uint32_t p = (pf + p1 + p2 * 2 + 3) >> 2;  /* 1..65535 because pf is */
+        uint16_t *a2 = z->apm[(ms ? (uint32_t)(expb + 1) << 8 & 0xff00 : 0) | c0];
+        int i2;
+        const uint32_t p2 = apm_p(a2, sf, &i2);
+        const uint32_t p = (pf + p2 * 3 + 2) >> 2;  /* 1..65535 because pf is */
 
         /* Fetch the likely successor before the bit is known; a wrong guess only costs time. */
         const int more = b != 3 && b != 7;
@@ -747,14 +748,14 @@ INL uint32_t code_byte(aer_cm *z, regs *r, coder *cd, const uint8_t *base, uint3
         } else enc_bit(cd, y, p);
 
         const int t16 = (int)y << 16;
+        const int learn = -((uint32_t)(t16 - (int)pf + 1024) > 2048);    /* nearly right: leave the weights alone */
         const vec8 err = v_errors(t16, squash(t, (int16_t)ob), squash(t, (int16_t)(ob >> 16)), squash(t, (int16_t)(ob >> 32)),
-                                  squash(t, (int16_t)(ob >> 48)), rate);
+                                  squash(t, (int16_t)(ob >> 48)), rate & learn);
         UNROLL for (int k = 0; k < NSET; k++) {
             const vec8 e = v_lane(err, k);
             UNROLL for (int i = 0; i < nin; i += 8) v_store(w[k] + i, v_train(wv[k][i / 8], x[i / 8], e));
         }
-        v_store(z->w2[c0], v_train(wo, o, v_dup(((t16 - (int)pf) * 2) >> 5)));
-        shift_up(&a1[i1], (int)y, 6);
+        v_store(z->w2[c0], v_train(wo, o, v_dup((((t16 - (int)pf) * 2) >> 5) & learn)));
         shift_up(&a2[i2], (int)y, 6);
         UNROLL for (int i = 0; i < nc; i += 8) {
             const vec8 p8 = v_shift7(v_even(g->e[i / 4], g->e[i + 8 <= nc ? i / 4 + 1 : i / 4]), -y & 65535);
@@ -793,6 +794,26 @@ INL void try_match(regs *r, uint32_t bias, const uint8_t *base, uint32_t lo, uin
 found:
     if (n >= minl && n > r->mlen) { r->mptr = cand; r->mlen = n; r->miss = 0; }
 }
+/* After a miss that ended a match: the same place may have moved by an insertion or deletion. Look for the last four
+   bytes at most NEAR places from where the broken match goes on; nearest first, the later one of equals. */
+INL void realign(regs *r, uint32_t bias, const uint8_t *base, uint32_t lo, uint32_t pos)
+{
+    const uint32_t at = r->mptr - bias;
+    if (at - lo < NEAR + 4 || at + NEAR >= pos) return;
+    const uint8_t *const p = base + at - NEAR - 4, *const w = base + pos - 4;
+    uint8_t eq[2 * NEAR + 8];
+    uint64_t back = 0, on = 0;
+    for (int i = 0; i < 2 * NEAR + 1; i++) eq[i] = (uint8_t)((p[i] == w[0]) & (p[i + 1] == w[1]) & (p[i + 2] == w[2]) & (p[i + 3] == w[3]));
+    for (int i = 0; i < NEAR; i++) { back |= (uint64_t)eq[NEAR - 1 - i] << i; on |= (uint64_t)eq[NEAR + 1 + i] << i; }
+    if (!(back | on)) return;
+    const uint32_t d = (uint32_t)__builtin_ctzll(back | on);
+    r->mptr += on >> d & 1 ? d + 1 : ~d;
+    const uint8_t *const q = base + (r->mptr - bias);
+    uint32_t n = 4;
+    while (n < 32 && (size_t)(q - base) - n > lo && q[-(ptrdiff_t)n - 1] == base[pos - n - 1]) n++;
+    r->mlen = n;
+    r->miss = 2;
+}
 /* Fetches what the match stage of the next byte needs if this one is q, as predicted, and the next prediction is qn. */
 INL void prefetch_next(const aer_cm *z, const regs *r, uint32_t qn, uint32_t q)
 {
@@ -826,6 +847,10 @@ INL void run(aer_cm *z, coder *cd, const uint8_t *base, uint8_t *out, uint32_t l
         if (r.mlen < 16) try_match(&r, bias, base, lo, pos, *pl, 14);
         if (r.mlen < 16) try_match(&r, bias, base, lo, pos, *ps, 6);
         *ps = *pl = ap;
+        if (r.brk) {
+            r.brk--;
+            if (r.mlen < 4 && r.mptr) realign(&r, bias, base, lo, pos);
+        }
         int c = -1, sf = 0;
         const int q = r.mptr ? base[r.mptr - bias] : -1;
         const uint32_t lb = len_bucket(r.mlen), o = r.fptr ? base[r.fptr - bias] : 256;
@@ -879,7 +904,7 @@ INL void run(aer_cm *z, coder *cd, const uint8_t *base, uint8_t *out, uint32_t l
                 r.mlen += r.mlen < 65535;
                 if (r.cool) r.cool--;
                 else if (r.miss) { r.miss--; r.cool = 16; }
-            } else { r.mlen = 0; r.cool = 16; r.miss += r.miss < 7; }
+            } else { if (r.mlen >= 6) r.brk = 24; r.mlen = 0; r.cool = 16; r.miss += r.miss < 7; }
             if (!r.mptr) r.mlen = 0;     /* wrapped onto "none" after 4 GiB */
         }
         if (mode == DEC) out[pos] = (uint8_t)c;
@@ -928,26 +953,29 @@ aer_status aer_cm_decode(aer_cm *z, const uint8_t *src, size_t n, uint8_t *base,
 }
 
 /* ---- planning ---- */
-void aer_cm_probe(aer_cm *z, const uint8_t *base, uint32_t lo, uint32_t start, uint32_t end)
+void aer_cm_probe(aer_cm *z, const uint8_t *base, uint32_t lo, uint32_t start, uint32_t end, aer_cm_tally *add)
 {
     coder c = {0};
-    memset(z->hist, 0, sizeof z->hist);
     z->nflag = z->nfull = 0;
+    z->hist = add->hist;
     run(z, &c, base, NULL, lo, start, end, PROBE, 0);
+    add->flagged += z->nflag;
+    add->mixed += z->nfull;
 }
-int aer_cm_choose(const aer_cm *z, uint64_t cycles, int fixed, unsigned *model, unsigned *thr)
+int aer_cm_choose(const aer_cm_tally *y, uint64_t cycles, int fixed, unsigned *model, unsigned *thr)
 {
     const unsigned top = fixed ? *model : 3, low = fixed ? *model : 0;
-    uint64_t n = z->nflag + z->nfull;
-    for (int i = 0; i < 256; i++) n += z->hist[i];
+    static const uint8_t fl[4] = {0, 160, 228, 228};    /* a stronger model pays only if it can flag nearly as freely */
+    uint64_t n = y->flagged + y->mixed;
+    for (int i = 0; i < 256; i++) n += y->hist[i];
     for (unsigned m = top + 1; m-- > low;) {
-        uint64_t mixed = z->nfull;                       /* right predictions below the threshold are mixed too */
+        uint64_t mixed = y->mixed;                       /* right predictions below the threshold are mixed too */
         int best = -1;
         for (int i = 0; i <= 250; i++) {
             if (cost(m, n - mixed, mixed) <= cycles) best = i;
-            mixed += z->hist[i];
+            mixed += y->hist[i];
         }
-        if (best >= 160 || (m == low && best >= 0)) { *model = m; *thr = (unsigned)best; return 1; }   /* a weaker model beats a low threshold */
+        if (best >= (m == low ? 0 : fl[m])) { *model = m; *thr = (unsigned)best; return 1; }   /* a weaker model beats a low threshold */
     }
     *model = low; *thr = 0;
     return 0;

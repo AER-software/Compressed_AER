@@ -57,9 +57,10 @@ int main(int argc, char **argv)
         double c0, i0, c1, i1; counters(&c0, &i0);
         double t0 = cpu();
         if (budget) {
-            aer_cm_probe(z, in, 0, 0, (uint32_t)n);
+            aer_cm_tally y = {0};
+            aer_cm_probe(z, in, 0, 0, (uint32_t)n, &y);
             unsigned m;
-            int ok = aer_cm_choose(z, (uint64_t)budget * n + startup, 0, &m, &thr);
+            int ok = aer_cm_choose(&y, (uint64_t)budget * n + startup, 0, &m, &thr);
             aer_cm_model(z, m);
             fprintf(stderr, "%s: model %u threshold %u%s\n", argv[a], m, thr, ok ? "" : " OVER BUDGET");
         }

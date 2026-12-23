@@ -48,14 +48,14 @@ static void tables(void)
 
 /* 6.3 .. 6.9 */
 static const int nctx[4] = {4, 8, 12, 20};
-static const int list[4][20] = {{0, 2, 6, 11}, {0, 1, 2, 3, 6, 8, 9, 10}, {0, 1, 2, 3, 4, 6, 7, 8, 9, 10, 12, 13},
+static const int list[4][20] = {{0, 2, 6, 11}, {0, 1, 3, 6, 8, 9, 10, 12}, {0, 1, 3, 4, 6, 7, 8, 9, 10, 12, 13, 17},
                                 {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 13, 14, 15, 16, 17, 18, 19, 20}};
 static struct {
     int S, M, H, K, N;
     uint8_t *slots;
     u32 *TS, *TL;
-    u32 A, hs, hl, c4, c8, first, col, word, word1, punct, skel, fp, num, cmp, quoted, str, key, lstart, lprev, mp, ml, ms, cool, T;
-    u16 SM[20][256], A1[65536][45], A2[65536][45], O1[65536], F0[256], F1[8192], FX[6][1 << 18];
+    u32 A, hs, hl, c4, c8, first, col, word, word1, punct, skel, fp, num, cmp, quoted, str, key, lstart, lprev, mp, ml, ms, cool, rl, T;
+    u16 SM[20][256], A2[65536][45], O1[65536], F0[256], F1[8192], FX[6][1 << 18];
     int W[4][2048][24], V[256][4], FW[32][32][8];
     u32 MB[4096], FD[65536], TF[1 << 14];
     int bad;
@@ -111,7 +111,7 @@ static void create(int cfg)
     for (int k = 0; k < 4; k++) for (int r = 0; r < 2048; r++) for (int i = 0; i < D.N + 4; i++) D.W[k][r][i] = i < D.N ? 3700 : tail[i - D.N];
     for (int r = 0; r < 256; r++) for (int i = 0; i < 4; i++) D.V[r][i] = 4096;
     for (int r = 0; r < 65536; r++) {
-        for (int j = 0; j < 45; j++) D.A1[r][j] = D.A2[r][j] = (u16)sq(j < 44 ? 128 * (j - 22) : 2815);
+        for (int j = 0; j < 45; j++) D.A2[r][j] = (u16)sq(j < 44 ? 128 * (j - 22) : 2815);
         D.O1[r] = 0x8000; D.FD[r] = 0xff000000u;
     }
     for (int i = 0; i < 4096; i++) D.MB[i] = 0x80000000u;
@@ -223,15 +223,17 @@ static int mixed(int q, u32 R, u32 Q, int X)
         int *row[4] = {D.W[0][256 * FS + c0], D.W[1][8 * (expected ? Q : 0) + (u32)b], D.W[2][8 * c1 + (u32)b], D.W[3][8 * (21 * FS + seen) + (u32)b]};
         for (int k = 0; k < 4; k++) o[k] = dot(x, row[k], N + 4);
         const int g = dot(o, D.V[c0], 4), pf = sq(g), i = (g + 2816) >> 7, f = (g + 2816) & 127;
-        u16 *r1 = D.A1[c1 << 8 | c0], *r2 = D.A2[(expected ? (u32)(q + 1) & 255 : 0) << 8 | c0];
-        const int p1 = (r1[i] * (128 - f) + r1[i + 1] * f) >> 7, p2 = (r2[i] * (128 - f) + r2[i + 1] * f) >> 7;
+        u16 *r2 = D.A2[(expected ? (u32)(q + 1) & 255 : 0) << 8 | c0];
+        const int p2 = (r2[i] * (128 - f) + r2[i + 1] * f) >> 7;
         if (b != 3 && b != 7)
             for (int v = 0; v < 2; v++)
                 for (int j = 0; j < N; j++) { s[v][j] = slot[j][2 * node + (u32)v]; P[v][j] = D.SM[j][s[v][j]]; }
-        y = decode((u32)(pf + p1 + 2 * p2 + 3) >> 2);
-        for (int k = 0; k < 4; k++) train(x, row[k], N + 4, (((y << 16) - sq(o[k])) * rate) >> 5);
-        train(o, D.V[c0], 4, (((y << 16) - pf) * 2) >> 5);
-        shift(&r1[i + (f >> 6)], y, 6); shift(&r2[i + (f >> 6)], y, 6);
+        y = decode((u32)(pf + 3 * p2 + 2) >> 2);
+        if (abs((y << 16) - pf) > 1024) {
+            for (int k = 0; k < 4; k++) train(x, row[k], N + 4, (((y << 16) - sq(o[k])) * rate) >> 5);
+            train(o, D.V[c0], 4, (((y << 16) - pf) * 2) >> 5);
+        }
+        shift(&r2[i + (f >> 6)], y, 6);
         for (int j = 0; j < N; j++) {
             D.SM[j][sj[j]] = (u16)(Pj[j] + (((y ? 65535 : 0) - Pj[j]) >> 7));
             slot[j][node] = (uint8_t)nx[sj[j]][y];
@@ -258,6 +260,18 @@ static void try(u32 P, u32 min)
     while (n < 64 && visible(P - n - 1) && at(D.A - n - 1) == at(P - n - 1)) n++;
     if (n >= min && n > D.ml) { D.mp = P; D.ml = n; D.ms = 0; }
 }
+static int alike(u32 P, u32 most) { u32 n = 0; while (n < most && visible(P - n - 1) && at(D.A - n - 1) == at(P - n - 1)) n++; return (int)n; }
+static void realign(void)
+{
+    if (D.mp - D.L < 36 || D.A - D.mp <= 32) return;
+    for (u32 d = 1; d <= 32; d++)
+        for (int side = 0; side < 2; side++) {
+            const u32 P = side ? D.mp - d : D.mp + d;
+            if (alike(P, 4) < 4) continue;
+            D.mp = P; D.ml = (u32)alike(P, 32); D.ms = 2;
+            return;
+        }
+}
 /* buf[lo..start) is the available history. Returns 1 if the payload is valid. */
 static int spec_decode(int *live, const uint8_t *src, size_t len, uint8_t *buf, u32 lo, u32 start, u32 end)
 {
@@ -276,6 +290,7 @@ static int spec_decode(int *live, const uint8_t *src, size_t len, uint8_t *buf, 
         if (D.ml < 16) try(*tl, 14);
         if (D.ml < 16) try(*ts, 6);
         *ts = *tl = D.A;
+        if (D.rl) { D.rl--; if (D.ml < 4 && D.mp) realign(); }
         int c, q = -1, x[8] = {0}, p = 0, said_no = 0;
         u16 *F[8] = {0};
         const u32 B = bucket(D.ml), o = field_byte();
@@ -310,7 +325,7 @@ static int spec_decode(int *live, const uint8_t *src, size_t len, uint8_t *buf, 
             if (hit) {
                 if (D.ml < 65535) D.ml++;
                 if (D.cool) D.cool--; else if (D.ms) { D.ms--; D.cool = 16; }
-            } else { D.ml = 0; D.cool = 16; if (D.ms < 7) D.ms++; }
+            } else { if (D.ml >= 6) D.rl = 24; D.ml = 0; D.cool = 16; if (D.ms < 7) D.ms++; }
             if (!D.mp) D.ml = 0;
         }
         buf[pos] = (uint8_t)c;
@@ -415,10 +430,14 @@ int main(int argc, char **argv)
     static const char *const w[8] = {"return ", "static int ", "x = 0;\n", "    if (", "2026-12-22 INFO ", "\"key\": ", "}\n", "\t\tok\xc3\xa9\n"};
     for (int round = 0; round < (argv[1] ? 12 : 200); round++) {
         u32 n = 1 + rnd() % N, i = 0;
-        const u32 back = 1 + rnd() % 3000, edit = 20 + rnd() % 2000;
+        u32 back = 1 + rnd() % 3000;
+        const u32 edit = 20 + rnd() % 2000;
         while (i < n) {
             if (round % 6 == 5) in[i++] = (uint8_t)rnd();
-            else if (i >= 4000 && i >= back && round % 3) { in[i] = rnd() % edit ? in[i - back] : (uint8_t)rnd(); i++; }
+            else if (i >= 4000 && i >= back && round % 3) {
+                if (rnd() % edit == 0) back = round % 4 ? 1 + (back + rnd() % 80) % 3500 : back;     /* insertions and deletions near and far */
+                in[i] = rnd() % edit ? in[i - back] : (uint8_t)rnd(); i++;
+            }
             else for (const char *s = w[rnd() & 7]; *s && i < n; ) in[i++] = (uint8_t)*s++;
         }
         compare(in, n, (unsigned)(round & 3) << 4 | rnd() % 3, round % 5 ? 1u << (10 + rnd() % 5) : 1u << 30,

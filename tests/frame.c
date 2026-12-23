@@ -173,6 +173,45 @@ static void planner(void) {
     free(b);
 }
 
+/* Blocks that end up RAW cost the decoder nothing: text behind random bytes gets the plan it would get alone. */
+static unsigned text_model(const uint8_t *a, size_t n, size_t skip, unsigned *thr) {
+    uint8_t *b = malloc(n + 4096);
+    aer_params p;
+    aer_block_info f;
+    aer_frame_info h;
+    size_t z;
+    aer_params_init(&p);
+    CHECK(b && aer_encode(b, n + 4096, &z, a, n, &p) == AER_OK && aer_read_frame_info(b, z, &h) == AER_OK);
+    size_t i = h.header_size, raw = 0;
+    for (;; i += f.header_size + f.payload_len, raw += f.raw_len) {
+        CHECK(aer_read_block_info(b + i, z - i, &f) == AER_OK);
+        if (raw >= skip) break;
+        CHECK(f.type == 0);
+    }
+    CHECK(f.type == 3);
+    unsigned model = b[i + f.header_size] >> 4;
+    *thr = b[i + f.header_size + 1];
+    free(b);
+    return model;
+}
+static void raw_plan(void) {
+    enum { TEXT = 1 << 20, NOISE = 4 << 20 };
+    static const char *const word[8] = {"alpha ", "beta, ", "gamma ", "delta\n", "= 12; ", "(x) ", "if ", "return "};
+    uint8_t *a = malloc(NOISE + TEXT);
+    unsigned t0, t1;
+    CHECK(a);
+    for (size_t i = 0; i < NOISE; i++) a[i] = (uint8_t)(rnd() >> 11);
+    for (size_t i = NOISE; i < NOISE + TEXT;)
+        for (const char *s = word[rnd() >> 9 & 7]; *s && i < NOISE + TEXT; s++) a[i++] = (uint8_t)*s;
+    unsigned alone = text_model(a + NOISE, TEXT, 0, &t0), behind = text_model(a, NOISE + TEXT, NOISE, &t1);
+    CHECK(behind >= alone && (behind > alone || t1 >= t0));
+    /* the same noise again and again is flagged, not stored, and has to be paid for */
+    for (size_t i = 4096; i < NOISE; i++) a[i] = a[i - 4096];
+    unsigned again = text_model(a, NOISE + TEXT, 0, &t1);
+    CHECK(again <= behind);
+    free(a);
+}
+
 /* A frame that restarts the CM state every few bytes would cost milliseconds per block. */
 static void restarts(void) {
     enum { BLOCK = 20000 };
@@ -278,6 +317,7 @@ int main(void) {
     failures(9, 1);
     failures(10, 11);
     planner();
+    raw_plan();
     restarts();
     raw_between();
     allocators(9);

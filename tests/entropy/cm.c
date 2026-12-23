@@ -8,6 +8,7 @@
 #define aer_cm_slide s_slide
 #define aer_cm_copy s_copy
 #define aer_cm_threshold s_threshold
+#define aer_cm_tally s_tally
 #define aer_cm_probe s_probe
 #define aer_cm_choose s_choose
 #define aer_cm_model s_model
@@ -25,6 +26,7 @@
 #undef aer_cm_slide
 #undef aer_cm_copy
 #undef aer_cm_threshold
+#undef aer_cm_tally
 #undef aer_cm_probe
 #undef aer_cm_choose
 #undef aer_cm_model
@@ -176,16 +178,16 @@ static void planning(void)
     make(3, N);
     aer_cm *z = aer_cm_new(&heap, 2);
     unsigned m = 9, t = 999;
-    aer_cm_probe(z, in, 0, 0, N);
-    CHECK(aer_cm_choose(z, UINT64_MAX, 0, &m, &t) && m == 3 && t == 250);
-    CHECK(!aer_cm_choose(z, 0, 0, &m, &t) && m == 0 && t == 0);
-    CHECK(aer_cm_choose(z, 700ull * N, 0, &m, &t) && m < 4 && t <= 250);
+    aer_cm_tally y = {0};
+    aer_cm_probe(z, in, 0, 0, N, &y);
+    CHECK(aer_cm_choose(&y, UINT64_MAX, 0, &m, &t) && m == 3 && t == 250);
+    CHECK(!aer_cm_choose(&y, 0, 0, &m, &t) && m == 0 && t == 0);
+    CHECK(aer_cm_choose(&y, 700ull * N, 0, &m, &t) && m < 4 && t <= 250);
     m = 2;
-    CHECK(aer_cm_choose(z, UINT64_MAX, 1, &m, &t) && m == 2 && t == 250);
-    CHECK(!aer_cm_choose(z, 0, 1, &m, &t) && m == 2 && t == 0);
+    CHECK(aer_cm_choose(&y, UINT64_MAX, 1, &m, &t) && m == 2 && t == 250);
+    CHECK(!aer_cm_choose(&y, 0, 1, &m, &t) && m == 2 && t == 0);
     /* the prediction is exact: the encoder mixes as many bytes as the probe said */
-    uint64_t want = z ? 0 : 1, f, x, pf, px;
-    aer_cm_counts(z, &pf, &px);
+    uint64_t want = z ? 0 : 1, f, x, px = y.mixed;
     aer_cm *q = aer_cm_new(&heap, 2);
     CHECK(q != NULL);
     aer_cm_model(z, 1); aer_cm_threshold(z, 0);
@@ -202,14 +204,15 @@ static void planning(void)
         uint32_t d = s > win ? s - win - off : 0, b = s - off - d;
         off += d;
         aer_cm_slide(z, d); aer_cm_slide(q, d);
-        aer_cm_probe(z, in + off, b > win ? b - win : 0, b, b + bl);
-        CHECK(aer_cm_choose(z, 500ull * bl, 1, &m, &t) || t == 0);
+        y = (aer_cm_tally){0};
+        aer_cm_probe(z, in + off, b > win ? b - win : 0, b, b + bl, &y);
+        CHECK(aer_cm_choose(&y, 500ull * bl, 1, &m, &t) || t == 0);
         aer_cm_threshold(q, t);
         CHECK(aer_cm_encode(q, in + off, b > win ? b - win : 0, b, b + bl, buf, sizeof buf));
         uint64_t cost = aer_cm_cycles(q) - want;
         want += cost;
-        CHECK(aer_cm_choose(z, cost, 1, &m, &pt) && pt >= t);   /* what the block took is what the plan said, to the cycle */
-        CHECK(!aer_cm_choose(z, cost - 1, 1, &m, &pt) || pt < t);
+        CHECK(aer_cm_choose(&y, cost, 1, &m, &pt) && pt >= t);   /* what the block took is what the plan said, to the cycle */
+        CHECK(!aer_cm_choose(&y, cost - 1, 1, &m, &pt) || pt < t);
     }
     aer_cm_free(z); aer_cm_free(q);
     CHECK(!aer_cm_memory(12) && !aer_cm_memory(0x40) && aer_cm_memory(0x3b) && !aer_cm_new(&heap, 0xff));

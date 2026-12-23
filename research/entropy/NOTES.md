@@ -12,7 +12,11 @@
 - The encoder waits until its history buffer is full (window + a quarter, 160 MiB at most, or the whole input), counts with a probe-only model
   how many bytes each threshold sends to the mixer, and takes one model, table size and threshold for all of it. Input beyond the buffer keeps
   model and tables and gets an exact threshold per block, against the budget granted so far minus the estimated spend.
-- Costs: 106 cycles per flagged byte, 1400 / 1670 / 2060 / 2690 per mixed byte (quiet average + 15%).
+- Costs: 106 cycles per flagged byte, 1345 / 1605 / 2005 / 2580 per mixed byte (models 0-3; the older values scaled by paired runs of W3, under load).
+  A cost per table size was tried and lost 0.11%.
+- Lowest threshold at which a model is chosen: 0 / 160 / 228 / 228.
+- Blocks that will be stored RAW are not charged (`cm_hopeless`): few predicted bytes, looks random, and samples from both ends do not shrink in a
+  trial encode. Random data that repeats is still charged. Test: `raw_plan` in tests/frame.c.
 - Input over 16 MiB costs more than that. `aerc test`, load 10-15, few runs: +23% with 64 MiB tables, +11% with 8 MiB, +4% with 4 MiB on
   train.solid, about 0 on an easier 48 MB mix. The budget is cut to 74 / 82 / 88% for these table sizes.
 - If the threshold would fall below 120 on such input, 8 MiB and then 4 MiB tables are used. Measured on train.solid, as bytes and share of the limit:
@@ -23,16 +27,20 @@
 
 ## Results of `aerc pack` (complete files, decoded and compared)
 
-`bench/run.sh`, one job at a time, load 11-13, one run each. Ratio = decode CPU / (0.25 s per file + 95.37 ns per byte).
+`bench/run.sh`, one job at a time, load 8-13, one run each. Ratio = decode CPU / (0.25 s per file + 95.37 ns per byte).
 
-| set | level 10 bytes | decode s | ratio | ns/B | level 11 bytes | ratio |
+C-0.7 (wave W3; experiments in EXPERIMENTS.md, rows in w3.csv). "Start" is main 9223bd1. Train times were not taken with this script.
+
+| set | level 10 bytes, start | level 10 bytes | decode s | ratio | level 11 bytes | ratio |
 |---|--:|--:|--:|--:|--:|--:|
-| train | 4,091,880 | 12.38 | 1.045 | 155.4 | 3,893,209 | 1.564 |
-| val (confirm only) | 5,735,540 | 13.46 | 0.946 | 125.4 | 5,477,102 | 1.610 |
-| solid-train | 4,330,767 | 9.57 | 1.220 | 120.1 | 3,800,097 | 2.437 |
-| solid-val (confirm only) | 5,974,253 | 10.84 | **1.033** | 101.0 | 5,427,619 | 2.328 |
+| train | 4,118,212 | 4,091,162 | - | - | 3,895,946 | - |
+| val (confirm only) | 5,783,210 | 5,753,475 | 12.15 | 0.854 | 5,476,021 | 1.592 |
+| solid-train | 4,395,283 | 4,389,527 | 8.26 | **1.052** | 3,803,387 | 2.577 |
+| solid-val (confirm only) | 6,092,400 | 6,035,525 | 9.71 | 0.926 | 5,428,554 | 2.055 |
 
-**The time target is not met.** Before this planner solid-val took 14.38 s (1.37) for 5,664,207 bytes.
+The start build took 8.23 s (1.049) on solid-train and 10.01 s (0.955) on solid-val in the same session.
+
+**The time target is not met on solid-train** in this one loaded run; val and solid-val are inside it.
 
 **These times are not repeatable on this machine.** The same solid-train frame, always 61.0 G instructions, gave ratios of 0.87, 0.97, 1.06-1.15
 and 1.22 within 40 minutes (22 to 26 G cycles, clock 2.9 to 3.2 GHz); train gave 0.86, 0.89 and 1.05 for identical bytes. `test` and `unpack`
