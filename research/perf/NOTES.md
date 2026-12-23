@@ -88,3 +88,30 @@ Predictions, written before the first run. Keep: train at equal decode budget at
 4. Bit-identical. Next byte's match and flag rows fetched at bit 7 with the guessed byte: -1%. Prefetch on flagged bytes too: -1 to +1%.
    (d) added 11:32, after (b) at equal model gained -0.09% (model 1) and -0.15% (model 3) against the prediction: the maps learn too fast.
    Rate 1/256 to 1/2048 instead of 1/128, all contexts: cycles 0%, bytes -0.2%. And learning only outside a fixed set {0, 1, 2, 3, 6, 7}: cycles -1%, -0.3%.
+
+## Results of wave 4 (worked 11:24-11:36 and 14:51-15:06, load 5-10 for all ratios below)
+
+Cycles: `ratio.sh`, medians of 7-15 interleaved pairs on 1.1 MB. Bytes: `size.sh`, all of train, real planner, unpacked and compared; main = 4,091,162.
+
+| item | cycles over main, models 0/1/2/3 | train | worst file | verdict |
+|---|---|--:|---|---|
+| 1a. both nibbles in one 64-byte line | - / 0.990 / - / - | +0.70% | gin.tar +2.72% | drop |
+| 1b. one lookup per byte, contexts 4 and up | - / 1.003 / - / - | +1.43% | ci-ripgrep.log +3.56% | drop |
+| 1c. one lookup per byte, contexts 6, 7, 12 and up | - / 0.991 / - / - | +0.46% | lua.tar +1.06% | drop |
+| 2a. logistic-domain maps, rate 1/128 (1/512) | not measured | +3.7 (3.5)% model 1, +6.5 (6.3)% model 3 (*) | | drop |
+| **2b. maps of contexts 0, 1, 2, 6, 7 fixed** | 0.985 / 0.967 / 0.974 / 0.969 | **-0.27%** | lua.tar +0.15% | **keep** |
+| 2c. 24-cell final map | - / 0.996 / - / 0.999 | -0.015% | openstack.log +0.12% | no gain; saves 2.6 MiB |
+| 2d. slower maps, 1/256 ... 1/2048 | 1 (same work) | -0.02 ... +0.68% (*) | | drop |
+| 3. two bits per step, size-neutral | - / 1.074 / - / 1.086 | 0 | | drop, see below |
+| **4. match entries and flag rows of the next byte at bit 7** | over 2b: 0.986 / 0.972 / 0.943 / 0.972 | with 2b **-0.40%**, 4,075,020 | lua.tar +0.15% | **keep**, bit-identical |
+| 4. the same instead of the older prefetch; prefetch on flagged bytes too | - / 1.045; 0.999 | 0 | | drop |
+
+(*) equal model and threshold, 2 MB cuts. Prefetches in the last row were timed at load 17-28 only.
+- 1: without any cycle saving on 128-byte lines there is nothing to pay for the collisions. Not covered: CPUs with 64-byte lines, where 1a saves misses.
+- 2b: predicted +0.1%, got a gain; the prediction was wrong. Alone, fixing nearly any single map helps (up to -0.15%), fixing all of them costs 0.16% in
+  model 1. The set was chosen on 2 MB cuts of train out of about ten sets. With no speed credited it is still -0.10%.
+- val, run once, both kept items: 5,753,475 -> 5,739,768, -0.24%, worst file hono.tar +0.25%.
+- 3: bound: the encoder, which knows every bit, takes 0.92 of the decoder's cycles (median of 9), so removing the bit-to-bit dependency altogether gives at
+  most about 8%, and two bits per step at most half of it, 4%, worth about 0.25% on train. That bound does not reach below 0.1%; the verdict rests on the prototype,
+  which was 7-9% slower because the third node of each step is wasted work. A true four-symbol mixer was not built.
+- Budget: decoding train as planned takes 28.05 Gcycles against 28.22 on main; over the contract in both: requests.log, 1.12 against 1.15 (one run each).
