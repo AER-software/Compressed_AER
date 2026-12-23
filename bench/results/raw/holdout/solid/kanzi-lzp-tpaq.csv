@@ -1,0 +1,2 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+kanzi-lzp-tpaq,1,holdout.solid,all,solid,solid-holdout,144958380,9067112,27.721,22.542,328859648,0,30.361,24.010,335970304,0,1,10.7

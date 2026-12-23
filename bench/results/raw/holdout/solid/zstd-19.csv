@@ -1,0 +1,2 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+zstd-19,1,holdout.solid,all,solid,solid-holdout,144958380,10836340,50.267,40.820,98156544,0,0.122,0.131,14581760,0,1,15.3

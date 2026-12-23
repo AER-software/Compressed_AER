@@ -1,0 +1,2 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+aerc-11,1,holdout.solid,all,solid,solid-holdout,144958380,7193228,80.366,68.037,287801344,0,43.768,37.530,222609408,0,1,9.9

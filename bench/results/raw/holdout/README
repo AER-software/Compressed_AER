@@ -1,0 +1,6 @@
+Rows of the single sealed evaluation of rc1 (eff841f, contract C-0.9), 2026-12-23/24, by the auditor. Report: audit/FINAL.md. This holdout is now used.
+files/ solid/        bench/run.sh, one job, every codec once, load 10-13. Exact bytes; encode CPU and RSS are judged from these.
+time/files.csv       seven alternating decode timings of the 17 files, time/solid.csv of the concatenation. Column codec is ROUND:CODEC.
+                     The enc_* columns are only a copy of the stored archive. Marked "loaded" (time/log): the quiet window never came.
+manifests/           manifests/holdout.csv plus neutral project ids; the solid file in manifest order, as measured.
+solid-train-decode/  three extra runs for audit finding 16. Not holdout data.
