@@ -13,3 +13,7 @@
 - final.sh (size, keep, time), codecs_final.txt, stored.sh, timing.sh. Work dir scratch/i/eval; rehearsal on val.
 - val bytes of aerc-10 and xz-lc4-d64m identical to c09. 09-val exit 143 = stopped by me (all 8 codecs, replaced by 12-val with the pair).
 - NOT unsealed until every job in q4 q5 q6 has passed.
+- All correctness jobs passed (only non-zero exits: 09-val stopped by me; 50-wrap hit the default 4 GiB output limit of `unpack`,
+  repeated with -m 5000000000: both levels identical, finding 17).
+- **Holdout unsealed 2026-12-23 21:43** after 17 of 17 hashes matched. It is used from now on. Every file is its own project; neutral ids p01..p18.
+- Size run: 21:44, output scratch/i/eval/final/{holdout,solid-holdout}, log eval/size.log. Then keep, then time. NEVER run stage size again.
