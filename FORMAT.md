@@ -1,4 +1,4 @@
-# .aer format, draft 0.5 (contract C-0.5)
+# .aer format, draft 0.6 (contract C-0.6)
 
 Experimental. Any change bumps the draft number here.
 
@@ -133,6 +133,10 @@ Bits of a byte are coded from the most significant (b = 0) to the least (b = 7).
 A payload shorter than 2 bytes is CORRUPT. The first CM block after a RESET creates the model state in its
 initial condition (6.9). Every later CM block up to the next RESET continues that state and MUST have the same
 cfg. Blocks of other types leave the state untouched, except that they advance the position.
+
+**Restart distance.** Creating the state clears tens of MiB. So a CM block that creates it MUST begin at least 65536 content
+bytes after the beginning of the previous CM block that did so, if there is one; otherwise it is CORRUPT. Decode time is then
+bounded by the content length.
 
 **Position.** The first byte of the CM block that creates the state has position 1, and each content byte of
 any block type adds 1, modulo 2^32. Position 0 is reserved to mean "none". `at(P)` is the content byte at

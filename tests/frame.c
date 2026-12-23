@@ -173,6 +173,47 @@ static void planner(void) {
     free(b);
 }
 
+/* A frame that restarts the CM state every few bytes would cost milliseconds per block. */
+static void restarts(void) {
+    enum { BLOCK = 20000 };
+    size_t z, at[2], k = 0, m;
+    aer_params p;
+    aer_limits l;
+    aer_block_info b;
+    aer_frame_info h;
+    aer_params_init(&p);
+    aer_limits_init(&l);
+    p.block_size = BLOCK;
+    p.reset_blocks = 1;
+    fill(2, 120000);
+    CHECK(aer_encode(y, sizeof y, &z, x, 120000, &p) == AER_OK);
+    CHECK(aer_decode(w, MAXN, &m, y, z, NULL, &l) == AER_OK && m == 120000 && !memcmp(x, w, m));
+    CHECK(aer_read_frame_info(y, z, &h) == AER_OK);
+    size_t raw = 0;
+    for (size_t i = h.header_size; raw < 120000; i += b.header_size + b.payload_len) {
+        CHECK(aer_read_block_info(y + i, z - i, &b) == AER_OK && b.reset);
+        if (b.type == 3) { CHECK(k < 2); at[k++] = raw; }
+        raw += b.raw_len;
+    }
+    CHECK(k == 2 && at[0] == 0 && at[1] == 80000);
+
+    /* The same first block twice in a row: valid alone, not that soon again. */
+    size_t i = h.header_size;
+    CHECK(aer_read_block_info(y + i, z - i, &b) == AER_OK);
+    size_t len = b.header_size + b.payload_len;
+    CHECK(i + 2 * len <= sizeof v0);
+    static const uint8_t head[6] = {'A', 'E', 'R', 1, 0, 17};
+    p = (aer_params){.level = 0, .window_log = 17, .content_size = UINT64_MAX};
+    CHECK(aer_encode(v0, sizeof v0, &m, x, 1, &p) == AER_OK && !memcmp(v0, head, 6));
+    memcpy(v0 + 7, y + i, len);
+    v0[7] |= 128;
+    CHECK(aer_decode(w, MAXN, &m, v0, 7 + len, NULL, &l) == AER_OK && m == BLOCK);
+    v0[7] &= 127;
+    memcpy(v0 + 7 + len, y + i, len);
+    v0[7 + len] |= 128;
+    CHECK(aer_decode(w, MAXN, &m, v0, 7 + 2 * len, NULL, &l) == AER_E_CORRUPT);
+}
+
 static int live, countdown;
 static void *t_alloc(void *o, size_t n) {
     (void)o;
@@ -215,6 +256,7 @@ int main(void) {
     failures(9, 1);
     failures(10, 11);
     planner();
+    restarts();
     allocators(9);
     allocators(10);
     printf("frame: %lu checks passed\n", checks);

@@ -8,6 +8,7 @@
 
 #define BLOCK_LIMIT (1u << 24)
 #define UNKNOWN UINT64_MAX
+#define CM_RESTART 65536         /* least content between two starts of the CM state */
 enum { T_RAW, T_RUN, T_LZ, T_CM };
 enum { F_SIZE = 1, F_SUM = 2, TAG_RESET = 8, TAG_LAST = 128 };
 
@@ -155,6 +156,7 @@ struct aer_enc {
     aer_cm *probe;       /* level 10: only counts, ahead of cm */
     unsigned model, thr, code;
     int cm_live;         /* model state exists since the last RESET */
+    uint64_t cm_next;    /* earliest content offset where it may start again */
     int cm_lost;         /* the model saw a block the decoder will not: RESET next */
     size_t planned;      /* level 10: end of the input that model and threshold were chosen for */
     uint64_t spent;      /* level 10: decode cycles estimated so far */
@@ -170,6 +172,7 @@ void aer_params_init(aer_params *p) {
 }
 
 static aer_status resolve(aer_params *p) {
+    if (p->content_size != UNKNOWN && p->content_size >> 63) return AER_E_PARAM;
     if (p->level < 0 || p->level > L_MAX || !allocator_ok(&p->allocator)) return AER_E_PARAM;
     if (!p->window_log) {
         unsigned w = p->level < 4 ? 20 : p->level < 9 ? 24 : 27;
@@ -345,7 +348,8 @@ static aer_status enc_block(aer_enc *e, int last) {
         /* Encode after the widest length field, then close the gap. */
         uint32_t lo = (uint32_t)hist_lo(h), a = (uint32_t)h->start, b = (uint32_t)(h->start + n);
         if (e->lz) comp = aer_lz_encode(e->lz, h->p, lo, a, b, o + 16, n - 1);
-        else {
+        else if (e->cm_live || e->total - (e->fill - a) >= e->cm_next) {
+            if (!e->cm_live) e->cm_next = e->total - (e->fill - a) + CM_RESTART;
             aer_status st = cm_plan(e, lo, a, b, !e->cm_live);
             if (st) return st;
             uint64_t before = aer_cm_cycles(e->cm);
@@ -465,6 +469,7 @@ struct aer_dec {
     aer_cm *cm;
     unsigned cfg;
     int cm_live;             /* model state exists since the last RESET */
+    uint64_t cm_next;        /* earliest content offset where it may start again */
     size_t got;              /* payload bytes received */
     uint64_t total;
     XXH64_state_t sum;
@@ -547,7 +552,8 @@ static aer_status dec_block_header(aer_dec *d) {
 static aer_status dec_cm_start(aer_dec *d) {
     unsigned cfg = d->ibuf[0];
     size_t need = aer_cm_memory(cfg);
-    if (!need) return AER_E_CORRUPT;
+    if (!need || d->total < d->cm_next) return AER_E_CORRUPT;
+    d->cm_next = d->total + CM_RESTART;
     if (d->cm && cfg == d->cfg) aer_cm_reset(d->cm);
     else {
         aer_cm_free(d->cm);

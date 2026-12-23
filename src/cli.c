@@ -58,7 +58,9 @@ static FILE *open_out(const char *path, FILE *in) {
     if (is_std(path)) return stdout;
     struct stat st;
     if (!lstat(path, &st)) { fail(path, "already exists"); return NULL; }
-    if (snprintf(tmp_name, sizeof tmp_name, "%s.tmpXXXXXX", path) >= (int)sizeof tmp_name) {
+    const char *slash = strrchr(path, '/');
+    int dir = slash ? (int)(slash - path) + 1 : 0;
+    if (snprintf(tmp_name, sizeof tmp_name, "%.*s.aer-tmpXXXXXX", dir, path) >= (int)sizeof tmp_name) {
         tmp_name[0] = 0;
         fail(path, "name too long");
         return NULL;

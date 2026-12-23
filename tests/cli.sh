@@ -27,6 +27,7 @@ done
 [ "$(wc -c < log.9.aer)" -lt $(($(wc -c < log) / 4)) ] || die "log did not compress"
 [ "$(wc -c < random.9.aer)" -le 200100 ] || die "random expanded"
 
+long=$(printf '%0250d' 0); "$A" pack -o "$long" log; "$A" test "$long"
 echo keep > dest
 refuse "$A" pack -o dest log;             [ "$(cat dest)" = keep ] || die overwrite
 refuse "$A" unpack -o dest log.9.aer;     [ "$(cat dest)" = keep ] || die overwrite
@@ -47,5 +48,5 @@ ls -l private.aer private.out | grep -vq '^-rw-------' && die "permissions widen
 mkfifo fifo; "$A" pack -o killed.aer fifo & pid=$!
 exec 3> fifo; sleep 1; kill -TERM $pid; wait $pid 2>/dev/null && die "survived SIGTERM"; exec 3>&-
 [ ! -e killed.aer ] || die "published after a signal"
-ls | grep -q tmp && die "temporary file left behind"
+ls -A | grep -q tmp && die "temporary file left behind"
 echo "cli: ok"
