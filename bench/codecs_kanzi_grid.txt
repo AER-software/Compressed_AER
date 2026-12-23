@@ -1,0 +1,10 @@
+# kanzi stage x coder block of bench/INTERACTIONS.md
+k-NONE-HUFFMAN|1|{b}/kanzi -c -i {i} -o {o} -f -j 1 -v 0 -t NONE -e HUFFMAN -b 64m|{b}/kanzi -d -i {i} -o {o} -f -j 1 -v 0
+k-NONE-CM|1|{b}/kanzi -c -i {i} -o {o} -f -j 1 -v 0 -t NONE -e CM -b 64m|{b}/kanzi -d -i {i} -o {o} -f -j 1 -v 0
+k-NONE-TPAQ|1|{b}/kanzi -c -i {i} -o {o} -f -j 1 -v 0 -t NONE -e TPAQ -b 64m|{b}/kanzi -d -i {i} -o {o} -f -j 1 -v 0
+k-LZX-HUFFMAN|1|{b}/kanzi -c -i {i} -o {o} -f -j 1 -v 0 -t LZX -e HUFFMAN -b 64m|{b}/kanzi -d -i {i} -o {o} -f -j 1 -v 0
+k-LZX-CM|1|{b}/kanzi -c -i {i} -o {o} -f -j 1 -v 0 -t LZX -e CM -b 64m|{b}/kanzi -d -i {i} -o {o} -f -j 1 -v 0
+k-LZX-TPAQ|1|{b}/kanzi -c -i {i} -o {o} -f -j 1 -v 0 -t LZX -e TPAQ -b 64m|{b}/kanzi -d -i {i} -o {o} -f -j 1 -v 0
+k-BWT-HUFFMAN|1|{b}/kanzi -c -i {i} -o {o} -f -j 1 -v 0 -t BWT+RANK+ZRLT -e HUFFMAN -b 64m|{b}/kanzi -d -i {i} -o {o} -f -j 1 -v 0
+k-BWT-CM|1|{b}/kanzi -c -i {i} -o {o} -f -j 1 -v 0 -t BWT+RANK+ZRLT -e CM -b 64m|{b}/kanzi -d -i {i} -o {o} -f -j 1 -v 0
+k-BWT-TPAQ|1|{b}/kanzi -c -i {i} -o {o} -f -j 1 -v 0 -t BWT+RANK+ZRLT -e TPAQ -b 64m|{b}/kanzi -d -i {i} -o {o} -f -j 1 -v 0

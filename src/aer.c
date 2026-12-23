@@ -8,6 +8,7 @@
 
 #define BLOCK_LIMIT (1u << 24)
 #define UNKNOWN UINT64_MAX
+#define CM_RESTART 65536         /* least content between two starts of the CM state */
 enum { T_RAW, T_RUN, T_LZ, T_CM };
 enum { F_SIZE = 1, F_SUM = 2, TAG_RESET = 8, TAG_LAST = 128 };
 
@@ -152,14 +153,19 @@ struct aer_enc {
     XXH64_state_t sum;
     aer_lz *lz;
     aer_cm *cm;
-    unsigned model, thr;
+    aer_cm *probe;       /* level 10: only counts, ahead of cm */
+    aer_cm *saved;       /* state before a block that may end up RAW */
+    unsigned model, thr, code;
     int cm_live;         /* model state exists since the last RESET */
+    uint64_t cm_next;    /* earliest content offset where it may start again */
     int cm_lost;         /* the model saw a block the decoder will not: RESET next */
-    uint64_t cycles, spent;     /* level 10: decode cycles granted and estimated so far */
+    size_t planned;      /* level 10: end of the input that model and threshold were chosen for */
+    uint64_t spent;      /* level 10: decode cycles estimated so far */
 };
 
-/* Archive decode budget: 10 s per 100 MiB plus 0.25 s per file, at 3.2 GHz, with some margin on the latter. */
-enum { BUDGET_PER_BYTE = 300, BUDGET_START = 600000000, L_CM = 10, L_MAX = 11 };
+/* Archive decode budget: 10 s per 100 MiB plus 0.25 s per file is 305 and 800 M cycles at 3.2 GHz. Planning for less
+   leaves room for a loaded machine. */
+enum { BUDGET_PER_BYTE = 270, BUDGET_START = 540000000, THR_MIN = 120, L_CM = 10, L_MAX = 11 };
 /* Decoder heap that level 10 and 11 frames stay under, so that the process fits in 256 MiB. */
 #define DEC_HEAP ((size_t)244 << 20)
 
@@ -168,6 +174,7 @@ void aer_params_init(aer_params *p) {
 }
 
 static aer_status resolve(aer_params *p) {
+    if (p->content_size != UNKNOWN && p->content_size >> 63) return AER_E_PARAM;
     if (p->level < 0 || p->level > L_MAX || !allocator_ok(&p->allocator)) return AER_E_PARAM;
     if (!p->window_log) {
         unsigned w = p->level < 4 ? 20 : p->level < 9 ? 24 : 27;
@@ -176,7 +183,7 @@ static aer_status resolve(aer_params *p) {
     }
     if (p->window_log < 10 || p->window_log > 30) return AER_E_PARAM;
     uint32_t bmax = p->window_log < 24 ? 1u << p->window_log : BLOCK_LIMIT;
-    uint32_t usual = p->level >= L_CM ? BLOCK_LIMIT : 1u << 18;   /* the CM state spans blocks */
+    uint32_t usual = p->level >= L_CM ? 1u << 20 : 1u << 18;   /* the CM state spans blocks */
     if (!p->block_size) p->block_size = bmax < usual ? bmax : usual;
     return p->block_size > bmax ? AER_E_PARAM : AER_OK;
 }
@@ -189,19 +196,20 @@ size_t aer_compress_bound(size_t n) {
 
 static size_t enc_obuf_size(size_t block) { return block + 32; }
 
-/* Largest table size useful for n bytes that keeps the decoder within DEC_HEAP. */
+/* Largest table size useful for n bytes that keeps the decoder within DEC_HEAP. A window that cannot fit
+   anyway does not shrink the tables below 16 MiB. */
 static unsigned cm_size_code(uint64_t n, size_t hist_cap, size_t block) {
     unsigned s = aer_cm_size_code(n);
-    while (s && hist_cap + block + aer_cm_memory(s) > DEC_HEAP) s--;
+    while (s > 8 && hist_cap + block + aer_cm_memory(s) > DEC_HEAP) s--;
     return s;
 }
 
 size_t aer_encoder_memory(const aer_params *in) {
     aer_params p = *in;
     if (resolve(&p)) return 0;
-    return sizeof(aer_enc) + hist_capacity((size_t)1 << p.window_log, p.block_size, p.content_size) +
-           enc_obuf_size(p.block_size) +
-           (p.level >= L_CM ? aer_cm_memory(aer_cm_size_code(p.content_size)) :
+    size_t cap = hist_capacity((size_t)1 << p.window_log, p.block_size, p.content_size);
+    return sizeof(aer_enc) + cap + enc_obuf_size(p.block_size) +
+           (p.level >= L_CM ? aer_cm_memory(cm_size_code(p.content_size, cap, p.block_size)) * (p.level == L_MAX ? 2 : 3) :
             p.level ? aer_lz_memory(p.level, p.window_log) : 0);
 }
 
@@ -210,6 +218,8 @@ void aer_enc_free(aer_enc *e) {
     aer_allocator a = e->p.allocator;
     if (e->lz) aer_lz_free(e->lz);
     aer_cm_free(e->cm);
+    aer_cm_free(e->probe);
+    aer_cm_free(e->saved);
     aer_dealloc(&a, e->h.p);
     aer_dealloc(&a, e->obuf);
     aer_dealloc(&a, e);
@@ -248,36 +258,78 @@ aer_status aer_enc_new(aer_enc **out, const aer_params *in) {
     return AER_OK;
 }
 
-/* Chooses model and threshold for a fresh model state, or adapts the threshold to the cost so far. */
+/* Both objects start afresh with tables of size `code`. */
+static aer_status cm_tables(aer_enc *e, unsigned code) {
+    aer_cm_free(e->cm);
+    aer_cm_free(e->probe);
+    aer_cm_free(e->saved);
+    e->probe = e->saved = NULL;
+    e->cm = aer_cm_new(&e->p.allocator, code);
+    if (e->p.level < L_MAX) e->probe = aer_cm_new(&e->p.allocator, code);
+    e->code = code;
+    return e->cm && (e->probe || e->p.level == L_MAX) ? AER_OK : AER_E_NOMEM;
+}
+
+/* Input that level 10 buffers before its first block, to plan for all of it. The history buffer has the room anyway. */
+static size_t cm_ahead(const aer_enc *e) {
+    size_t r = e->p.reset_blocks;
+    return r && r < e->h.cap / e->block ? r * e->block : e->h.cap;
+}
+
+/* Decode cycles left for the bytes up to `got`, in units of the estimate. */
+static uint64_t cm_budget(const aer_enc *e, uint64_t got, uint64_t size) {
+    /* The start allowance arrives with the bytes; without a known size it is all there at once. */
+    uint64_t c = got * BUDGET_PER_BYTE + (size == UNKNOWN ? BUDGET_START : (BUDGET_START * UINT64_C(1024) / size * got) >> 10);
+    /* Long content misses the caches more often: decoding 48 and 80 MB took up to 23% more than the estimate with
+       64 MiB of tables, 11% with 8 MiB, 4% with 4 MiB. It also lacks the slack that many start allowances leave. */
+    if (size > BLOCK_LIMIT) c = c / 100 * (e->code > 7 ? 74 : e->code == 7 ? 82 : 88);
+    return c > e->spent ? c - e->spent : 0;
+}
+
+/* Chooses table size, model and threshold for all buffered input; once past that input, the threshold of each
+   block, or all of them if the state is fresh. */
 static aer_status cm_plan(aer_enc *e, uint32_t lo, uint32_t start, uint32_t end, int fresh) {
-    if (!e->cm) {
-        uint64_t n = e->total == end - start && e->finishing ? e->total : e->p.content_size;
-        e->cm = aer_cm_new(&e->p.allocator, cm_size_code(n, e->h.cap, e->block));
-        if (!e->cm) return AER_E_NOMEM;
-    }
+    uint64_t begin = e->total - (e->fill - start);       /* bytes before start */
+    uint64_t size = e->finishing ? e->total : e->p.content_size;
     if (e->p.level == L_MAX) {
+        aer_status st = e->cm ? AER_OK : cm_tables(e, cm_size_code(size, e->h.cap, e->block));
+        if (st) return st;
         e->model = 3;
         e->thr = 250;
-        if (fresh) aer_cm_model(e->cm, e->model);
-    } else {
-        uint64_t before = e->cycles;
-        e->cycles += (uint64_t)(end - start) * BUDGET_PER_BYTE + (e->total == end - start ? BUDGET_START : 0);
+    } else if (start >= e->planned) {
+        if (fresh) end = start + (uint32_t)min_sz(e->fill - start, cm_ahead(e));
+        uint64_t got = begin + (end - start);
         if (fresh) {
-            aer_cm_reset(e->cm);
-            aer_cm_probe(e->cm, e->h.p, lo, start, end);
-            aer_cm_choose(e->cm, e->cycles > e->spent ? e->cycles - e->spent : 0, &e->model, &e->thr);  /* fastest choice if none fits */
-            aer_cm_model(e->cm, e->model);
-        } else if (e->spent > before) {
-            e->thr = e->thr > 32 ? e->thr - 32 : 0;
-        } else if (e->spent + (before >> 3) < before && e->thr < 242) {
-            e->thr += 8;
+            unsigned code = cm_size_code(size, e->h.cap, e->block);
+            for (;; code = code > 7 ? 7 : code - 1) {
+                aer_status st = e->cm && e->code == code ? AER_OK : cm_tables(e, code);
+                if (st) return st;
+                aer_cm_reset(e->probe);
+                aer_cm_probe(e->probe, e->h.p, lo, start, end);
+                aer_cm_choose(e->probe, cm_budget(e, got, size), 0, &e->model, &e->thr);
+                /* On long content smaller tables save more time than flagging unlikely bytes, for the same size. */
+                if (e->thr >= THR_MIN || code <= 6 || size <= BLOCK_LIMIT) break;
+            }
+        } else {
+            aer_cm_probe(e->probe, e->h.p, lo, start, end);
+            aer_cm_choose(e->probe, cm_budget(e, got, size), 1, &e->model, &e->thr);
         }
+        e->planned = end;
     }
+    if (fresh) aer_cm_model(e->cm, e->model);
     aer_cm_threshold(e->cm, e->thr);
     return AER_OK;
 }
 
 /* Encodes start..fill, or its first part. `last`: the input ends at fill. */
+/* Bytes close to uniformly distributed, so that coding them may fail. */
+static int looks_random(const uint8_t *x, size_t n) {
+    uint64_t count[256] = {0}, sum = 0;
+    for (size_t i = 0; i < n; i++) count[x[i]]++;
+    for (int i = 0; i < 256; i++) sum += count[i] * count[i];
+    return n >= 4096 && sum * 256 < (uint64_t)n * n / 2 * 3;
+}
+
 static aer_status enc_block(aer_enc *e, int last) {
     hist *h = &e->h;
     size_t n = e->fill - h->start;
@@ -291,13 +343,16 @@ static aer_status enc_block(aer_enc *e, int last) {
     e->since_reset++;
     if (e->lz && n > 2)
         n = aer_lz_split(e->lz, h->p, (uint32_t)hist_lo(h), (uint32_t)h->start, (uint32_t)e->fill) - h->start;
-    e->splitting = h->start + n < e->fill;
-    if (e->splitting) last = 0;
+    else if (n > e->block) n = e->block;
+    int rest = h->start + n < e->fill;
+    e->splitting = e->lz && rest;
+    if (rest) last = 0;
     else if (last) e->finishing = 2;
     const uint8_t *x = h->p + h->start;
     uint8_t *o = e->obuf;
     unsigned type = T_RAW;
     uint64_t spent = e->spent;
+    int saved = 0, started = 0;
     size_t comp = 0, pos = 1 + put_varint(o + 1, n);
     if (n > 1 && !memcmp(x, x + 1, n - 1)) {
         type = T_RUN;
@@ -306,9 +361,16 @@ static aer_status enc_block(aer_enc *e, int last) {
         /* Encode after the widest length field, then close the gap. */
         uint32_t lo = (uint32_t)hist_lo(h), a = (uint32_t)h->start, b = (uint32_t)(h->start + n);
         if (e->lz) comp = aer_lz_encode(e->lz, h->p, lo, a, b, o + 16, n - 1);
-        else {
+        else if (e->cm_live || e->total - (e->fill - a) >= e->cm_next) {
+            started = !e->cm_live;
             aer_status st = cm_plan(e, lo, a, b, !e->cm_live);
             if (st) return st;
+            if (e->cm_live && looks_random(x, n)) {
+                if (!e->saved) e->saved = aer_cm_new(&e->p.allocator, e->code);
+                if (!e->saved) return AER_E_NOMEM;
+                aer_cm_copy(e->saved, e->cm);
+                saved = 1;
+            }
             uint64_t before = aer_cm_cycles(e->cm);
             comp = aer_cm_encode(e->cm, h->p, lo, a, b, o + 16, n - 1);
             e->spent += aer_cm_cycles(e->cm) - before;
@@ -322,7 +384,12 @@ static aer_status enc_block(aer_enc *e, int last) {
             pos += comp;
         }
     }
-    if (e->cm_live && type == T_RAW) e->cm_lost = 1;
+    if (type == T_CM && started) e->cm_next = e->total - (e->fill - h->start) + CM_RESTART;
+    if (type == T_RAW) {                       /* the decoder's model does not see this block */
+        if (started) e->cm_live = 0;
+        else if (saved) aer_cm_copy(e->cm, e->saved);
+        else if (e->cm_live) e->cm_lost = 1;
+    }
     if (type == T_RAW) e->spent = spent;      /* copying costs the decoder nothing */
     if (type == T_RAW && n) { memcpy(o + pos, x, n); pos += n; }
     o[0] = (uint8_t)(type | (reset ? TAG_RESET : 0) | (last ? TAG_LAST : 0));
@@ -357,16 +424,19 @@ aer_status aer_enc_update(aer_enc *e, const void *in, size_t in_len, size_t *con
         size_t left = in_len - *consumed;
         if (!left) return AER_OK;
         /* A full block waits for one more byte, so that the final block can carry LAST. */
-        if (e->splitting || e->fill - e->h.start == e->block) {
+        size_t want = e->p.level == L_CM && e->total == e->fill - e->h.start ? cm_ahead(e) : e->block;
+        if (e->splitting || e->fill - e->h.start >= want) {
             if ((e->err = enc_block(e, 0)) != AER_OK) return e->err;
             continue;
         }
-        size_t n = min_sz(left, e->block - (e->fill - e->h.start));
+        size_t n = min_sz(left, want - (e->fill - e->h.start));
         size_t d = hist_reserve(&e->h, e->fill - e->h.start + n, e->fill);
         if (d) {
             e->fill -= d;
             if (e->lz) aer_lz_slide(e->lz, (uint32_t)d);
             if (e->cm) aer_cm_slide(e->cm, (uint32_t)d);
+            if (e->probe) aer_cm_slide(e->probe, (uint32_t)d);
+            e->planned -= min_sz(e->planned, d);
         }
         memcpy(e->h.p + e->fill, src + *consumed, n);
         XXH64_update(&e->sum, src + *consumed, n);
@@ -423,6 +493,7 @@ struct aer_dec {
     aer_cm *cm;
     unsigned cfg;
     int cm_live;             /* model state exists since the last RESET */
+    uint64_t cm_next;        /* earliest content offset where it may start again */
     size_t got;              /* payload bytes received */
     uint64_t total;
     XXH64_state_t sum;
@@ -505,7 +576,8 @@ static aer_status dec_block_header(aer_dec *d) {
 static aer_status dec_cm_start(aer_dec *d) {
     unsigned cfg = d->ibuf[0];
     size_t need = aer_cm_memory(cfg);
-    if (!need) return AER_E_CORRUPT;
+    if (!need || d->total < d->cm_next) return AER_E_CORRUPT;
+    d->cm_next = d->total + CM_RESTART;
     if (d->cm && cfg == d->cfg) aer_cm_reset(d->cm);
     else {
         aer_cm_free(d->cm);

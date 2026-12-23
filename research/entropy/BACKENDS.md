@@ -73,7 +73,7 @@ is the shortest that identifies the interval. It can be slightly negative, as th
 
 **Decoder bounds.** rANS: each table entry is checked for order, range and sum = 4096, so all lookups are in
 range; the work is n symbols plus tables. Refill reads at most 2 bytes per symbol and stops at the end of the input. CM: at most 9 coder calls
-per byte, bytes past the end read as 0 and are counted, and every table index is a masked or bounded value (SPEC-CM 6.10).
+per byte, bytes past the end read as 0 and are counted, and every table index is a masked or bounded value (FORMAT.md 6.10).
 
 **Corruption.** The rANS decoder alone missed 71 of 1200 random byte changes. CM accepts exactly one payload per
 content, yet a changed payload can still be the valid coding of other content. Neither replaces the frame checksum.

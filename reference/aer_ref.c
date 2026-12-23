@@ -302,13 +302,15 @@ static err decode_lz(input *payload, uint32_t raw_len, size_t lo, bytes *out)
 /* ---------- section 6: context mixing ---------- */
 
 /* Values a revision of the draft may change are gathered here and in cm_contexts. */
-enum { CM_CONTEXTS = 20, CM_FLAGS = 7, CM_MAX_S = 11, CM_ROW = 45, CM_STATES = 171, CM_DEEP = 512 };
+enum { CM_CONTEXTS = 20, CM_NUMBERS = 21, CM_FLAGS = 8, CM_MAX_S = 11, CM_ROW = 45, CM_STATES = 171, CM_DEEP = 512,
+       CM_RESTART = 65536 };
 static const uint8_t cm_model[4][1 + CM_CONTEXTS] = {     /* N, then the contexts in order */
-    { 4,  1, 5, 7, 9 },
-    { 8,  1, 2, 5, 7, 8, 9, 10, 11 },
-    { 12, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 },
-    { 20, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19 },
+    { 4,  0, 2, 6, 11 },
+    { 8,  0, 1, 2, 3, 6, 8, 9, 10 },
+    { 12, 0, 1, 2, 3, 4, 6, 7, 8, 9, 10, 12, 13 },
+    { 20, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 13, 14, 15, 16, 17, 18, 19, 20 },
 };
+static const int32_t cm_weight[5] = { 3700, 6000, 1400, 3700, 2000 };   /* contexts, then N .. N+3 */
 static const uint8_t cm_run_limit[6] = { 40, 24, 9, 6, 5, 5 };
 static const uint32_t G = 0x2F0B4C47u, H1 = 0x2C1B3C6Du, H2 = 0x297A2D39u, H3 = 0x9E3779B1u;
 
@@ -341,7 +343,7 @@ static int cm_tables(void)
     struct { unsigned n[2], last; } state[256] = { { { 0, 0 }, 0 } };
     unsigned known = 1;
     for (unsigned i = 0; i < known; i++) {
-        ip[i] = (uint16_t)((2 * state[i].n[1] + 1) * 65536 / (2 * (state[i].n[0] + state[i].n[1]) + 2));
+        ip[i] = (uint16_t)((6 * state[i].n[1] + 1) * 65536 / (6 * (state[i].n[0] + state[i].n[1]) + 2));
         for (unsigned y = 0; y < 2; y++) {
             unsigned c = state[i].n[y] + 1, o = state[i].n[1 - y];
             if (o > 2) o = 2 + (o > 3) + (o > 7) + (o > 12) + (o > 15) + (o > 31);
@@ -381,27 +383,29 @@ struct cm {
     uint32_t x1, x2, x;                      /* 6.3 */
     input code;
     unsigned missing;                        /* V */
+    int ruled_out;                           /* a byte its flag had excluded was decoded (6.7) */
 
     /* Positions. out is the content, `at` indexes it. */
     const uint8_t *out;
     size_t at, start, lo;                    /* current byte, byte of position 1, lo of section 2 */
 
     /* 6.5 */
-    uint32_t hs, hl, c4, c8, first, indent, col, word, word1, word2, punct, lprev, lstart;
+    uint32_t hs, hl, c4, c8, first, col, word, word1, punct, lprev, lstart;
+    uint32_t fp, num, cmp, skel, quoted, str, key, tf[1 << 14];
 
     /* 6.6 */
     uint32_t mp, ml, ms, cool, *ts, *tl;
     uint32_t fd[65536];
-    uint16_t f0[256], f1[8192], fx[5][1 << 18];
-    int32_t fw[32][CM_FLAGS];
+    uint16_t f0[256], f1[8192], fx[6][1 << 18];
+    int32_t fw[1024][CM_FLAGS];
 
     /* 6.7 and 6.8 */
     int q;                                   /* expected byte, -1 for none */
     uint32_t t;
     uint8_t (*slots)[16];
     uint16_t sm[CM_CONTEXTS][256];
-    int32_t w0[256][CM_CONTEXTS + 4], w1[64 * 8][CM_CONTEXTS + 4], w2[2048][CM_CONTEXTS + 4],
-            w3[(CM_CONTEXTS + 1) * 8][CM_CONTEXTS + 4], v[256][4];
+    int32_t w0[4 * 256][CM_CONTEXTS + 4], w1[46 * 8][CM_CONTEXTS + 4], w2[2048][CM_CONTEXTS + 4],
+            w3[4 * (CM_CONTEXTS + 1) * 8][CM_CONTEXTS + 4], v[256][4];
     uint16_t a1[65536][CM_ROW], a2[65536][CM_ROW], o1[65536];
     uint32_t mb[4096];
 };
@@ -478,22 +482,58 @@ static int visible(const cm *m, uint32_t p)
 static uint8_t cm_at(const cm *m, uint32_t p) { return m->out[m->at - (uint32_t)(cm_position(m) - p)]; }
 
 /* 6.5 */
+static int is_digit(uint32_t c) { return c >= '0' && c <= '9'; }
+static int is_word(uint32_t c)
+{
+    return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || is_digit(c) || c == '_' || c >= 128;
+}
+
+static void cm_field(cm *m, uint8_t c)
+{
+    if (c == '"') {
+        m->quoted = 1 - m->quoted;
+        if (m->quoted) m->str = 0;
+    } else if (m->quoted) {
+        m->str = (m->str + c + 1) * G;
+    } else if (c == ':') {
+        m->key = m->str;
+    }
+
+    if (is_digit(c) || (m->num > 0 && ((c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')))) {
+        if (m->fp != 0) {
+            uint8_t old = cm_at(m, m->fp);
+            if (m->cmp == 0) m->cmp = c > old ? 1 : c < old ? 2 : 0;
+            m->fp++;
+        }
+        if (m->num == 0) m->skel = (m->skel + 49) * G;
+        m->num++;
+        return;
+    }
+    m->num = m->cmp = 0;
+    m->skel = (m->skel + c + 1) * G;
+    if (c == 10) m->skel = m->quoted = m->str = m->key = 0;
+    if (is_word(c)) {
+        m->fp = m->fp != 0 && cm_at(m, m->fp) == c ? m->fp + 1 : 0;
+    } else {
+        uint32_t *entry = &m->tf[(m->skel * H3) >> 18], e = *entry, next = cm_position(m) + 1;
+        *entry = next;
+        /* visible before A + 1: byte A itself, or visible before A */
+        m->fp = e != 0 && (e == next - 1 || visible(m, e)) ? e : 0;
+    }
+}
+
 static void cm_history(cm *m, uint8_t c)
 {
-    int is_word = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_'
-               || c >= 128;
     m->hs = m->hs * (G << 6) + c + 1;
     m->hl = m->hl * (G << 2) + c + 1;
     m->c8 = m->c8 << 8 | m->c4 >> 24;
     m->c4 = m->c4 << 8 | c;
     if (m->col < 4) m->first = m->first << 8 | c;
-    if ((c == ' ' || c == '\t') && m->indent == m->col) m->indent++;
     m->col++;
-    if (is_word) {
+    if (is_word(c)) {
         m->word = (m->word + c + 1) * G;
     } else {
         if (m->word != 0) {
-            m->word2 = m->word1;
             m->word1 = m->word;
             m->word = 0;
         }
@@ -501,9 +541,18 @@ static void cm_history(cm *m, uint8_t c)
         if (c == 10) {
             m->lprev = m->lstart;
             m->lstart = cm_position(m) + 1;
-            m->col = m->punct = m->indent = m->first = 0;
+            m->col = m->punct = m->first = 0;
         }
     }
+    cm_field(m, c);
+}
+
+/* The byte at the field pointer, 256 for none, and the field state. */
+static uint32_t cm_old(const cm *m) { return m->fp != 0 ? cm_at(m, m->fp) : 256; }
+static uint32_t cm_field_state(const cm *m)
+{
+    if (m->num > 0) return m->cmp > 0 ? 2 : 1;
+    return is_digit(cm_old(m)) ? 3 : 0;
 }
 
 /* 6.6 step 2 */
@@ -537,37 +586,42 @@ static uint32_t cm_mix(uint32_t h)
     return h ^ (h >> 13);
 }
 
-static void cm_contexts(const cm *m, uint32_t v[CM_CONTEXTS], uint32_t u[CM_CONTEXTS])
+static void cm_contexts(const cm *m, uint32_t v[CM_NUMBERS], uint32_t u[CM_NUMBERS])
 {
-    const uint32_t c4 = m->c4, c8 = m->c8, c1 = c4 & 255, word = m->word, word1 = m->word1, first = m->first;
+    const uint32_t c4 = m->c4, c8 = m->c8, c1 = c4 & 255, word = m->word, word1 = m->word1;
     const uint32_t up = m->lprev + m->col, col = m->col < 255 ? m->col : 255;
     uint32_t above = 0, above1 = 0;
     if (m->lprev != 0 && m->lstart - m->lprev > m->col && visible(m, up)) above = cm_at(m, up);
     if (above != 0 && visible(m, up + 1)) above1 = cm_at(m, up + 1);
 
-    const uint32_t pair[CM_CONTEXTS][2] = {
-        { c1, 0 },
-        { c4 & 0xffff, 0 },
-        { c4 & 0xffffff, 0 },
-        { above << 8 | c1, above1 },
-        { above << 16 | col, 0 },
-        { c4, 0 },
-        { c4, c8 & 0xffff },
-        { word, c1 },
-        { word * 3 + word1, c1 },
-        { m->punct, c1 | above << 8 },
-        { first, word * 3 + c1 },
-        { 0, 0 },
-        { c4, c8 & 255 },
-        { c4, c8 },
-        { m->indent << 8 | c1, word },
-        { word + first * 5, c1 },
-        { word * 3 + word1, m->word2 * 5 + c1 },
-        { c4 & 0xff00ff00u, 0 },
-        { above << 24 | (c4 & 0xffff), above1 },
-        { m->punct, word },
+    const uint32_t q = m->q >= 0 ? (uint32_t)m->q : 256, o = cm_old(m), fs = cm_field_state(m);
+    const uint32_t o1 = m->fp != 0 && visible(m, m->fp + 1) ? cm_at(m, m->fp + 1) : 0;
+    const uint32_t dv = o << 8 | o1, du = 1u << 31 | m->cmp << 8 | (m->num > 0);
+
+    const uint32_t pair[CM_NUMBERS][2] = {
+        /*  0 */ { c4 & 0xffff, 0 },
+        /*  1 */ { c4 & 0xffffff, 0 },
+        /*  2 */ { word, c1 },
+        /*  3 */ { fs != 0 ? dv : m->key, fs != 0 ? du : word * 3 + c1 },
+        /*  4 */ { above << 16 | col, 0 },
+        /*  5 */ { above << 8 | c1, above1 },
+        /*  6 */ { c4, 0 },
+        /*  7 */ { c4, c8 & 0xffff },
+        /*  8 */ { word * 3 + word1, c1 },
+        /*  9 */ { m->punct, c1 | above << 8 },
+        /* 10 */ { q << 8 | c1, m->ms },
+        /* 11 */ { fs != 0 ? dv : m->punct, fs != 0 ? du : c1 | above << 8 },
+        /* 12 */ { m->first, word * 3 + c1 },
+        /* 13 */ { m->num, is_digit(c1) ? c1 : 0 },
+        /* 14 */ { 0, 0 },
+        /* 15 */ { c4 & 0xff00ff00u, 0 },
+        /* 16 */ { above << 24 | (c4 & 0xffff), above1 },
+        /* 17 */ { m->punct, word },
+        /* 18 */ { dv, du },
+        /* 19 */ { m->key, m->str },
+        /* 20 */ { o << 16 | q, m->cmp },
     };
-    for (int i = 0; i < CM_CONTEXTS; i++) {
+    for (int i = 0; i < CM_NUMBERS; i++) {
         v[i] = pair[i][0];
         u[i] = pair[i][1];
     }
@@ -593,11 +647,11 @@ static uint8_t cm_mixed_byte(cm *m, uint32_t R, uint32_t Q, int32_t X)
 {
     const unsigned N = m->n;
     const int q = m->q;
-    const uint32_t c1 = m->c4 & 255;
+    const uint32_t c1 = m->c4 & 255, fs = cm_field_state(m);
     const int32_t late = 8 - (int32_t)(m->t >> 12), rate = 7 + (late > 0 ? late : 0);
     if (m->t < 1u << 30) m->t++;
 
-    uint32_t v[CM_CONTEXTS], u[CM_CONTEXTS], hash[CM_CONTEXTS], P[CM_CONTEXTS], c0 = 1, node = 1, seen = 0;
+    uint32_t v[CM_NUMBERS], u[CM_NUMBERS], hash[CM_CONTEXTS], P[CM_CONTEXTS], c0 = 1, node = 1, seen = 0;
     uint8_t *slot[CM_CONTEXTS], s[CM_CONTEXTS];
     cm_contexts(m, v, u);
     for (unsigned j = 0; j < N; j++) {
@@ -613,7 +667,7 @@ static uint8_t cm_mixed_byte(cm *m, uint32_t R, uint32_t Q, int32_t X)
                 uint32_t h = hash[j];
                 if (b == 4) {
                     uint32_t h2 = cm_mix(h + c0 * H3);
-                    h = m->contexts[j] < 5 ? h2 : ((h ^ 1024) & ~1023u) | (h2 & 1023);
+                    h = m->contexts[j] < 4 || m->cfg >> 4 == 3 ? h2 : ((h ^ 1024) & ~1023u) | (h2 & 1023);
                 }
                 slot[j] = cm_find(m, h);
                 seen += slot[j][1] != 0;
@@ -638,8 +692,8 @@ static uint8_t cm_mixed_byte(cm *m, uint32_t R, uint32_t Q, int32_t X)
         x[N + 3] = 256;
 
         /* 2 */
-        int32_t *row[4] = { m->w0[c0], m->w1[8 * (expected ? Q : 0) + (unsigned)b],
-                            m->w2[8 * c1 + (unsigned)b], m->w3[8 * seen + (unsigned)b] };
+        int32_t *row[4] = { m->w0[256 * fs + c0], m->w1[8 * (expected ? Q : 0) + (unsigned)b],
+                            m->w2[8 * c1 + (unsigned)b], m->w3[8 * (21 * fs + seen) + (unsigned)b] };
         for (int k = 0; k < 4; k++) o[k] = dot(x, row[k], N + 4);
         const int32_t g = dot(o, m->v[c0], 4), pf = sq(g);
 
@@ -647,12 +701,12 @@ static uint8_t cm_mixed_byte(cm *m, uint32_t R, uint32_t Q, int32_t X)
         const uint32_t E = expected ? ((uint32_t)q + 1) & 255 : 0;
         const uint32_t pos = (uint32_t)(g + 2816), i = pos >> 7, f = pos & 127;
         uint16_t *map[2] = { m->a1[c1 << 8 | c0], m->a2[E << 8 | c0] };
-        uint32_t p = 2 * (uint32_t)pf + 2;
-        for (int k = 0; k < 2; k++) p += (map[k][i] * (128 - f) + map[k][i + 1] * f) >> 7;
+        uint32_t mapped[2];
+        for (int k = 0; k < 2; k++) mapped[k] = (map[k][i] * (128 - f) + map[k][i + 1] * f) >> 7;
 
         /* 4 */
         m->bit = b;
-        const unsigned y = m->decide(m, p >> 2);
+        const unsigned y = m->decide(m, ((uint32_t)pf + mapped[0] + 2 * mapped[1] + 3) >> 2);
 
         /* 5, after reading ahead: contexts may share slots, so the order matters */
         uint8_t s_next[CM_CONTEXTS] = { 0 };
@@ -703,7 +757,10 @@ static uint8_t cm_byte(cm *m, uint32_t thr)
         const uint32_t B = cm_bucket(m->ml), miss = 256 | m->ms << 5 | B;
         uint16_t *F[CM_FLAGS] = { 0 };
         int32_t x[CM_FLAGS] = { 0 }, p = 0;
-        unsigned hit;
+        const uint32_t o = cm_old(m);
+        const uint32_t D = 16u * is_word(q) + 8u * is_word(c1) + 4u * (o != 256 && o != q) + cm_field_state(m);
+        int32_t *weights = m->fw[32 * D + B];
+        unsigned hit = 1;                    /* the flag; stays 1 if none is decoded */
         m->q = q;
         m->bit = -1;
         if (deep) {                                              /* 4a */
@@ -714,12 +771,13 @@ static uint8_t cm_byte(cm *m, uint32_t thr)
             count(f, hit);
             c = hit ? q : cm_mixed_byte(m, miss, 1, 0);
         } else {                                                 /* 4b */
-            const uint32_t v[5] = { m->c4 << 16, m->word, m->c4, m->punct, m->c4 << 8 };
+            const uint32_t v[6] = { m->c4 << 16, m->word, m->c4, m->punct, m->c4 << 8,
+                                    o | (m->col < 255 ? m->col : 255) << 9 | m->cmp << 20 };
             F[0] = &m->f0[m->ms << 5 | B];
             F[1] = &m->f1[B << 8 | q];
-            for (int i = 0; i < 5; i++) F[2 + i] = &m->fx[i][(v[i] * H1 + q * H2) >> 14];
+            for (int i = 0; i < 6; i++) F[2 + i] = &m->fx[i][(v[i] * H1 + q * H2) >> 14];
             for (int i = 0; i < CM_FLAGS; i++) x[i] = st(*F[i]);
-            const int32_t sf = dot(x, m->fw[B], CM_FLAGS);
+            const int32_t sf = dot(x, weights, CM_FLAGS);
             p = sq(sf);
             if ((uint32_t)p >= 256 * thr) {
                 hit = m->decide(m, (uint32_t)p);
@@ -730,10 +788,11 @@ static uint8_t cm_byte(cm *m, uint32_t thr)
             }
         }
 
+        if (!hit && c == q) m->ruled_out = 1;
         hit = c == q;                                            /* 5 */
         if (!deep) {
             for (int i = 0; i < CM_FLAGS; i++) shift(F[i], hit, i < 2 ? 6 : 4);
-            train(x, m->fw[B], CM_FLAGS, (((int32_t)(hit << 16) - p) * 6) >> 5);
+            train(x, weights, CM_FLAGS, (((int32_t)(hit << 16) - p) * 6) >> 5);
         }
         m->mp++;
         if (hit) {
@@ -786,11 +845,12 @@ static cm *cm_new(unsigned cfg, size_t start)
 #define FILL(array, value) \
     for (size_t i_ = 0; i_ < sizeof(array) / sizeof *(array); i_++) (array)[i_] = (value)
     for (int j = 0; j < CM_CONTEXTS; j++) memcpy(m->sm[j], ip, sizeof ip);
-    for (int i = 0; i < CM_CONTEXTS + 4; i++) {
-        for (size_t r = 0; r < sizeof m->w0 / sizeof *m->w0; r++) m->w0[r][i] = 4096;
-        for (size_t r = 0; r < sizeof m->w1 / sizeof *m->w1; r++) m->w1[r][i] = 4096;
-        for (size_t r = 0; r < sizeof m->w2 / sizeof *m->w2; r++) m->w2[r][i] = 4096;
-        for (size_t r = 0; r < sizeof m->w3 / sizeof *m->w3; r++) m->w3[r][i] = 4096;
+    for (unsigned i = 0; i < m->n + 4; i++) {
+        const int32_t w = cm_weight[i < m->n ? 0 : 1 + i - m->n];
+        for (size_t r = 0; r < sizeof m->w0 / sizeof *m->w0; r++) m->w0[r][i] = w;
+        for (size_t r = 0; r < sizeof m->w1 / sizeof *m->w1; r++) m->w1[r][i] = w;
+        for (size_t r = 0; r < sizeof m->w2 / sizeof *m->w2; r++) m->w2[r][i] = w;
+        for (size_t r = 0; r < sizeof m->w3 / sizeof *m->w3; r++) m->w3[r][i] = w;
     }
     for (int r = 0; r < 256; r++) FILL(m->v[r], 4096);
     for (int r = 0; r < 65536; r++)
@@ -800,8 +860,8 @@ static cm *cm_new(unsigned cfg, size_t start)
     FILL(m->fd, 0xff000000u);
     FILL(m->f0, 0xc000);
     FILL(m->f1, 0xf000);
-    for (int i = 0; i < 5; i++) FILL(m->fx[i], 0xf000);
-    for (int r = 0; r < 32; r++)
+    for (int i = 0; i < 6; i++) FILL(m->fx[i], 0xd000);
+    for (int r = 0; r < 1024; r++)
         for (int i = 0; i < CM_FLAGS; i++) m->fw[r][i] = i == 0 ? 8192 : 2340;
 #undef FILL
     return m;
@@ -816,15 +876,21 @@ static void cm_start_block(cm *m, const uint8_t *content, size_t at, size_t lo)
     m->x1 = 0;
     m->x2 = 0xFFFFFFFFu;
     if (m->mp != 0 && !visible(m, m->mp)) m->mp = m->ml = 0;
+    if (m->fp != 0 && !visible(m, m->fp)) m->fp = 0;
 }
 
-static err decode_cm(input *payload, uint32_t raw_len, size_t lo, bytes *out, cm **state)
+/* A new state may not begin before content byte *earliest (6.1, restart distance). */
+static err decode_cm(input *payload, uint32_t raw_len, size_t lo, bytes *out, cm **state, uint64_t *earliest)
 {
     REQUIRE(payload->n >= 2, CORRUPT);
     const unsigned cfg = payload->p[0], thr = payload->p[1];
     REQUIRE((cfg & 15) <= CM_MAX_S && cfg >> 6 == 0, CORRUPT);
     REQUIRE(!*state || (*state)->cfg == cfg, CORRUPT);
-    if (!*state) *state = cm_new(cfg, out->n);
+    if (!*state) {
+        REQUIRE(out->n >= *earliest, CORRUPT);
+        *earliest = (uint64_t)out->n + CM_RESTART;
+        *state = cm_new(cfg, out->n);
+    }
     REQUIRE(*state, NOMEM);
 
     cm *m = *state;
@@ -834,6 +900,7 @@ static err decode_cm(input *payload, uint32_t raw_len, size_t lo, bytes *out, cm
     for (int i = 0; i < 4; i++) m->x = m->x << 8 | cm_code_byte(m);
     for (uint32_t i = 0; i < raw_len; i++, m->at++) {
         out->p[out->n++] = cm_byte(m, thr);
+        REQUIRE(!m->ruled_out, CORRUPT);
         REQUIRE(m->missing <= 4, CORRUPT);   /* V only grows, and V = 4 - k is needed */
     }
     uint32_t t;
@@ -885,6 +952,7 @@ static err decode_blocks(input *in, uint64_t max_output, bytes *out, cm **model)
     const size_t window = (size_t)1 << h.wlog;
     const uint64_t block_max = window < (1u << 24) ? window : 1u << 24;
     size_t reset_at = 0;
+    uint64_t cm_earliest = 0;
 
     for (int first = 1, last = 0; !last; first = 0) {
         uint8_t tag, value;
@@ -935,7 +1003,7 @@ static err decode_blocks(input *in, uint64_t max_output, bytes *out, cm **model)
             TRY(get_span(in, comp_len, &payload));
             TRY(reserve(out, raw_len));
             if (type == 2) TRY(decode_lz(&payload, (uint32_t)raw_len, lo, out));
-            else TRY(decode_cm(&payload, (uint32_t)raw_len, lo, out, model));
+            else TRY(decode_cm(&payload, (uint32_t)raw_len, lo, out, model, &cm_earliest));
             break;
         }
     }

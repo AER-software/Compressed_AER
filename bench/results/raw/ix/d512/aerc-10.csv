@@ -1,0 +1,7 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+aerc-10,1,express.tar,expressjs/express,repo-snapshots,d512,1373370,102259,1.599,1.412,45236224,0,0.714,0.624,43663360,0,1,11.0
+aerc-10,1,jq.patch,jqlang/jq,patches,d512,2213405,426059,2.765,2.355,72892416,0,1.181,1.011,70008832,0,1,10.9
+aerc-10,1,linux.log,loghub/Linux,logs,d512,2330366,56990,2.261,1.940,72417280,0,1.247,0.882,69795840,0,1,10.8
+aerc-10,1,ghe-a.jsonl,gharchive,jsonl-events,d512,1196381,116052,1.791,1.558,44924928,0,0.800,0.692,43515904,0,1,10.8
+aerc-10,1,swesmith-a.jsonl,SWE-bench/SWE-smith-trajectories,agent-transcripts,d512,1110563,114524,1.757,1.519,44711936,0,0.770,0.679,43401216,0,1,10.4
+aerc-10,1,ci-fd.log,sharkdp/fd,ci-log,d512,166981,14566,0.439,0.296,20480000,0,0.187,0.162,20332544,0,1,10.4

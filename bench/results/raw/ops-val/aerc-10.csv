@@ -1,0 +1,17 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+aerc-10,1,caddy.tar,caddyserver/caddy,repo-snapshots,val,21196800,688224,16.100,12.322,140443648,0,7.432,5.413,139558912,0,1,10.5
+aerc-10,1,clap.tar,clap-rs/clap,repo-snapshots,val,12400640,372158,10.608,7.628,143507456,0,4.250,3.256,130498560,0,1,11.5
+aerc-10,1,deb-bash.log,debian-buildd/bash,ci-log,val,544051,30851,0.807,0.656,30359552,0,0.400,0.296,30179328,0,1,12.2
+aerc-10,1,deb-coreutils.log,debian-buildd/coreutils,ci-log,val,803676,33827,1.177,0.861,30687232,0,0.482,0.369,30490624,0,1,12.2
+aerc-10,1,deb-nginx.log,debian-buildd/nginx,ci-log,val,384678,21109,0.509,0.426,23904256,0,0.252,0.202,23724032,0,1,12.2
+aerc-10,1,gtk-ci.log,GNOME/gtk,ci-log,val,1062271,51506,1.597,1.166,44613632,0,0.704,0.522,43352064,0,1,12.2
+aerc-10,1,hadoop.log,loghub/Hadoop,logs,val,239767,8553,0.270,0.206,20545536,0,0.137,0.100,20398080,0,1,11.9
+aerc-10,1,hermes.jsonl,lambda/hermes-agent-reasoning-traces,agent-transcripts,val,10260373,463069,10.025,7.393,139378688,0,4.657,3.236,128417792,0,1,11.5
+aerc-10,1,hono.tar,honojs/hono,repo-snapshots,val,22999040,1462211,17.615,13.118,143785984,0,8.173,6.053,142131200,0,1,11.7
+aerc-10,1,hpc.log,loghub/HPC,logs,val,7999989,178797,6.541,5.038,100712448,0,2.912,2.241,92307456,0,1,11.2
+aerc-10,1,leveldb.tar,google/leveldb,source-tree,val,1013760,135726,1.917,1.470,31064064,0,0.948,0.637,30752768,0,1,11.2
+aerc-10,1,libuv.log,libuv/libuv,patches,val,3722857,423017,4.919,3.512,75874304,0,2.042,1.524,71499776,0,1,11.5
+aerc-10,1,tornado.patch,tornadoweb/tornado,patches,val,1440255,200228,1.904,1.530,45465600,0,1.073,0.685,43827200,0,1,11.5
+aerc-10,1,wikimedia.jsonl,wikimedia/recentchange,jsonl-events,val,8998943,441150,9.259,7.089,136790016,0,4.213,3.057,127123456,0,1,11.5
+aerc-10,1,zlib.tar,madler/zlib,source-tree,val,3829760,1248205,8.492,6.187,77742080,0,3.274,2.587,72433664,0,1,11.3
+aerc-10,1,zookeeper.log,loghub/Zookeeper,logs,val,10426438,72486,6.389,4.997,138985472,0,4.129,2.200,128237568,0,1,11.5

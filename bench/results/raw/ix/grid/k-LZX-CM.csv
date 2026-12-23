@@ -1,0 +1,7 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+k-LZX-CM,1,express.tar,expressjs/express,repo-snapshots,none,4648960,182680,0.067,0.058,10125312,0,0.088,0.070,7847936,0,1,9.5
+k-LZX-CM,1,jq.patch,jqlang/jq,patches,none,2387396,539860,0.150,0.135,8060928,0,0.205,0.172,6520832,0,1,9.5
+k-LZX-CM,1,linux.log,loghub/Linux,logs,none,2349686,154012,0.062,0.055,7356416,0,0.082,0.064,5488640,0,1,9.5
+k-LZX-CM,1,ghe-a.jsonl,gharchive,jsonl-events,none,1499686,183984,0.066,0.059,6455296,0,0.086,0.073,4718592,0,1,9.5
+k-LZX-CM,1,swesmith-a.jsonl,SWE-bench/SWE-smith-trajectories,agent-transcripts,none,1516364,184472,0.066,0.056,6520832,0,0.078,0.065,4734976,0,1,9.5
+k-LZX-CM,1,ci-fd.log,sharkdp/fd,ci-log,none,166977,25262,0.022,0.016,4800512,0,0.019,0.016,2850816,0,1,9.5

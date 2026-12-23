@@ -3,6 +3,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -19,6 +20,12 @@ static int fail(const char *what, const char *why) {
     fprintf(stderr, "aerc %s: %s: %s\n", cmd, what, why);
     if (tmp_name[0]) unlink(tmp_name);
     return 1;
+}
+
+static void on_signal(int sig) {
+    if (tmp_name[0]) unlink(tmp_name);
+    signal(sig, SIG_DFL);
+    raise(sig);
 }
 
 static int usage(void) {
@@ -45,24 +52,42 @@ static int parse(const char *s, uint64_t max, uint64_t *v) {
 
 static int is_std(const char *s) { return !s || !strcmp(s, "-"); }
 
-/* Output goes to a temporary file in the target directory, then link() publishes it, which
-   fails if the destination exists. */
-static FILE *open_out(const char *path) {
+/* Output goes to a temporary file in the target directory, readable by no more users than the input,
+   then publish() names it. */
+static FILE *open_out(const char *path, FILE *in) {
     if (is_std(path)) return stdout;
     struct stat st;
     if (!lstat(path, &st)) { fail(path, "already exists"); return NULL; }
-    if (snprintf(tmp_name, sizeof tmp_name, "%s.tmpXXXXXX", path) >= (int)sizeof tmp_name) {
+    const char *slash = strrchr(path, '/');
+    int dir = slash ? (int)(slash - path) + 1 : 0;
+    if (snprintf(tmp_name, sizeof tmp_name, "%.*s.aer-tmpXXXXXX", dir, path) >= (int)sizeof tmp_name) {
         tmp_name[0] = 0;
         fail(path, "name too long");
         return NULL;
     }
     int fd = mkstemp(tmp_name);
     if (fd < 0) { tmp_name[0] = 0; fail(path, strerror(errno)); return NULL; }
-    mode_t mask = umask(0);
+    mode_t mask = umask(0), mode = 0666;
     umask(mask);
-    FILE *f = fchmod(fd, 0666 & ~mask) ? NULL : fdopen(fd, "wb");
+    if (!fstat(fileno(in), &st) && S_ISREG(st.st_mode)) mode = st.st_mode & 0666;
+    FILE *f = fchmod(fd, mode & ~mask) ? NULL : fdopen(fd, "wb");
     if (!f) { int e = errno; close(fd); fail(path, strerror(e)); }
     return f;
+}
+
+/* link() fails if the destination exists. Filesystems without hard links get an exclusive placeholder that
+   rename() then replaces. */
+static int publish(const char *path) {
+    if (!link(tmp_name, path)) return !unlink(tmp_name) || errno == ENOENT;
+    if (errno == EEXIST) return 0;
+    int fd = open(path, O_WRONLY | O_CREAT | O_EXCL, 0600);
+    if (fd < 0) return 0;
+    close(fd);
+    if (!rename(tmp_name, path)) return 1;
+    int e = errno;
+    unlink(path);
+    errno = e;
+    return 0;
 }
 
 static int close_out(FILE *f, const char *path) {
@@ -71,8 +96,7 @@ static int close_out(FILE *f, const char *path) {
     if (!bad && fsync(fileno(f))) bad = 1;
     if (fclose(f)) bad = 1;
     if (bad) return fail(path, "write error");
-    if (link(tmp_name, path)) return fail(path, strerror(errno));
-    unlink(tmp_name);
+    if (!publish(path)) return fail(path, strerror(errno));
     tmp_name[0] = 0;
     return 0;
 }
@@ -259,12 +283,15 @@ int main(int argc, char **argv) {
     const char *name = is_std(in_path) ? "stdin" : in_path;
     FILE *in = is_std(in_path) ? stdin : fopen(in_path, "rb");
     if (!in) return fail(name, strerror(errno));
+    signal(SIGINT, on_signal);
+    signal(SIGTERM, on_signal);
+    signal(SIGHUP, on_signal);
     int rc;
     if (list) rc = do_list(in, name);
     else if (bench) rc = do_bench(in, name, &p);
     else if (test) rc = do_unpack(in, NULL, name, &l);
     else {
-        FILE *out = open_out(out_path);
+        FILE *out = open_out(out_path, in);
         if (!out) return 1;
         rc = pack ? do_pack(in, out, name, &p) : do_unpack(in, out, name, &l);
         /* The original may be deleted next, so an archive is decoded once before it gets its name. */

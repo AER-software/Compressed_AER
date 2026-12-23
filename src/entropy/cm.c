@@ -1,12 +1,15 @@
 /* Context-mixing block codec. A predicted match byte costs one binary flag; every other byte is coded bit
    by bit from hashed bit histories, a two-layer logistic mixer and two adaptive probability maps.
-   Integer arithmetic only, so all platforms agree. The NEON kernels compute exactly what the scalar ones do. */
+   Integer arithmetic only, so all platforms agree. The NEON and SSE2 kernels compute exactly what the scalar ones do. */
 #include "entropy/cm.h"
 #include "lz/lz.h"                       /* lz_read64 */
 #include <string.h>
 #if defined(__ARM_NEON) && defined(__aarch64__) && !defined(AER_CM_SCALAR)
 #include <arm_neon.h>
 #define CM_NEON 1
+#elif defined(__SSE2__) && !defined(AER_CM_SCALAR)
+#include <emmintrin.h>
+#define CM_SSE 1
 #endif
 
 #if defined(__has_feature)
@@ -25,20 +28,27 @@
 #endif
 
 enum {
-    MAXC = 20, MAXIN = 24,               /* contexts, mixer inputs */
+    MAXC = 21, MAXIN = 24,               /* contexts, mixer inputs */
     NSET = 4,                            /* first-layer weight sets */
     LIM = 2816,                          /* logistic domain is [-LIM, LIM), 256 = one nat */
-    NFLAG = 7, FXBITS = 18,              /* flag predictors */
+    NFLAG = 8, NFX = NFLAG - 2, FXBITS = 18, TTBITS = 14,
+                                                    /* flag predictors */
     DEEP = 512,                          /* match length from which one predictor is enough */
-    FC = 60                              /* decode cycles per flagged byte, for aer_cm_choose */
+    FC = 106                             /* decode cycles per flagged byte, for aer_cm_choose */
 };
 /* Contexts of each model as a bit mask; the count is a multiple of 4. */
-#define CTX0 0x002a2u
-#define CTX1 0x00fa6u
-#define CTX2 0x00fffu
-#define CTX3 0xfffffu
+#define CTX0 0x000845u
+#define CTX1 0x00074fu
+#define CTX2 0x0037dfu
+#define CTX3 0x1ff7ffu
 static const uint32_t model_t[4] = {CTX0, CTX1, CTX2, CTX3};
-static const uint32_t mixed_cost[4] = {1900, 2050, 2600, 3400};
+/* Planner costs: the averages measured on a quiet M2 Pro plus 15%, because files differ that much. On content of
+   tens of megabytes more accesses miss the caches and the TLB: the caller lowers its budget for that. */
+static const uint16_t mixed_cost[4] = {1400, 1670, 2060, 2690};
+static uint64_t cost(unsigned model, uint64_t flagged, uint64_t mixed)
+{
+    return flagged * FC + mixed * mixed_cost[model];
+}
 
 typedef struct { uint32_t x1, x2, x; const uint8_t *in, *in_end; uint8_t *out, *out_end; int over; } coder;
 
@@ -46,10 +56,13 @@ typedef struct { uint32_t x1, x2, x; const uint8_t *in, *in_end; uint8_t *out, *
 typedef struct {
     uint32_t c4, c8;                     /* last eight bytes */
     uint32_t hs, hl;                     /* rolling hashes of the last 6 and 16 bytes */
-    uint32_t word, word1, word2;         /* hash of the current word and of the two before it */
+    uint32_t word, word1;                /* hash of the current word and of the one before it */
     uint32_t punct;                      /* hash of the non-word bytes of this line */
     uint32_t col, lstart, lprev;         /* column, absolute starts of this and the previous line */
-    uint32_t indent, first;              /* leading blanks, first four bytes of the line */
+    uint32_t first;                      /* first four bytes of the line */
+    uint32_t skel, fptr;                 /* hash of the line with numbers collapsed; the same place in the last line alike */
+    uint32_t num, cmp;                   /* digits so far in this number; 1 or 2 once it is above or below the old one */
+    uint32_t inq, str, key;              /* inside quotes, hash of the string, hash of the string before the last colon */
     uint32_t mptr, mlen, miss, cool;     /* match: position, length, recent misses, hits until one is forgiven */
     uint32_t mixed;                      /* bytes mixed so far, saturating; sets the learning rate */
 } regs;
@@ -80,8 +93,9 @@ struct aer_cm {
     uint32_t msm[4096];                  /* bit predictor of the match byte: 22-bit probability, 10-bit count */
     uint16_t o1[65536];                  /* direct order-1 probabilities */
     uint32_t fd[65536];                  /* flag predictor deep inside a match */
-    uint16_t f0[256], f1[8192], fx[5][1 << FXBITS];
-    int16_t fw[32][8];
+    uint16_t f0[256], f1[8192], fx[NFX][1 << FXBITS];
+    int16_t fw[32 * 32][8];              /* by predicted and last byte, field state and match length */
+    uint32_t tt[1 << TTBITS];            /* absolute position by skel */
 };
 
 /* ---- fixed tables ---- */
@@ -103,7 +117,7 @@ static void make_states(tables *t)
             if (j == n) { s[n].n[y] = c; s[n].n[1 - y] = o; s[n++].last = last; }
             t->nx[y][i] = (uint8_t)j;
         }
-        t->init[i] = (uint16_t)((uint32_t)(s[i].n[1] * 2 + 1) * 65536u / (uint32_t)(2 * (s[i].n[0] + s[i].n[1]) + 2));
+        t->init[i] = (uint16_t)((uint32_t)(s[i].n[1] * 6 + 1) * 65536u / (uint32_t)(6 * (s[i].n[0] + s[i].n[1]) + 2));
     }
 }
 static void make_tables(tables *t)
@@ -219,17 +233,11 @@ INL void rows_in(uint8_t *const *sl, uint64_t *row)
 {
     uint8x16_t a[8], b[8];
     UNROLL for (int i = 0; i < 8; i++) a[i] = vld1q_u8(sl[i]);
-    UNROLL for (int i = 0; i < 4; i++) { b[2 * i] = vzip1q_u8(a[i], a[i + 4]); b[2 * i + 1] = vzip2q_u8(a[i], a[i + 4]); }
-    /* b: pairs (i, i + 4); two more rounds interleave in steps of 2 */
-    UNROLL for (int i = 0; i < 2; i++) UNROLL for (int h = 0; h < 2; h++) {
-        a[4 * h + 2 * i] = vzip1q_u8(b[2 * i + h], b[2 * i + 4 + h]);
-        a[4 * h + 2 * i + 1] = vzip2q_u8(b[2 * i + h], b[2 * i + 4 + h]);
+    UNROLL for (int r = 0; r < 3; r++) {         /* each round interleaves by one more bit of the context number, highest first */
+        UNROLL for (int i = 0; i < 4; i++) { b[2 * i] = vzip1q_u8(a[i], a[i + 4]); b[2 * i + 1] = vzip2q_u8(a[i], a[i + 4]); }
+        UNROLL for (int i = 0; i < 8; i++) a[i] = b[i];
     }
-    UNROLL for (int q = 0; q < 4; q++) {
-        const uint8x16_t u = a[4 * (q >> 1) + (q & 1)], v = a[4 * (q >> 1) + 2 + (q & 1)];
-        vst1q_u64(row + 4 * q, vreinterpretq_u64_u8(vzip1q_u8(u, v)));
-        vst1q_u64(row + 4 * q + 2, vreinterpretq_u64_u8(vzip2q_u8(u, v)));
-    }
+    UNROLL for (int i = 0; i < 8; i++) vst1q_u64(row + 2 * i, vreinterpretq_u64_u8(a[i]));
 }
 INL void rows_out(uint8_t *const *sl, const uint64_t *row)
 {
@@ -260,6 +268,93 @@ INL int v_dot(vec8 x, vec8 w)
 {
     const int32x4_t a = vmlal_high_s16(vmull_s16(vget_low_s16(x), vget_low_s16(w)), x, w);
     return clampx(vaddvq_s32(a) >> 14);
+}
+#elif defined(CM_SSE)
+typedef __m128i vec8;
+INL vec8 v_join(uint64_t lo, uint64_t hi) { return _mm_set_epi64x((long long)hi, (long long)lo); }
+INL uint64_t v_low(vec8 v) { return (uint64_t)_mm_cvtsi128_si64(v); }
+INL uint64_t v_high(vec8 v) { return (uint64_t)_mm_cvtsi128_si64(_mm_unpackhi_epi64(v, v)); }
+INL vec8 v_load(const int16_t *p) { return _mm_loadu_si128((const __m128i *)(const void *)p); }
+INL void v_store(int16_t *p, vec8 v) { _mm_storeu_si128((__m128i *)(void *)p, v); }
+INL vec8 v_quad(uint32_t a, uint32_t b, uint32_t c, uint32_t d)
+{
+    return _mm_unpacklo_epi64(_mm_unpacklo_epi32(_mm_cvtsi32_si128((int)a), _mm_cvtsi32_si128((int)b)),
+                              _mm_unpacklo_epi32(_mm_cvtsi32_si128((int)c), _mm_cvtsi32_si128((int)d)));
+}
+INL vec8 v_odd(vec8 a, vec8 b) { return _mm_packs_epi32(_mm_srai_epi32(a, 16), _mm_srai_epi32(b, 16)); }
+INL vec8 v_even(vec8 a, vec8 b) { return v_odd(_mm_slli_epi32(a, 16), _mm_slli_epi32(b, 16)); }
+INL vec8 v_odd_join(vec8 a, uint64_t lo) { const vec8 t = _mm_srai_epi32(a, 16); return _mm_unpacklo_epi64(_mm_packs_epi32(t, t), v_join(lo, 0)); }
+/* (m - p) >> 1 = average of m and ~p, less 2^15 */
+INL vec8 v_shift7(vec8 p, uint32_t m)
+{
+    const vec8 one = _mm_set1_epi16(-1), d = _mm_avg_epu16(_mm_set1_epi16((int16_t)(uint16_t)m), _mm_xor_si128(p, one));
+    return _mm_add_epi16(p, _mm_srai_epi16(_mm_xor_si128(d, _mm_set1_epi16(-32768)), 6));
+}
+/* (x e + 2^14) >> 15 from the halves of the product; |e| < 2^15, so the result fits */
+INL vec8 v_train(vec8 w, vec8 x, vec8 e)
+{
+    const vec8 hi = _mm_mulhi_epi16(x, e), lo = _mm_srli_epi16(_mm_mullo_epi16(x, e), 14);
+    const vec8 r = _mm_srli_epi16(_mm_add_epi16(lo, _mm_set1_epi16(1)), 1);        /* 0, 1 or 2 */
+    return _mm_adds_epi16(w, _mm_add_epi16(_mm_add_epi16(hi, hi), r));
+}
+INL vec8 v_dup(int e) { return _mm_set1_epi16((int16_t)e); }
+INL vec8 v_errors(int target, uint32_t s0, uint32_t s1, uint32_t s2, uint32_t s3, int rate)
+{
+    const int e0 = ((target - (int)s0) * rate) >> 5, e1 = ((target - (int)s1) * rate) >> 5;
+    const int e2 = ((target - (int)s2) * rate) >> 5, e3 = ((target - (int)s3) * rate) >> 5;
+    return v_join(lane(e0, 0) | lane(e1, 1) | lane(e2, 2) | lane(e3, 3), 0);
+}
+INL vec8 v_lane(vec8 e, int k)
+{
+    const vec8 t = k == 0 ? _mm_shufflelo_epi16(e, 0) : k == 1 ? _mm_shufflelo_epi16(e, 0x55) : k == 2 ? _mm_shufflelo_epi16(e, 0xaa)
+                                                                                              : _mm_shufflelo_epi16(e, 0xff);
+    return _mm_unpacklo_epi64(t, t);
+}
+INL void rows_in(uint8_t *const *sl, uint64_t *row)
+{
+    vec8 a[8], b[8];
+    UNROLL for (int i = 0; i < 8; i++) a[i] = _mm_loadu_si128((const vec8 *)(const void *)sl[i]);
+    UNROLL for (int r = 0; r < 3; r++) {         /* each round interleaves by one more bit of the context number, highest first */
+        UNROLL for (int i = 0; i < 4; i++) { b[2 * i] = _mm_unpacklo_epi8(a[i], a[i + 4]); b[2 * i + 1] = _mm_unpackhi_epi8(a[i], a[i + 4]); }
+        UNROLL for (int i = 0; i < 8; i++) a[i] = b[i];
+    }
+    UNROLL for (int i = 0; i < 8; i++) _mm_storeu_si128((vec8 *)(void *)(row + 2 * i), a[i]);
+}
+INL void rows_out(uint8_t *const *sl, const uint64_t *row)
+{
+    const vec8 m = _mm_set1_epi16(255);
+    vec8 a[8], b[8];
+    UNROLL for (int i = 0; i < 8; i++) a[i] = _mm_loadu_si128((const vec8 *)(const void *)(row + 2 * i));
+    UNROLL for (int r = 0; r < 3; r++) {
+        UNROLL for (int i = 0; i < 4; i++) {
+            b[i] = _mm_packus_epi16(_mm_and_si128(a[2 * i], m), _mm_and_si128(a[2 * i + 1], m));
+            b[i + 4] = _mm_packus_epi16(_mm_srli_epi16(a[2 * i], 8), _mm_srli_epi16(a[2 * i + 1], 8));
+        }
+        UNROLL for (int i = 0; i < 8; i++) a[i] = b[i];
+    }
+    UNROLL for (int i = 0; i < 8; i++) _mm_storeu_si128((vec8 *)(void *)sl[i], a[i]);
+}
+/* pmaddwd sums neighbouring products, which cannot overflow because |x| <= 2816 */
+INL vec8 v_dot4(const vec8 *x, vec8 w[4][MAXIN / 8], int n)
+{
+    vec8 a[4];
+    UNROLL for (int k = 0; k < 4; k++) {
+        a[k] = _mm_madd_epi16(x[0], w[k][0]);
+        UNROLL for (int i = 8; i < n; i += 8) a[k] = _mm_add_epi32(a[k], _mm_madd_epi16(x[i / 8], w[k][i / 8]));
+    }
+    const vec8 p = _mm_unpacklo_epi32(a[0], a[1]), q = _mm_unpackhi_epi32(a[0], a[1]);
+    const vec8 r = _mm_unpacklo_epi32(a[2], a[3]), s = _mm_unpackhi_epi32(a[2], a[3]);
+    const vec8 t = _mm_add_epi32(_mm_add_epi32(_mm_unpacklo_epi64(p, r), _mm_unpackhi_epi64(p, r)),
+                                 _mm_add_epi32(_mm_unpacklo_epi64(q, s), _mm_unpackhi_epi64(q, s)));
+    const vec8 u = _mm_packs_epi32(_mm_srai_epi32(t, 14), _mm_setzero_si128());
+    return _mm_min_epi16(_mm_max_epi16(u, _mm_set1_epi16(-LIM)), _mm_set1_epi16(LIM - 1));
+}
+INL int v_dot(vec8 x, vec8 w)
+{
+    vec8 a = _mm_madd_epi16(x, w);
+    a = _mm_add_epi32(a, _mm_shuffle_epi32(a, 0x4e));
+    a = _mm_add_epi32(a, _mm_shuffle_epi32(a, 0xb1));
+    return clampx(_mm_cvtsi128_si32(a) >> 14);
 }
 #else
 typedef struct { int16_t e[8]; } vec8;
@@ -332,14 +427,16 @@ unsigned aer_cm_size_code(uint64_t n)
 }
 void aer_cm_reset(aer_cm *z)
 {
+    static const int16_t tail[4] = {6000, 1400, 3700, 2000};
     const int nc = __builtin_popcount(model_t[z->cfg >> 4]);
     memset(z->ht, 0, body_size(z->ht_bits, z->mm_bits));     /* also clears ms and ml, which follow it */
     memset(&z->r, 0, sizeof z->r);
+    memset(z->tt, 0, sizeof z->tt);
     memset(z->hist, 0, sizeof z->hist);
     z->nflag = z->nfull = 0;
     z->fresh = 1;
     for (int i = 0; i < MAXC; i++) for (int j = 0; j < 256; j++) z->sm[i][j] = pair(&z->t, z->t.init[j]);
-    for (int j = 0; j < MAXIN; j++) z->w1[0][0][j] = j < nc + 4 ? 4096 : 0;
+    for (int j = 0; j < MAXIN; j++) z->w1[0][0][j] = j < nc ? 3700 : j < nc + 4 ? tail[j - nc] : 0;
     for (int i = 1; i < NSET * 2048; i++) memcpy(z->w1[i >> 11][i & 2047], z->w1[0][0], sizeof z->w1[0][0]);
     for (int i = 0; i < 256; i++) for (int j = 0; j < 8; j++) z->w2[i][j] = j < NSET ? 4096 : 0;
     for (int j = 0; j < 45; j++) z->apm1[0][j] = (uint16_t)squash(&z->t, j < 44 ? (j - 22) * 128 : LIM - 1);
@@ -349,8 +446,8 @@ void aer_cm_reset(aer_cm *z)
     for (int i = 0; i < 65536; i++) { z->o1[i] = 0x8000; z->fd[i] = 0xff000000u; }
     for (int i = 0; i < 256; i++) z->f0[i] = 0xc000;
     for (int i = 0; i < 8192; i++) z->f1[i] = 0xf000;
-    for (int k = 0; k < 5; k++) for (int i = 0; i < 1 << FXBITS; i++) z->fx[k][i] = 0xf000;
-    for (int i = 0; i < 32; i++) for (int k = 0; k < 8; k++) z->fw[i][k] = k == 0 ? 8192 : k < NFLAG ? 2340 : 0;
+    for (int k = 0; k < NFX; k++) for (int i = 0; i < 1 << FXBITS; i++) z->fx[k][i] = 0xd000;
+    for (int i = 0; i < 32 * 32; i++) for (int k = 0; k < NFLAG; k++) z->fw[i][k] = k ? 2340 : 8192;
 }
 aer_cm *aer_cm_new(const aer_allocator *a, unsigned cfg)
 {
@@ -374,6 +471,14 @@ void aer_cm_free(aer_cm *z)
     const aer_allocator a = z->a;
     aer_dealloc(&a, z);
 }
+void aer_cm_copy(aer_cm *to, const aer_cm *from)
+{
+    uint8_t *ht = to->ht;
+    uint32_t *ms = to->ms, *ml = to->ml;
+    memcpy(to, from, sizeof *to);
+    to->ht = ht; to->ms = ms; to->ml = ml;
+    memcpy(ht, from->ht, body_size(from->ht_bits, from->mm_bits));    /* ms and ml follow ht */
+}
 void aer_cm_slide(aer_cm *z, uint32_t delta) { z->bias += delta; }
 void aer_cm_threshold(aer_cm *z, unsigned thr) { z->thr = thr > 255 ? 255 : thr; }
 int aer_cm_model(aer_cm *z, unsigned model)
@@ -394,9 +499,11 @@ INL uint8_t *slot(uint8_t *ht, uint32_t mask, uint32_t h)
 {
     uint8_t *l = ht + (size_t)((h >> 10) & mask) * 64;
     const uint32_t chk = h & 255, first = (h >> 8) & 3;
-#ifdef CM_NEON
+#if defined(CM_NEON) || defined(CM_SSE)
     static const uint16_t order[4][4] = {{0x00, 0x50, 0xa0, 0xf0}, {0x40, 0x10, 0xe0, 0xb0},
                                          {0x80, 0xd0, 0x20, 0x70}, {0xc0, 0x90, 0x60, 0x30}};
+#endif
+#ifdef CM_NEON
     const uint16x8_t a = vzip1q_u16(vreinterpretq_u16_u8(vld1q_u8(l)), vreinterpretq_u16_u8(vld1q_u8(l + 16)));
     const uint16x8_t b = vzip1q_u16(vreinterpretq_u16_u8(vld1q_u8(l + 32)), vreinterpretq_u16_u8(vld1q_u8(l + 48)));
     const uint16x4_t v = veor_u16(vget_low_u16(vreinterpretq_u16_u32(vzip1q_u32(vreinterpretq_u32_u16(a), vreinterpretq_u32_u16(b)))),
@@ -406,6 +513,21 @@ INL uint8_t *slot(uint8_t *ht, uint32_t mask, uint32_t h)
     uint8_t *s = l + (best & 0x30);
     const uint8x16_t keep = vdupq_n_u8((uint8_t)(0 - (best < 256)));
     vst1q_u8(s, vsetq_lane_u8((uint8_t)chk, vandq_u8(vld1q_u8(s), keep), 0));
+#elif defined(CM_SSE)
+    const __m128i *const m = (const __m128i *)(const void *)l, low = _mm_set1_epi16(255), top = _mm_set1_epi16(-32768);
+    const __m128i a = _mm_unpacklo_epi16(_mm_loadu_si128(m), _mm_loadu_si128(m + 1));
+    const __m128i b = _mm_unpacklo_epi16(_mm_loadu_si128(m + 2), _mm_loadu_si128(m + 3));
+    const __m128i v = _mm_unpacklo_epi32(a, b);
+    const __m128i hit = _mm_cmpeq_epi16(_mm_and_si128(v, low), _mm_set1_epi16((int16_t)chk));
+    __m128i k = _mm_andnot_si128(hit, _mm_add_epi16(_mm_or_si128(v, low), _mm_set1_epi16(1)));
+    k = _mm_xor_si128(_mm_or_si128(k, _mm_loadl_epi64((const __m128i *)(const void *)order[first])), top);     /* for the signed minimum */
+    k = _mm_min_epi16(k, _mm_shufflelo_epi16(k, 0x4e));
+    k = _mm_min_epi16(k, _mm_shufflelo_epi16(k, 0xb1));
+    const uint32_t best = ((uint32_t)_mm_cvtsi128_si32(k) ^ 0x8000) & 0xffff;
+    uint8_t *s = l + (best & 0x30);
+    __m128i n = _mm_and_si128(_mm_loadu_si128((const __m128i *)(const void *)s), _mm_set1_epi8((char)(0 - (best < 256))));
+    n = _mm_or_si128(_mm_andnot_si128(_mm_cvtsi32_si128(255), n), _mm_cvtsi32_si128((int)chk));
+    _mm_storeu_si128((__m128i *)(void *)s, n);
 #else
     uint32_t best = 0xffffffffu;
     for (uint32_t i = 0; i < 4; i++) {
@@ -422,53 +544,81 @@ INL uint8_t *slot(uint8_t *ht, uint32_t mask, uint32_t h)
 
 /* ---- history registers and contexts ---- */
 INL uint32_t roll(uint32_t h, int s, uint32_t c) { return h * (0x2F0B4C47u << s) + c + 1; }
-INL void push(const tables *t, regs *r, uint32_t c, uint32_t apos)     /* apos = absolute position after c */
+INL int is_digit(uint32_t c) { return c - '0' < 10u; }
+INL uint32_t str_add(uint32_t h, uint32_t c) { return (h + c + 1) * 0x2F0B4C47u; }
+/* apos = absolute position after c. The field pointer is looked up after every non-word byte and runs along
+   while the text agrees, and through numbers whatever their digits. Returns the entry that apos goes into, or NULL. */
+INL uint32_t *push(aer_cm *z, regs *r, uint32_t c, uint32_t apos, const uint8_t *base, uint32_t lo)
 {
+    const int digit = is_digit(c) || (r->num && (c | 32) - 'a' < 6u);
+    const uint32_t str = str_add(r->str, c), old = r->fptr ? base[r->fptr - z->bias] : 256;
     r->hs = roll(r->hs, 6, c);           /* bytes older than 6 and 16 shift out */
     r->hl = roll(r->hl, 2, c);
     r->c8 = r->c8 << 8 | r->c4 >> 24;
     r->c4 = r->c4 << 8 | c;
-    if (r->col < 4) r->first = r->first << 8 | c;
-    r->indent += (c == ' ' || c == '\t') & (r->indent == r->col);
+    r->first = r->col < 4 ? r->first << 8 | c : r->first;
     r->col++;
-    if (t->word[c]) r->word = (r->word + c + 1) * 0x2F0B4C47u;
-    else {
-        if (r->word) { r->word2 = r->word1; r->word1 = r->word; r->word = 0; }
-        r->punct = (r->punct + c + 1) * 0x3D4D51CBu;
-        if (c == '\n') { r->lprev = r->lstart; r->lstart = apos; r->col = r->punct = r->indent = r->first = 0; }
+    r->skel = digit && r->num ? r->skel : str_add(r->skel, digit ? '0' : c);
+    if (z->t.word[c]) {
+        r->word = str_add(r->word, c);
+        r->str = r->inq ? str : r->str;
+        r->cmp = !digit ? 0 : old == 256 || r->cmp ? r->cmp : (c > old) + (c < old) * 2u;
+        r->num = digit ? r->num + 1 : 0;
+        r->fptr = old != 256 && (digit || old == c) ? r->fptr + 1 : 0;
+        return NULL;
     }
+    r->num = r->cmp = 0;
+    if (r->word) { r->word1 = r->word; r->word = 0; }
+    r->punct = (r->punct + c + 1) * 0x3D4D51CBu;
+    if (c == '"') { r->inq ^= 1; if (r->inq) r->str = 0; }
+    else if (r->inq) r->str = str;
+    else if (c == ':') r->key = r->str;
+    if (c == '\n') {
+        r->lprev = r->lstart; r->lstart = apos;
+        r->col = r->punct = r->first = r->skel = r->inq = r->str = r->key = 0;
+    }
+    uint32_t *e = &z->tt[r->skel * 0x9E3779B1u >> (32 - TTBITS)];
+    r->fptr = *e && apos - *e - 1 < apos - z->bias - lo ? *e : 0;
+    return e;
 }
-INL void contexts(const regs *r, uint32_t bias, const uint8_t *base, uint32_t lo, uint32_t pos, uint32_t ctxs, uint32_t *h)
+/* 0 = no number, 1 = in one that equals the old one so far, 2 = in one that differs, 3 = the old line has one here */
+INL uint32_t field_state(const regs *r, uint32_t o) { return r->num ? 1 + (r->cmp > 0) : is_digit(o) ? 3 : 0; }
+/* q: predicted byte, 256 = none */
+INL void contexts(const regs *r, uint32_t q, uint32_t bias, const uint8_t *base, uint32_t lo, uint32_t pos, uint32_t ctxs, uint32_t *h)
 {
     const uint32_t c4 = r->c4, c8 = r->c8, c1 = c4 & 255, col = r->col < 255 ? r->col : 255;
     const uint32_t up = r->lprev - bias + r->col;
     const uint32_t ab = r->lprev && r->lstart - r->lprev > r->col && up >= lo && up < pos ? base[up] : 0;
     const uint32_t ab1 = ab && up + 1 < pos ? base[up + 1] : 0;
+    const uint32_t o = r->fptr ? base[r->fptr - bias] : 256, o1 = r->fptr && r->fptr - bias + 1 < pos ? base[r->fptr - bias + 1] : 0;
+    const uint32_t delta = o << 8 | o1, how = 1u << 31 | r->cmp << 8 | (r->num > 0);
+    const int numeric = r->num || is_digit(o);
     int k = 0;
     UNROLL for (uint32_t i = 0; i < MAXC; i++) {
         uint32_t v = 0, u = 0;
         if (!(ctxs >> i & 1)) continue;
         switch (i) {
-        case 0: v = c1; break;
-        case 1: v = c4 & 0xffff; break;
-        case 2: v = c4 & 0xffffff; break;
-        case 3: v = ab << 8 | c1; u = ab1; break;
+        case 0: v = c4 & 0xffff; break;
+        case 1: v = c4 & 0xffffff; break;
+        case 2: v = r->word; u = c1; break;
+        case 3: if (numeric) { v = delta; u = how; } else { v = r->key; u = r->word * 3 + c1; } break;
         case 4: v = ab << 16 | col; break;
-        case 5: v = c4; break;
-        case 6: v = c4; u = c8 & 0xffff; break;
-        case 7: v = r->word; u = c1; break;
+        case 5: v = ab << 8 | c1; u = ab1; break;
+        case 6: v = c4; break;
+        case 7: v = c4; u = c8 & 0xffff; break;
         case 8: v = r->word * 3 + r->word1; u = c1; break;
         case 9: v = r->punct; u = c1 | ab << 8; break;
-        case 10: v = r->first; u = r->word * 3 + c1; break;
-        case 11: break;                                  /* order 0 */
-        case 12: v = c4; u = c8 & 255; break;
-        case 13: v = c4; u = c8; break;
-        case 14: v = r->indent << 8 | c1; u = r->word; break;
-        case 15: v = r->word + r->first * 5; u = c1; break;
-        case 16: v = r->word * 3 + r->word1; u = r->word2 * 5 + c1; break;
-        case 17: v = c4 & 0xff00ff00; break;
-        case 18: v = ab << 24 | (c4 & 0xffff); u = ab1; break;
-        default: v = r->punct; u = r->word; break;
+        case 10: v = q << 8 | c1; u = r->miss; break;
+        case 11: if (numeric) { v = delta; u = how; } else { v = r->punct; u = c1 | ab << 8; } break;
+        case 12: v = r->first; u = r->word * 3 + c1; break;
+        case 13: v = r->num; u = is_digit(c1) ? c1 : 0; break;
+        case 14: break;                                  /* order 0 */
+        case 15: v = c4 & 0xff00ff00; break;
+        case 16: v = ab << 24 | (c4 & 0xffff); u = ab1; break;
+        case 17: v = r->punct; u = r->word; break;
+        case 18: v = delta; u = how; break;
+        case 19: v = r->key; u = r->str; break;
+        default: v = o << 16 | q; u = r->cmp; break;
         }
         h[k++] = mix32(v * 0x2C1B3C6Du + (u + i * 0x01000193u) * 0x297A2D39u);
     }
@@ -515,9 +665,10 @@ INL uint32_t code_byte(aer_cm *z, regs *r, coder *cd, const uint8_t *base, uint3
     uint8_t spare[16] = {0};             /* fills the last group */
     uint64_t row[MAXG][16];
     fetch f[2], *g = &f[0];
+    const uint32_t fs = field_state(r, r->fptr ? base[r->fptr - z->bias] : 256);
     UNROLL for (int i = nc; i < 8 * MAXG; i++) sl[i] = spare;
     r->mixed += r->mixed < 1u << 30;
-    contexts(r, z->bias, base, lo, pos, ctxs, h);
+    contexts(r, expb < 0 ? 256 : (uint32_t)expb, z->bias, base, lo, pos, ctxs, h);
     UNROLL for (int i = 0; i < nc; i++) __builtin_prefetch(ht + (size_t)((h[i] >> 10) & mask) * 64);
     UNROLL for (int i = 0; i < nc; i++) { sl[i] = slot(ht, mask, h[i]); seen += sl[i][1] != 0; }
     UNROLL for (int i = 0; i < nc; i += 8) rows_in(sl + i, row[i / 8]);
@@ -528,9 +679,11 @@ INL uint32_t code_byte(aer_cm *z, regs *r, coder *cd, const uint8_t *base, uint3
             UNROLL for (int k = 0; k < MAXC; k++) {
                 if (!(ctxs >> k & 1)) continue;
                 const uint32_t m = mix32(h[i] + c0 * 0x9E3779B1u);
-                /* Contexts 5 and up have few successors: stay in the same 128 bytes, so one miss serves both. */
-                h[i] = k < 5 ? m : ((h[i] ^ 1024) & ~1023u) | (m & 1023);
-                if (k < 5) __builtin_prefetch(ht + (size_t)((m >> 10) & mask) * 64);
+                /* Contexts 4 and up have fewer successors: stay in the same 128 bytes, so one miss serves both.
+                   The largest model is not built for speed. */
+                const int own = k < 4 || nc == 20;
+                h[i] = own ? m : ((h[i] ^ 1024) & ~1023u) | (m & 1023);
+                if (own) __builtin_prefetch(ht + (size_t)((m >> 10) & mask) * 64);
                 i++;
             }
             UNROLL for (i = 0; i < nc; i += 8) rows_out(sl + i, row[i / 8]);
@@ -555,8 +708,9 @@ INL uint32_t code_byte(aer_cm *z, regs *r, coder *cd, const uint8_t *base, uint3
         vec8 x[MAXIN / 8], wv[NSET][MAXIN / 8];
         UNROLL for (int i = 0; i < nin; i += 8)
             x[i / 8] = i + 8 <= nc ? v_odd(g->e[i / 4], g->e[i / 4 + 1]) : i < nc ? v_odd_join(g->e[i / 4], tail) : v_join(tail, 0);
-        int16_t *const w[NSET] = {z->w1[0][c0], z->w1[1][(ms ? msel : 0) * 8] + b * MAXIN,
-                                  z->w1[2][c1 * 8] + b * MAXIN, z->w1[3][seen * 8] + b * MAXIN};
+        const size_t bz = (size_t)b;     /* size_t cannot wrap, so the bit becomes a constant offset */
+        int16_t *const w[NSET] = {z->w1[0][(size_t)fs * 256 + c0], z->w1[1][(size_t)(ms ? msel : 0) * 8 + bz],
+                                  z->w1[2][(size_t)c1 * 8 + bz], z->w1[3][(size_t)(fs * 21 + seen) * 8 + bz]};
         UNROLL for (int k = 0; k < NSET; k++) UNROLL for (int i = 0; i < nin; i += 8) wv[k][i / 8] = v_load(w[k] + i);
         const vec8 o = v_dot4(x, wv, nin), wo = v_load(z->w2[c0]);
         const uint64_t ob = v_low(o);
@@ -565,7 +719,7 @@ INL uint32_t code_byte(aer_cm *z, regs *r, coder *cd, const uint8_t *base, uint3
         uint16_t *a1 = z->apm1[c1 << 8 | c0], *a2 = z->apm2[(ms ? (uint32_t)(expb + 1) << 8 & 0xff00 : 0) | c0];
         int i1, i2;
         const uint32_t p1 = apm_p(a1, sf, &i1), p2 = apm_p(a2, sf, &i2);
-        const uint32_t p = (pf * 2 + p1 + p2 + 2) >> 2;  /* 1..65535 because pf is */
+        const uint32_t p = (pf + p1 + p2 * 2 + 3) >> 2;  /* 1..65535 because pf is */
 
         /* Fetch the likely successor before the bit is known; a wrong guess only costs time. */
         const int more = b != 3 && b != 7;
@@ -574,6 +728,14 @@ INL uint32_t code_byte(aer_cm *z, regs *r, coder *cd, const uint8_t *base, uint3
         if (dec && sf >= 0) {
             y = 1;
             __asm__ volatile("" : "+r"(y));              /* keep this a branch: the next bit then starts without waiting for sf */
+        }
+        if (b == 7) {                    /* slots of the next byte, should this one end as expected; only a hint, so stale bytes at pos do no harm */
+            regs n = *r;
+            const uint32_t nq = r->mptr - z->bias + 1, qn = expb >= 0 && nq < pos ? base[nq] : 256;
+            uint32_t hn[MAXC];
+            push(z, &n, (c0 << 1 | y) & 255, pos + z->bias + 1, base, lo);
+            contexts(&n, qn, z->bias, base, lo, pos, ctxs, hn);
+            UNROLL for (int i = 0; i < nc; i++) __builtin_prefetch(ht + (size_t)((hn[i] >> 10) & mask) * 64);
         }
         if (more) gather(z, row, 2 * node + y, nc, next);
         if (dec) {
@@ -655,6 +817,7 @@ INL void run(aer_cm *z, coder *cd, const uint8_t *base, uint8_t *out, uint32_t l
     regs r = z->r;
     coder k = *cd;
     if (r.mptr && r.mptr - bias - lo >= start - lo) r.mptr = r.mlen = 0;     /* left the window */
+    if (r.fptr && r.fptr - bias - lo >= start - lo) r.fptr = 0;
     for (uint32_t pos = start; pos < end; pos++) {
         const uint32_t ap = pos + bias;
         const int y8 = mode == DEC ? -1 : base[pos];
@@ -665,7 +828,8 @@ INL void run(aer_cm *z, coder *cd, const uint8_t *base, uint8_t *out, uint32_t l
         *ps = *pl = ap;
         int c = -1, sf = 0;
         const int q = r.mptr ? base[r.mptr - bias] : -1;
-        const uint32_t lb = len_bucket(r.mlen);
+        const uint32_t lb = len_bucket(r.mlen), o = r.fptr ? base[r.fptr - bias] : 256;
+        int16_t *const fw = z->fw[((q >= 0 ? t->word[q] : 0) * 16u + t->word[r.c4 & 255] * 8u + (o != 256 && (int)o != q) * 4u + field_state(&r, o)) * 32 + lb];
         uint32_t p = 0, mrow = 256 | r.miss << 5 | lb, msel = 1;
         uint16_t *fp[NFLAG] = {0};
         vec8 x = v_join(0, 0);
@@ -679,14 +843,15 @@ INL void run(aer_cm *z, coder *cd, const uint8_t *base, uint8_t *out, uint32_t l
             counter_up(t, f, (int)hit);
             if (hit) { c = q; nflag++; }
         } else if (q >= 0) {
-            const uint32_t e = (uint32_t)q * 0x297A2D39u, v[5] = {r.c4 << 16, r.word, r.c4, r.punct, r.c4 << 8};
+            const uint32_t e = (uint32_t)q * 0x297A2D39u, v[NFX] = {r.c4 << 16, r.word, r.c4, r.punct, r.c4 << 8,
+                                                                   o | (r.col < 255 ? r.col : 255) << 9 | r.cmp << 20};
             uint64_t xw[2] = {0, 0};
             fp[0] = &z->f0[r.miss << 5 | lb];
             fp[1] = &z->f1[lb << 8 | (uint32_t)q];
-            UNROLL for (int i = 0; i < 5; i++) fp[2 + i] = &z->fx[i][(v[i] * 0x2C1B3C6Du + e) >> (32 - FXBITS)];
+            UNROLL for (int i = 0; i < NFX; i++) fp[2 + i] = &z->fx[i][(v[i] * 0x2C1B3C6Du + e) >> (32 - FXBITS)];
             UNROLL for (int i = 0; i < NFLAG; i++) xw[i / 4] |= lane(stretch(t, *fp[i]), i % 4);
             x = v_join(xw[0], xw[1]);
-            sf = v_dot(x, v_load(z->fw[lb]));
+            sf = v_dot(x, v_load(fw));
             p = squash(t, sf);
             if (mode == PROBE) {
                 if (y8 == q) { z->hist[p >> 8]++; c = q; }
@@ -701,12 +866,13 @@ INL void run(aer_cm *z, coder *cd, const uint8_t *base, uint8_t *out, uint32_t l
             nfull++;
             if (mode != PROBE && q >= 0) prefetch_next(z, &r, r.mptr - bias + 1 < pos ? base[r.mptr - bias + 1] : 0, (uint32_t)q);
             c = mode == PROBE ? y8 : (int)code_byte(z, &r, &k, base, lo, pos, y8, q, mrow, msel, sf, ctxs);
+            if (mode == DEC && msel == 1 && c == q) k.over += 5;     /* the flag ruled this byte out: never valid */
         }
         if (q >= 0) {
             const int hit = c == q;
             if (!deep) {
                 UNROLL for (int i = 0; i < NFLAG; i++) shift_up(fp[i], hit, i < 2 ? 6 : 4);
-                v_store(z->fw[lb], v_train(v_load(z->fw[lb]), x, v_dup((((hit << 16) - (int)p) * 6) >> 5)));
+                v_store(fw, v_train(v_load(fw), x, v_dup((((hit << 16) - (int)p) * 6) >> 5)));
             }
             r.mptr++;
             if (hit) {
@@ -717,7 +883,8 @@ INL void run(aer_cm *z, coder *cd, const uint8_t *base, uint8_t *out, uint32_t l
             if (!r.mptr) r.mlen = 0;     /* wrapped onto "none" after 4 GiB */
         }
         if (mode == DEC) out[pos] = (uint8_t)c;
-        push(t, &r, (uint32_t)c, ap + 1);
+        uint32_t *const e = push(z, &r, (uint32_t)c, ap + 1, base, lo);
+        if (e) *e = ap + 1;
     }
     z->nflag += nflag; z->nfull += nfull;
     z->r = r;
@@ -764,24 +931,26 @@ aer_status aer_cm_decode(aer_cm *z, const uint8_t *src, size_t n, uint8_t *base,
 void aer_cm_probe(aer_cm *z, const uint8_t *base, uint32_t lo, uint32_t start, uint32_t end)
 {
     coder c = {0};
+    memset(z->hist, 0, sizeof z->hist);
+    z->nflag = z->nfull = 0;
     run(z, &c, base, NULL, lo, start, end, PROBE, 0);
 }
-int aer_cm_choose(const aer_cm *z, uint64_t cycles, unsigned *model, unsigned *thr)
+int aer_cm_choose(const aer_cm *z, uint64_t cycles, int fixed, unsigned *model, unsigned *thr)
 {
+    const unsigned top = fixed ? *model : 3, low = fixed ? *model : 0;
     uint64_t n = z->nflag + z->nfull;
     for (int i = 0; i < 256; i++) n += z->hist[i];
-    for (int least = 160; least >= 0; least -= 160)      /* prefer a weaker model to a threshold below 160 */
-        for (int m = 3; m >= 0; m--) {
-            uint64_t mixed = z->nfull;                   /* right predictions below the threshold are mixed too */
-            int best = -1;
-            for (int i = 0; i <= 250; i++) {
-                if (mixed * mixed_cost[m] + (n - mixed) * FC <= cycles) best = i;
-                mixed += z->hist[i];
-            }
-            if (best >= least) { *model = (unsigned)m; *thr = (unsigned)best; return 1; }
+    for (unsigned m = top + 1; m-- > low;) {
+        uint64_t mixed = z->nfull;                       /* right predictions below the threshold are mixed too */
+        int best = -1;
+        for (int i = 0; i <= 250; i++) {
+            if (cost(m, n - mixed, mixed) <= cycles) best = i;
+            mixed += z->hist[i];
         }
-    *model = *thr = 0;
+        if (best >= 160 || (m == low && best >= 0)) { *model = m; *thr = (unsigned)best; return 1; }   /* a weaker model beats a low threshold */
+    }
+    *model = low; *thr = 0;
     return 0;
 }
 void aer_cm_counts(const aer_cm *z, uint64_t *flagged, uint64_t *mixed) { *flagged = z->nflag; *mixed = z->nfull; }
-uint64_t aer_cm_cycles(const aer_cm *z) { return z->nflag * FC + z->nfull * mixed_cost[z->cfg >> 4]; }
+uint64_t aer_cm_cycles(const aer_cm *z) { return cost(z->cfg >> 4, z->nflag, z->nfull); }

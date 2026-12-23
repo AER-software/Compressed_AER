@@ -412,8 +412,8 @@ vec cm-spec-1             # FORMAT.md 6.10, vector 1
 frame 3 16 68
 block RL cm 68
 {
-hex 10 f2 ae 61 a6 97 c0 b6 82 75 d6 6f 03 70 57 7b f7 75 88 21 cc 22 99 2f
-hex 53 2d d3 ef 15 63 32 d9 67
+hex 10 f2 a3 f0 5d d4 c3 77 14 7e d4 1e 14 18 3f 26 75 b5 1d f9 ff d3 c1 dc
+hex 1c c0 78 f6 0a ba 6d 9b 5c b4 9f
 }
 out:str for (i = 0; i < 9; i++) a[i] = 0;
 out:hex 0a
@@ -538,28 +538,6 @@ block L cm 100
 out:copy 210 100
 {
 cm 0x31 220
-}
-checksum
-
-vec cm-reset-new-cfg
-frame 3 12 300
-block R cm 100
-out:rand 25 1
-out:copy 25 75
-{
-cm 0x12 230
-}
-block R cm 100
-out:copy 100 100
-{
-cm 0x21 230
-}
-block R raw 20
-+copy 100 20
-block L cm 80             # first CM block after a RESET on a RAW block
-out:copy 100 80
-{
-cm 0x10 230
 }
 checksum
 
@@ -718,6 +696,422 @@ out:hex ff 00 ff ff
 out:copy 27 393
 {
 cm 0x10 242
+}
+checksum
+
+vec cm-fields-model-0     # lines alike up to numbers: counters, hex digits, strings, keys
+frame 3 12 801
+block RL cm 801
+out:str {"id": 993, "at":3f8, "name":"x0", "v":null} 3F8z
+out:hex 0a
+out:str {"id": 1993, "at":3f8, "name":"x1", "v":-1} 3F8f
+out:hex 0a
+out:str {"id": 2993, "at":3f9, "name":"x2", "v":-2} 3F9z
+out:hex 0a
+out:str {"id": 2993, "at":3fc, "name":"x0", "v":-3} 3FCf
+out:hex 0a
+out:str {"id": 3993, "at":3fd, "name":"x1", "v":null} 3FDz
+out:hex 0a
+out:str {"id": 3994, "at":3fd, "name":"x2", "v":-5} 3FDf
+out:hex 0a
+out:str {"id": 3994, "at":400, "name":"x0", "v":-6} 400z
+out:hex 0a
+out:str {"id": 3994, "at":401, "name":"x1", "v":-7} 401f
+out:hex 0a
+out:str {"id": 3991, "at":404, "name":"x2", "v":null} 404z
+out:hex 0a
+out:str {"id": 3992, "at":407, "name":"run:7", "v":-9} 407f
+out:hex 0a
+out:str {"id": 3999, "at":40a, "name":"x1", "v":-10} 40Az
+out:hex 0a
+out:str {"id": 3999, "at":40d, "name":"x2", "v":-11} 40Df
+out:hex 0a
+out:str {"id": 4000, "at":410, "name":"x0", "v":null} 410z
+out:hex 0a
+out:str {"id": 3997, "at":407, "name":"x1", "v":-13} 407f
+out:hex 0a
+out:str {"id": 3998, "at":40a, "name":"ab"c", "v":-14} 40Az
+out:hex 0a
+out:str {"id": 3999, "at":40d, "name":"x0", "v":-15} 40Df
+out:hex 0a
+{
+cm 0 242
+}
+checksum
+
+vec cm-fields-model-1     # lines alike up to numbers: counters, hex digits, strings, keys
+frame 3 12 803
+block RL cm 803
+out:str {"id": 997, "at":3fb, "name":"x0", "v":null} 3FBz
+out:hex 0a
+out:str {"id": 998, "at":3fb, "name":"x1", "v":-1} 3FBf
+out:hex 0a
+out:str {"id": 1005, "at":3fe, "name":"x2", "v":-2} 3FEz
+out:hex 0a
+out:str {"id": 1002, "at":401, "name":"x0", "v":-3} 401f
+out:hex 0a
+out:str {"id": 1003, "at":404, "name":"run:7", "v":null} 404z
+out:hex 0a
+out:str {"id": 1010, "at":405, "name":"x2", "v":-5} 405f
+out:hex 0a
+out:str {"id": 1017, "at":3fc, "name":"x0", "v":-6} 3FCz
+out:hex 0a
+out:str {"id": 1018, "at":3ff, "name":"x1", "v":-7} 3FFf
+out:hex 0a
+out:str {"id": 1025, "at":400, "name":"x2", "v":null} 400z
+out:hex 0a
+out:str {"id": 1032, "at":400, "name":"ab"c", "v":-9} 400f
+out:hex 0a
+out:str {"id": 1029, "at":400, "name":"x1", "v":-10} 400z
+out:hex 0a
+out:str {"id": 1030, "at":400, "name":"x2", "v":-11} 400f
+out:hex 0a
+out:str {"id": 1037, "at":400, "name":"x0", "v":null} 400z
+out:hex 0a
+out:str {"id": 1037, "at":400, "name":"x1", "v":-13} 400f
+out:hex 0a
+out:str {"id": 1038, "at":3f7, "name":"run:7", "v":-14} 3F7z
+out:hex 0a
+out:str {"id": 2038, "at":3fa, "name":"x0", "v":-15} 3FAf
+out:hex 0a
+{
+cm 16 0
+}
+checksum
+
+vec cm-fields-model-2     # lines alike up to numbers: counters, hex digits, strings, keys
+frame 3 12 795
+block RL cm 795
+out:str {"id": 997, "at":3f8, "name":"x0", "v":null} 3F8z
+out:hex 0a
+out:str {"id": 998, "at":3f8, "name":"x1", "v":-1} 3F8f
+out:hex 0a
+out:str {"id": 998, "at":3f9, "name":"x2", "v":-2} 3F9z
+out:hex 0a
+out:str {"id": 995, "at":3f0, "name":"x0", "v":-3} 3F0f
+out:hex 0a
+out:str {"id": 1002, "at":3e7, "name":"ab"c", "v":null} 3E7z
+out:hex 0a
+out:str {"id": 1002, "at":3e8, "name":"x2", "v":-5} 3E8f
+out:hex 0a
+out:str {"id": 2002, "at":3eb, "name":"x0", "v":-6} 3EBz
+out:hex 0a
+out:str {"id": 1999, "at":3ee, "name":"x1", "v":-7} 3EEf
+out:hex 0a
+out:str {"id": 2000, "at":3f1, "name":"x2", "v":null} 3F1z
+out:hex 0a
+out:str {"id": 2000, "at":3f1, "name":"x9", "v":-9} 3F1f
+out:hex 0a
+out:str {"id": 1997, "at":3f1, "name":"x1", "v":-10} 3F1z
+out:hex 0a
+out:str {"id": 1997, "at":3f2, "name":"x2", "v":-11} 3F2f
+out:hex 0a
+out:str {"id": 1994, "at":3f2, "name":"x0", "v":null} 3F2z
+out:hex 0a
+out:str {"id": 2001, "at":3f3, "name":"x1", "v":-13} 3F3f
+out:hex 0a
+out:str {"id": 2001, "at":3f4, "name":"x1", "v":-14} 3F4z
+out:hex 0a
+out:str {"id": 2008, "at":3f4, "name":"x0", "v":-15} 3F4f
+out:hex 0a
+{
+cm 32 255
+}
+checksum
+
+vec cm-fields-model-3     # lines alike up to numbers: counters, hex digits, strings, keys
+frame 3 12 759
+block RL cm 759
+out:str {"id": 997, "at":3f8, "name":"x0", "v":null} 3F8z
+out:hex 0a
+out:str {"id": 1004, "at":3f9, "name":"x1", "v":-1} 3F9f
+out:hex 0a
+out:str {"id": 1011, "at":3f9, "name":"x2", "v":-2} 3F9z
+out:hex 0a
+out:str {"id": 1018, "at":3fc, "name":"x0", "v":-3} 3FCf
+out:hex 0a
+out:str {"id": 1019, "at":3ff, "name":"x9", "v":null} 3FFz
+out:hex 0a
+out:str {"id": 1019, "at":402, "name":"x2", "v":-5} 402f
+out:hex 0a
+out:str {"id": 2019, "at":403, "name":"x0", "v":-6} 403z
+out:hex 0a
+out:str "open quote
+out:hex 0a
+out:str {"id": 2021, "at":3fd, "name":"x2", "v":null} 3FDz
+out:hex 0a
+out:str {"id": 3021, "at":3fd, "name":"x9", "v":-9} 3FDf
+out:hex 0a
+out:str {"id": 3021, "at":3f4, "name":"x1", "v":-10} 3F4z
+out:hex 0a
+out:str {"id": 3022, "at":3f5, "name":"x2", "v":-11} 3F5f
+out:hex 0a
+out:str {"id": 4022, "at":3f6, "name":"x0", "v":null} 3F6z
+out:hex 0a
+out:str {"id": 4022, "at":3f6, "name":"x1", "v":-13} 3F6f
+out:hex 0a
+out:str {"id": 4023, "at":3f9, "name":"x1", "v":-14} 3F9z
+out:hex 0a
+out:str {"id": 5023, "at":3f0, "name":"x0", "v":-15} 3F0f
+out:hex 0a
+{
+cm 48 200
+}
+checksum
+
+# 33 different lines, repeated after about 1155 bytes with other numbers, W = 1024
+vec cm-fields-window     # field pointers older than the window at block starts and inside blocks
+frame 3 10 4096
+block R cm 1024
+out:str alpha count = 1000; next alpha = 90;
+out:hex 0a
+out:str beta count = 1037; next beta = 90;
+out:hex 0a
+out:str gamma count = 1074; next gamma = 90;
+out:hex 0a
+out:str delta count = 1111; next delta = 90;
+out:hex 0a
+out:str eps count = 1148; next eps = 90;
+out:hex 0a
+out:str zeta count = 1185; next zeta = 90;
+out:hex 0a
+out:str eta count = 1222; next eta = 90;
+out:hex 0a
+out:str theta count = 1259; next theta = 90;
+out:hex 0a
+out:str iota count = 1296; next iota = 90;
+out:hex 0a
+out:str kappa count = 1333; next kappa = 90;
+out:hex 0a
+out:str lambda count = 1370; next lambda = 90;
+out:hex 0a
+out:str mu count = 1407; next mu = 90;
+out:hex 0a
+out:str nu count = 1444; next nu = 90;
+out:hex 0a
+out:str xi count = 1481; next xi = 90;
+out:hex 0a
+out:str omicron count = 1518; next omicron = 90;
+out:hex 0a
+out:str pi count = 1555; next pi = 90;
+out:hex 0a
+out:str rho count = 1592; next rho = 90;
+out:hex 0a
+out:str sigma count = 1629; next sigma = 90;
+out:hex 0a
+out:str tau count = 1666; next tau = 90;
+out:hex 0a
+out:str upsilon count = 1703; next upsilon = 90;
+out:hex 0a
+out:str phi count = 1740; next phi = 90;
+out:hex 0a
+out:str chi count = 1777; next chi = 90;
+out:hex 0a
+out:str psi count = 1814; next psi = 90;
+out:hex 0a
+out:str omega count = 1851; next omega = 90;
+out:hex 0a
+out:str one count = 1888; next one = 90;
+out:hex 0a
+out:str two count = 1925; next two = 90;
+out:hex 0a
+out:str three count = 1962; next three = 90;
+out:hex 0a
+out:str four count = 1999; next four = 90;
+out:hex 0a
+out:str five count = 2036; next five = 90;
+out:hex 0a
+out:str six count =
+{
+cm 0x30 242
+}
+block . cm 1024
+out:hex 20
+out:str 2073; next six = 90;
+out:hex 0a
+out:str seven count = 2110; next seven = 90;
+out:hex 0a
+out:str eight count = 2147; next eight = 90;
+out:hex 0a
+out:str nine count = 2184; next nine = 90;
+out:hex 0a
+out:str alpha count = 1005; next alpha = 90;
+out:hex 0a
+out:str beta count = 1042; next beta = 91;
+out:hex 0a
+out:str gamma count = 1075; next gamma = 92;
+out:hex 0a
+out:str delta count = 1116; next delta = 93;
+out:hex 0a
+out:str eps count = 1153; next eps = 94;
+out:hex 0a
+out:str zeta count = 1190; next zeta = 95;
+out:hex 0a
+out:str eta count = 1227; next eta = 96;
+out:hex 0a
+out:str theta count = 1257; next theta = 97;
+out:hex 0a
+out:str iota count = 1297; next iota = 98;
+out:hex 0a
+out:str kappa count = 1334; next kappa = 99;
+out:hex 0a
+out:str lambda count = 1368; next lambda = 100;
+out:hex 0a
+out:str mu count = 1405; next mu = 101;
+out:hex 0a
+out:str nu count = 1449; next nu = 102;
+out:hex 0a
+out:str xi count = 1482; next xi = 103;
+out:hex 0a
+out:str omicron count = 1519; next omicron = 104;
+out:hex 0a
+out:str pi count = 1553; next pi = 105;
+out:hex 0a
+out:str rho count = 1593; next rho = 106;
+out:hex 0a
+out:str sigma count = 1627; next sigma = 107;
+out:hex 0a
+out:str tau count = 1671; next tau = 108;
+out:hex 0a
+out:str upsilon count = 1708; next upsilon = 109;
+out:hex 0a
+out:str phi count = 1741; next phi = 110;
+out:hex 0a
+out:str chi count = 1775; next chi = 111;
+out:hex 0a
+out:str psi count = 1812; next psi = 112;
+out:hex 0a
+out:str omega count = 1849; next omega = 113;
+out:hex 0a
+out:str one count = 1886; next one = 114;
+out:hex 0a
+out:str two c
+{
+cm 0x30 242
+}
+block . cm 1024
+out:str ount = 1923; next two = 115;
+out:hex 0a
+out:str three count = 1963; next three = 116;
+out:hex 0a
+out:str four count = 1997; next four = 117;
+out:hex 0a
+out:str five count = 2041; next five = 118;
+out:hex 0a
+out:str six count = 2074; next six = 119;
+out:hex 0a
+out:str seven count = 2108; next seven = 120;
+out:hex 0a
+out:str eight count = 2152; next eight = 121;
+out:hex 0a
+out:str nine count = 2189; next nine = 122;
+out:hex 0a
+out:str alpha count = 1010; next alpha = 90;
+out:hex 0a
+out:str beta count = 1033; next beta = 92;
+out:hex 0a
+out:str gamma count = 1076; next gamma = 94;
+out:hex 0a
+out:str delta count = 1113; next delta = 96;
+out:hex 0a
+out:str eps count = 1144; next eps = 98;
+out:hex 0a
+out:str zeta count = 1181; next zeta = 100;
+out:hex 0a
+out:str eta count = 1218; next eta = 102;
+out:hex 0a
+out:str theta count = 1261; next theta = 104;
+out:hex 0a
+out:str iota count = 1298; next iota = 106;
+out:hex 0a
+out:str kappa count = 1329; next kappa = 108;
+out:hex 0a
+out:str lambda count = 1366; next lambda = 110;
+out:hex 0a
+out:str mu count = 1417; next mu = 112;
+out:hex 0a
+out:str nu count = 1454; next nu = 114;
+out:hex 0a
+out:str xi count = 1477; next xi = 116;
+out:hex 0a
+out:str omicron count = 1520; next omicron = 118;
+out:hex 0a
+out:str pi count = 1565; next pi = 120;
+out:hex 0a
+out:str rho count = 1602; next rho = 122;
+out:hex 0a
+out:str sigma count = 1631; next sigma = 124;
+out:hex 0a
+out:str tau count = 1668; next tau = 126;
+out:hex 0a
+out:str upsilon count = 1699; next upsilon = 128;
+out:hex 0a
+out:str phi count = 1742; ne
+{
+cm 0x30 242
+}
+block L cm 1024
+out:str xt phi = 130;
+out:hex 0a
+out:str chi count = 1773; next chi = 132;
+out:hex 0a
+out:str psi count = 1810; next psi = 134;
+out:hex 0a
+out:str omega count = 1853; next omega = 136;
+out:hex 0a
+out:str one count = 1890; next one = 138;
+out:hex 0a
+out:str two count = 1927; next two = 140;
+out:hex 0a
+out:str three count = 1964; next three = 142;
+out:hex 0a
+out:str four count = 1995; next four = 144;
+out:hex 0a
+out:str five count = 2046; next five = 146;
+out:hex 0a
+out:str six count = 2069; next six = 148;
+out:hex 0a
+out:str seven count = 2106; next seven = 150;
+out:hex 0a
+out:str eight count = 2143; next eight = 152;
+out:hex 0a
+out:str nine count = 2180; next nine = 154;
+out:hex 0a
+out:str alpha count = 1015; next alpha = 90;
+out:hex 0a
+out:str beta count = 1052; next beta = 93;
+out:hex 0a
+out:str gamma count = 1089; next gamma = 96;
+out:hex 0a
+out:str delta count = 1105; next delta = 99;
+out:hex 0a
+out:str eps count = 1163; next eps = 102;
+out:hex 0a
+out:str zeta count = 1200; next zeta = 105;
+out:hex 0a
+out:str eta count = 1225; next eta = 108;
+out:hex 0a
+out:str theta count = 1253; next theta = 111;
+out:hex 0a
+out:str iota count = 1311; next iota = 114;
+out:hex 0a
+out:str kappa count = 1336; next kappa = 117;
+out:hex 0a
+out:str lambda count = 1373; next lambda = 120;
+out:hex 0a
+out:str mu count = 1422; next mu = 123;
+out:hex 0a
+out:str nu count = 1438; next nu = 126;
+out:hex 0a
+out:str xi count = 1475; next xi = 129;
+out:hex 0a
+out:str omicron count = 1533; next omicron = 132;
+out:hex 0a
+out:str pi count = 1558; next pi = 135;
+out:hex 0a
+out:str rho coun
+{
+cm 0x30 242
 }
 checksum
 
@@ -1633,7 +2027,7 @@ vec bad-cm-code-end-value # the last code byte is 1 too large, which decodes to 
 err CORRUPT
 frame 0 16
 block RL cm 90
-out:rand 20 2
+out:rand 20 6
 out:copy 20 70
 {
 cm 0x10 242
@@ -1712,17 +2106,85 @@ cm 0x11 242
 
 vec bad-cm-reset-state    # the second block is coded as if its RESET had not cleared the state
 err CORRUPT
-frame 0 16
+frame 0 17
 block R cm 90
 out:rand 20 6
 out:copy 20 70
 {
 cm 0x10 242
 }
+block . run 65446
+hex 00
+out:fill 65446 0
 block . cm 90
 cut 2
 hex 8b 5a                 # the same block header with RESET and LAST
-out:copy 90 90
+out:copy 65536 90
+{
+cm 0x10 242
+}
+
+vec bad-cm-ruled-out      # the flag excluded a byte, then the mixer coded that very byte
+err CORRUPT
+frame 0 16
+block RL cm 90
+out:rand 20 6
+out:copy 20 70
+{
+cm-ruled-out 0x10 128
+}
+
+vec bad-cm-ruled-out-deep # the same with a match longer than 512
+err CORRUPT
+frame 0 16
+block R cm 700
+out:fill 700 0x41
+{
+cm 0x10 128
+}
+block L cm 50
+out:fill 50 0x41
+{
+cm-ruled-out 0x10 128
+}
+
+# Restart distance: states created 65535 bytes apart. The valid counterparts are in vectors-big.txt.
+vec bad-cm-restart-65535
+err CORRUPT
+frame 0 17
+block R cm 90
+out:rand 20 6
+out:copy 20 70
+{
+cm 0x10 242
+}
+block . run 65445
+hex 00
+out:fill 65445 0
+block RL cm 90
+out:rand 20 6
+out:copy 20 70
+{
+cm 0x10 242
+}
+
+vec bad-cm-restart-over-reset   # a RESET whose blocks are not CM does not end the distance
+err CORRUPT
+frame 0 17
+block R cm 90
+out:rand 20 6
+out:copy 20 70
+{
+cm 0x10 242
+}
+block R run 65440
+hex 00
+out:fill 65440 0
+block R raw 5
++str abcde
+block L cm 90
+out:rand 20 6
+out:copy 20 70
 {
 cm 0x10 242
 }

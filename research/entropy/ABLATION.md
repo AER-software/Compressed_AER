@@ -5,80 +5,62 @@ Set: 8 files, 17.8 MB, taken from train (`scratch/f/mix`). Reproduce with
 `uv run python -I research/entropy/ablate.py FILES`.
 
 Bytes are exact. **Cycles and ns are from a shared machine (load 8-11, three jobs at once), so differences below about
-8% are noise.** Example: rows that only blank a context do the same work, yet range from 478 to 558.
-No timing from a quiet machine exists yet.
+8% are noise.** Example: rows that only blank a context do the same work, yet range from 509 to 611.
 
 | variant | bytes | change | decode cycles/B | ns/B |
 |---|--:|--:|--:|--:|
-| model 0 as shipped | 989888 | +0.00% | 426 | 135 |
-| model 1 as shipped | 966228 | +0.00% | 534 | 169 |
-| model 2 as shipped | 953707 | +0.00% | 637 | 201 |
-| model 3 as shipped | 951353 | +0.00% | 845 | 266 |
-| match: no flags, every byte mixed | 962684 | -0.37% | 1617 | 512 |
-| match: no deep path | 966141 | -0.01% | 532 | 168 |
-| match: no 16-byte table | 981525 | +1.58% | 514 | 162 |
-| match: no 6-byte table | 986042 | +2.05% | 581 | 185 |
-| match: pointer dropped on a miss | 973546 | +0.76% | 553 | 176 |
-| flag: no hashed predictors (2 of 7 left) | 1002170 | +3.72% | 640 | 205 |
-| flag: weights fixed | 996377 | +3.12% | 513 | 166 |
-| input: match bit predictor off | 984847 | +1.93% | 534 | 170 |
-| input: flag-stage opinion off | 966901 | +0.07% | 539 | 171 |
-| input: direct order-1 off | 969184 | +0.31% | 537 | 171 |
-| input: bias off | 969309 | +0.32% | 507 | 157 |
-| mixer: set 0 not selected (partial byte) | 968325 | +0.22% | 522 | 163 |
-| mixer: set 1 not selected (match opinion) | 968162 | +0.20% | 546 | 174 |
-| mixer: set 2 not selected (previous byte) | 973467 | +0.75% | 512 | 161 |
-| mixer: set 3 not selected (known contexts) | 968790 | +0.27% | 522 | 166 |
-| mixer: final layer not selected | 968777 | +0.26% | 516 | 164 |
-| mixer: no rate decay | 967292 | +0.11% | 505 | 159 |
-| final: no maps | 973142 | +0.72% | 487 | 154 |
-| final: order-1 map only | 968216 | +0.21% | 491 | 153 |
-| final: expected-byte map only | 967098 | +0.09% | 504 | 160 |
-| slots: 1 way | 996372 | +3.12% | 467 | 148 |
-| slots: 2 ways | 972270 | +0.63% | 484 | 152 |
-| slots: no check byte | 1011168 | +4.65% | 522 | 168 |
-| slots: second nibble in its own line | 958696 | -0.78% | 562 | 179 |
-| states: probabilities fixed | 974645 | +0.87% | 518 | 165 |
-| states: last bit not kept | 967350 | +0.12% | 539 | 171 |
-| model 1 without context 1 | 973325 | +0.73% | 531 | 169 |
-| model 1 without context 2 | 969416 | +0.33% | 537 | 172 |
-| model 1 without context 5 | 974069 | +0.81% | 548 | 176 |
-| model 1 without context 7 | 976654 | +1.08% | 557 | 179 |
-| model 1 without context 8 | 972182 | +0.62% | 558 | 180 |
-| model 1 without context 9 | 991049 | +2.57% | 478 | 150 |
-| model 1 without context 10 | 969701 | +0.36% | 497 | 157 |
-| model 3 without context 0 | 950810 | -0.06% | 841 | 266 |
-| model 3 without context 1 | 955217 | +0.41% | 904 | 290 |
-| model 3 without context 2 | 956406 | +0.53% | 904 | 291 |
-| model 3 without context 3 | 948265 | -0.32% | 895 | 287 |
-| model 3 without context 4 | 950626 | -0.08% | 895 | 286 |
-| model 3 without context 5 | 952365 | +0.11% | 907 | 292 |
-| model 3 without context 6 | 949679 | -0.18% | 930 | 300 |
-| model 3 without context 7 | 954223 | +0.30% | 924 | 297 |
-| model 3 without context 8 | 951114 | -0.03% | 916 | 295 |
-| model 3 without context 9 | 951665 | +0.03% | 913 | 293 |
-| model 3 without context 10 | 950041 | -0.14% | 898 | 288 |
-| model 3 without context 12 | 950595 | -0.08% | 903 | 290 |
-| model 3 without context 13 | 951158 | -0.02% | 896 | 286 |
-| model 3 without context 14 | 950991 | -0.04% | 909 | 291 |
-| model 3 without context 15 | 950073 | -0.13% | 921 | 297 |
-| model 3 without context 16 | 950822 | -0.06% | 916 | 294 |
-| model 3 without context 17 | 952397 | +0.11% | 895 | 286 |
-| model 3 without context 18 | 952130 | +0.08% | 900 | 287 |
-| model 3 without context 19 | 954903 | +0.37% | 880 | 278 |
+| model 0 as shipped | 969491 | +0.00% | 499 | 169 |
+| model 1 as shipped | 946007 | +0.00% | 610 | 207 |
+| model 2 as shipped | 935964 | +0.00% | 655 | 223 |
+| model 3 as shipped | 923966 | +0.00% | 837 | 282 |
+| match: no flags, every byte mixed | 945202 | -0.09% | 1420 | 464 |
+| match: no deep path | 945979 | -0.00% | 549 | 184 |
+| match: no 16-byte table | 960923 | +1.58% | 560 | 185 |
+| match: no 6-byte table | 968823 | +2.41% | 579 | 188 |
+| match: pointer dropped on a miss | 950804 | +0.51% | 521 | 171 |
+| flag: weights fixed | 975054 | +3.07% | 548 | 188 |
+| flag: weights not selected by byte class | 948474 | +0.26% | 598 | 205 |
+| flag: weights not selected by field | 948571 | +0.27% | 568 | 193 |
+| flag: no field predictor | 948527 | +0.27% | 492 | 161 |
+| field: no numeric delta (key context everywhere) | 950560 | +0.48% | 476 | 152 |
+| field: mixer sets not selected by it | 947495 | +0.16% | 430 | 133 |
+| field: pointer off (none of the above) | 953181 | +0.76% | 422 | 132 |
+| start: old weights and flag predictors | 947480 | +0.16% | 444 | 139 |
+| mixer: final layer not selected | 947496 | +0.16% | 497 | 160 |
+| slots: second nibble in its own line for all | 944467 | -0.16% | 502 | 159 |
+| slots: no own line at all | 950901 | +0.52% | 412 | 128 |
+| states: probabilities fixed | 948537 | +0.27% | 469 | 152 |
+| input: match bit predictor off | 956204 | +1.08% | 504 | 164 |
+| input: flag-stage opinion off | 946667 | +0.07% | 519 | 171 |
+| input: direct order-1 off | 948291 | +0.24% | 498 | 162 |
+| input: bias off | 948649 | +0.28% | 507 | 166 |
+| mixer: set 0 not selected (partial byte) | 948122 | +0.22% | 504 | 164 |
+| mixer: set 1 not selected (match opinion) | 947452 | +0.15% | 502 | 164 |
+| mixer: set 2 not selected (previous byte) | 950648 | +0.49% | 492 | 159 |
+| mixer: set 3 not selected (known contexts) | 948361 | +0.25% | 553 | 186 |
+| mixer: no rate decay | 946902 | +0.09% | 529 | 178 |
+| final: no maps | 952004 | +0.63% | 537 | 185 |
+| final: order-1 map only | 948284 | +0.24% | 577 | 200 |
+| final: expected-byte map only | 947807 | +0.19% | 593 | 208 |
+| slots: no check byte | 990206 | +4.67% | 589 | 206 |
+| states: last bit not kept | 946598 | +0.06% | 595 | 208 |
+| model 1 without context 0 | 948609 | +0.28% | 611 | 215 |
+| model 1 without context 1 | 945682 | -0.03% | 597 | 210 |
+| model 1 without context 2 | 941902 | -0.43% | 540 | 182 |
+| model 1 without context 3 | 944824 | -0.13% | 516 | 171 |
+| model 1 without context 6 | 949569 | +0.38% | 528 | 175 |
+| model 1 without context 8 | 946624 | +0.07% | 509 | 167 |
+| model 1 without context 9 | 959369 | +1.41% | 558 | 192 |
+| model 1 without context 10 | 945621 | -0.04% | 561 | 194 |
 
 ## Reading it
 
-- The largest gains come from the slot check byte (4.7%), the hashed flag predictors (3.7%), trained flag weights and
-  4-way slots (3.1% each), context 9, punctuation + above (2.6%), and the two match tables (1.6% and 2.1%).
-- Flags cost 0.37% in size and make decoding three times faster. The threshold moves along that curve.
-- The deep path is worth nothing in bytes. It stays for speed on long repeats: a 1.9 MB tar repeated 12 times decodes in
-  149-158 cycles/byte with it and 179-181 without (three runs each).
-- Giving the second nibble its own line saves 0.8% here and 0.64% on train (4,108,143 -> 4,082,022), for about 3% more
-  cycles on average and 5-9% on files that are mostly mixed. Not adopted, because decode time is the target we miss. It is the
-  best size-for-time trade left if the budget is relaxed.
-- Model 3 is weak on this set (0.25% better than model 2; eight of its contexts each hurt by 0.05% or more). On all of
-  train it is 0.9% better than model 2. It is the "no time limit" setting, not a tuned one.
+- Largest: slot check byte 4.7%, trained flag weights 3.1%, the two match tables 2.4% and 1.6%, context 9 1.4%, match bit predictor 1.1%.
+- The field pointer and what hangs on it is worth 0.76% here and 84% on a file of counters.
+- Mixing every byte would gain 0.09% and cost 2.3 times the cycles. The deep path is worth nothing in bytes; it is there for long repeats.
+- A second-nibble line for every context would gain 0.16% for a few percent more cycles: only model 3 and contexts 0-3 have it.
+- "Without context i" blanks the context to a constant, which leaves an order-0 context in its place, so a small minus does not mean that
+  dropping it helps. Context 2 in model 1 (-0.43% on these 8 files) was not followed up on all of train: the format is frozen.
 
 ## Bit histories against direct probabilities
 
@@ -87,24 +69,13 @@ Direct variant: each slot node holds a 12-bit probability and a 4-bit count (rat
 
 | slot node | table memory | bytes | change |
 |---|---|--:|--:|
-| bit history + adaptive state map (shipped) | 1x | 966,228 | |
+| bit history + adaptive state map (first version, before the W2 contexts) | 1x | 966,228 | |
 | direct, count cap 6 | 2x | 978,355 | +1.26% |
 | direct, count cap 10 | 2x | 978,621 | +1.28% |
 | direct, count cap 15 | 2x | 980,611 | +1.49% |
 | direct, count cap 10 | 1x | 989,354 | +2.39% |
 
 It was not faster either (632-691 against 615 cycles/byte in that noisier run; the direct variant had no SIMD work done).
-
-## Models on whole files
-
-Threshold 242, every file decoded and compared. Bytes are payload + 8 per 16 MiB block, without frame header.
-
-| | train, 79,667,908 | change to model 0 |
-|---|--:|--:|
-| model 0 (4 contexts) | 4,219,726 | |
-| model 1 (8) | 4,108,143 | -2.6% |
-| model 2 (12) | 4,048,377 | -4.1% |
-| model 3 (20) | 4,011,693 | -4.9% |
 
 ## Tried on the prototype and dropped
 

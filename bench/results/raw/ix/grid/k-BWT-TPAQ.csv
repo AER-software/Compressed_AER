@@ -1,0 +1,7 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+k-BWT-TPAQ,1,express.tar,expressjs/express,repo-snapshots,none,4648960,187724,1.009,0.808,399933440,0,0.777,0.639,398606336,0,1,9.6
+k-BWT-TPAQ,1,jq.patch,jqlang/jq,patches,none,2387396,599076,1.449,1.243,437239808,0,1.379,1.201,427687936,0,1,9.5
+k-BWT-TPAQ,1,linux.log,loghub/Linux,logs,none,2349686,153824,0.589,0.475,386138112,0,0.567,0.448,377208832,0,1,9.5
+k-BWT-TPAQ,1,ghe-a.jsonl,gharchive,jsonl-events,none,1499686,176912,0.558,0.457,381190144,0,0.514,0.414,381009920,0,1,9.5
+k-BWT-TPAQ,1,swesmith-a.jsonl,SWE-bench/SWE-smith-trajectories,agent-transcripts,none,1516364,172228,0.504,0.434,381288448,0,0.510,0.404,381108224,0,1,9.5
+k-BWT-TPAQ,1,ci-fd.log,sharkdp/fd,ci-log,none,166977,24442,0.144,0.116,357629952,0,0.133,0.114,357285888,0,1,9.5

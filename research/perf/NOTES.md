@@ -19,3 +19,54 @@ All timings: clang -O2, M2 Pro, loaded machine (load 15-25), P-core share 91-100
 slot lookup in NEON; sm entry holds probability and stretch; vector error/training/update; slots of a nibble transposed into one 64-bit row
 per node; match compare 8 bytes at a time; predicted bit as a branch; prefetch of the next byte's match and flag rows.
 No gain: branching on the decoded bit instead of the predicted one, prefetching second-nibble lines from the predicted byte.
+Later: SSE2 kernels; prefetch of the next byte's slots at the last bit (-3.5% with 16 MiB of slots, about -1% with 2 MiB).
+
+## Result (706bc7e against 1c56245)
+`fit.sh`, 17 train files cut to 2 MB, thresholds 242 and 160, one process at a time, load 5-10:
+
+| | flagged | mixed, model 0 | 1 | 2 | 3 |
+|---|--:|--:|--:|--:|--:|
+| base | 50, 52 | - | 1854, 1766 | - | - |
+| now | 62-77 | 1051 | 1268, 1275 | 1412 | 1815 |
+
+Model 1: about -30%. The linear cost model is off by 4-9% rms, up to 22% on one file. An earlier single fit gave 1162 for model 1 and was wrong: repeat fits.
+x86-64, scalar to SSE2, Rosetta only: 5040 -> 3100 cycles. `-mavx2` on the SSE2 code was slower there; no AVX2 kernels written.
+
+## Planner constants (FC, mixed_cost), full train, exact bytes, measured decode against the contract 305 n + 8e8 cycles (`budget.sh`)
+
+| build, costs | bytes | files over | worst |
+|---|--:|--:|--:|
+| base 60,1900,2050,2600,3400 (shipped) | 4,221,291 | 1 of 17 | 1.17 |
+| now 75,1051,1270,1412,1815 (plain fit) | 4,071,106 | not computed (11 over the planner's own 300 n + 6e8) | |
+| **now 85,1210,1460,1620,2090 (fit + 15%)** | **4,118,303** | 2 of 17 | 1.05 |
+| now 90,1370,1650,1840,2360 (fit + 30%) | 4,181,359 | 0 of 17 | 0.97 |
+
+Single decodes, so a ratio near 1 can fall either way. Cost rises with slot table size (1250 cycles at 1 MiB, 1670 at 8 MiB on the same input, under load):
+a cost per size code would be more accurate than one constant.
+
+## Format variants (`plan.sh`, costs = fit + 15% less the measured saving of the variant, taken as a constant)
+
+| variant | saving, cycles | train | dev-smoke |
+|---|--:|--:|--:|
+| none | 0 | 4,118,303 | 800,033 |
+| no order-1 map; train weights only if abs(error) > 512/65536 | 70 | 4,100,260 (-0.44%) | 797,554 (-0.31%) |
+| no order-1 map | 80 | 4,103,155 (-0.37%) | 798,155 (-0.23%) |
+| the first, with match tables a quarter the size | 70 | 4,103,629 (-0.36%) | 797,936 (-0.26%) |
+| neither map | 185 | 4,107,313 (-0.27%) | 801,170 (+0.14%) |
+| state probabilities fixed | 50-250 | 4,113,457 (-0.12%) | 802,794 (+0.35%) |
+| second nibble always in the same 128 bytes | 30 | 4,124,900 (+0.16%) | 802,638 (+0.33%) |
+
+The savings are medians of 9 runs on 1.1 MB with a spread of 10-20%, so differences of 0.1% between rows are not resolved.
+Lost outright at equal model: dropping weight set 1 or 3 (+0.4 to 1.4%), skipping state and map updates as well (+0.6 to 4%): 600 fewer instructions, no fewer cycles.
+Real files are limited by cache misses and mispredictions, not instruction count.
+Value of speed on train: 20% cheaper mixing is worth about 1.4%, 40% about 2.3%, 60% about 2.7%; the floor with model 3 is about 3,997,000.
+
+## No gain (bit-identical)
+Coder refill without a branch, both successors read ahead, -O3. Branchless agreement test: also changed payloads, because match-bit row 0 is in use.
+
+## Level 1 (`aer live`), 79,000,000 bytes of train, CPU time, best of 3
+pack 160 MiB/s, unpack 685 MiB/s to a file and 837 to stdout, max RSS 4.0 / 3.9 MiB. Meets 100 / 200 MiB/s and 64 / 32 MiB.
+Not measured: single small messages, flush latency, real terminal streams.
+
+## Not done
+2 bits per step, stretched-domain state maps, single lookup per byte, 24-cell maps, AVX2 kernels, -mcpu builds, real x86 hardware, quiet machine.

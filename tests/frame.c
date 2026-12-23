@@ -10,7 +10,7 @@ static uint32_t seed = 1;
 static uint32_t rnd(void) { seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5; return seed; }
 
 enum { MAXN = 300000 };
-static uint8_t x[MAXN], y[MAXN + 4096], w[MAXN + 1];
+static uint8_t x[MAXN], y[MAXN + 4096], w[MAXN + 1], v0[MAXN + 4096];
 static unsigned long checks;
 
 static void fill(int kind, size_t n) {
@@ -91,6 +91,10 @@ static void round_trips(void) {
                     CHECK(m == n && used == z && !memcmp(x, w, n));
                     checks++;
                     stream_decode(z, n, n < 100 ? 4 : 7000);
+                    p.content_size = n;                 /* how the input is cut must not change the frame */
+                    memcpy(v0, y, z);
+                    CHECK(stream_encode(n, &p, n < 100 ? 4 : 7000) == z && !memcmp(v0, y, z));
+                    p.content_size = UINT64_MAX;
                     z = stream_encode(n, &p, n < 100 ? 4 : 7000);
                     stream_decode(z, n, 100000);
                 }
@@ -169,6 +173,69 @@ static void planner(void) {
     free(b);
 }
 
+/* A frame that restarts the CM state every few bytes would cost milliseconds per block. */
+static void restarts(void) {
+    enum { BLOCK = 20000 };
+    size_t z, at[2], k = 0, m;
+    aer_params p;
+    aer_limits l;
+    aer_block_info b;
+    aer_frame_info h;
+    aer_params_init(&p);
+    aer_limits_init(&l);
+    p.block_size = BLOCK;
+    p.reset_blocks = 1;
+    fill(2, 120000);
+    CHECK(aer_encode(y, sizeof y, &z, x, 120000, &p) == AER_OK);
+    CHECK(aer_decode(w, MAXN, &m, y, z, NULL, &l) == AER_OK && m == 120000 && !memcmp(x, w, m));
+    CHECK(aer_read_frame_info(y, z, &h) == AER_OK);
+    size_t raw = 0;
+    for (size_t i = h.header_size; raw < 120000; i += b.header_size + b.payload_len) {
+        CHECK(aer_read_block_info(y + i, z - i, &b) == AER_OK && b.reset);
+        if (b.type == 3) { CHECK(k < 2); at[k++] = raw; }
+        raw += b.raw_len;
+    }
+    CHECK(k == 2 && at[0] == 0 && at[1] == 80000);
+
+    /* The same first block twice in a row: valid alone, not that soon again. */
+    size_t i = h.header_size;
+    CHECK(aer_read_block_info(y + i, z - i, &b) == AER_OK);
+    size_t len = b.header_size + b.payload_len;
+    CHECK(i + 2 * len <= sizeof v0);
+    static const uint8_t head[6] = {'A', 'E', 'R', 1, 0, 17};
+    p = (aer_params){.level = 0, .window_log = 17, .content_size = UINT64_MAX};
+    CHECK(aer_encode(v0, sizeof v0, &m, x, 1, &p) == AER_OK && !memcmp(v0, head, 6));
+    memcpy(v0 + 7, y + i, len);
+    v0[7] |= 128;
+    CHECK(aer_decode(w, MAXN, &m, v0, 7 + len, NULL, &l) == AER_OK && m == BLOCK);
+    v0[7] &= 127;
+    memcpy(v0 + 7 + len, y + i, len);
+    v0[7 + len] |= 128;
+    CHECK(aer_decode(w, MAXN, &m, v0, 7 + 2 * len, NULL, &l) == AER_E_CORRUPT);
+}
+
+/* Random data stored RAW must not cost the text around it its history. */
+static void raw_between(void) {
+    enum { T = 60000, R = 100000, B = 20000 };
+    size_t z, base, m;
+    aer_params p;
+    aer_limits l;
+    aer_params_init(&p);
+    aer_limits_init(&l);
+    p.block_size = B;
+    fill(3, T);
+    CHECK(aer_encode(y, sizeof y, &base, x, T, &p) == AER_OK);
+    memcpy(x + T + R, x, T);
+    for (int i = 0; i < R; i++) x[T + i] = (uint8_t)rnd();
+    CHECK(aer_encode(y, sizeof y, &z, x, 2 * T + R, &p) == AER_OK);
+    CHECK(aer_decode(w, MAXN, &m, y, z, NULL, &l) == AER_OK && m == 2 * T + R && !memcmp(x, w, m));
+    CHECK(z < R + base + base / 4);
+    memmove(x, x + T, R + T);                 /* random first: the model starts later, without a RESET */
+    CHECK(aer_encode(y, sizeof y, &z, x, T + R, &p) == AER_OK);
+    CHECK(aer_decode(w, MAXN, &m, y, z, NULL, &l) == AER_OK && m == T + R && !memcmp(x, w, m));
+    CHECK(z < R + base + base / 20);
+}
+
 static int live, countdown;
 static void *t_alloc(void *o, size_t n) {
     (void)o;
@@ -211,6 +278,8 @@ int main(void) {
     failures(9, 1);
     failures(10, 11);
     planner();
+    restarts();
+    raw_between();
     allocators(9);
     allocators(10);
     printf("frame: %lu checks passed\n", checks);

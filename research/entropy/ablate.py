@@ -5,39 +5,44 @@ import os, re, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 OUT = os.environ.get('OUT', 'build/ablate'); JOBS = int(os.environ.get('JOBS', 3))
 SRC = open('src/entropy/cm.c').read()
-SETROW = {0: ('{z->w1[0][c0]', '{z->w1[0][1]'), 1: ('z->w1[1][(ms ? msel : 0) * 8 + (uint32_t)b]', 'z->w1[1][0]'),
-          2: ('z->w1[2][c1 * 8 + (uint32_t)b]', 'z->w1[2][0]'), 3: ('z->w1[3][seen * 8 + (uint32_t)b]', 'z->w1[3][0]')}
-P = '(pf * 2 + p1 + p2 + 2) >> 2'
+SETROW = {0: ('[(size_t)fs * 256 + c0]', '[1]'), 1: ('(size_t)(ms ? msel : 0) * 8 + bz', '0'),
+          2: ('(size_t)c1 * 8 + bz', '0'), 3: ('(size_t)(fs * 21 + seen) * 8 + bz', '0')}
+P = '(pf + p1 + p2 * 2 + 3) >> 2'
 V = [
  ('match: no flags, every byte mixed', 1, [('DEEP = 512', 'DEEP = 1 << 30'), ('else if (p >= thr)', 'else if (p > 65536)')]),
  ('match: no deep path', 1, [('DEEP = 512', 'DEEP = 1 << 30')]),
  ('match: no 16-byte table', 1, [('if (r.mlen < 16) try_match(&r, bias, base, lo, pos, *pl, 14);', '')]),
  ('match: no 6-byte table', 1, [('if (r.mlen < 16) try_match(&r, bias, base, lo, pos, *ps, 6);', '')]),
  ('match: pointer dropped on a miss', 1, [('r.mlen = 0; r.cool = 16;', 'r.mlen = 0; r.mptr = 0; r.cool = 16;')]),
- ('flag: no hashed predictors (2 of 7 left)', 1, [('NFLAG = 7', 'NFLAG = 2'), ('i < 5; i++) fp[2 + i]', 'i < 0; i++) fp[2 + i]')]),
- ('flag: weights fixed', 1, [('train(&x, z->fw[lb], 8, (((hit << 16) - (int)p) * 6) >> 5);', '')]),
+ ('flag: weights fixed', 1, [('v_store(fw, v_train(v_load(fw), x, v_dup((((hit << 16) - (int)p) * 6) >> 5)));', '')]),
+ ('flag: weights not selected by byte class', 1, [('(q >= 0 ? t->word[q] : 0) * 16u + t->word[r.c4 & 255] * 8u + ', '')]),
+ ('flag: weights not selected by field', 1, [('(o != 256 && (int)o != q) * 4u + field_state(&r, o)', '0')]),
+ ('flag: no field predictor', 1, [('o | (r.col < 255 ? r.col : 255) << 9 | r.cmp << 20', '0')]),
+ ('field: no numeric delta (key context everywhere)', 1, [('case 3: if (numeric)', 'case 3: if (0)')]),
+ ('field: mixer sets not selected by it', 1, [('(size_t)fs * 256 + c0', 'c0'), ('(size_t)(fs * 21 + seen)', '(size_t)seen')]),
+ ('field: pointer off (none of the above)', 1, [('lo ? *e : 0;\n    return e;', 'lo ? 0 : 0;\n    return e;')]),
+ ('start: old weights and flag predictors', 1, [('{6000, 1400, 3700, 2000}', '{4096, 4096, 4096, 4096}'), ('? 3700 :', '? 4096 :'), ('z->fx[k][i] = 0xd000', 'z->fx[k][i] = 0xf000')]),
+ ('mixer: final layer not selected', 1, [('v_load(z->w2[c0])', 'v_load(z->w2[1])'), ('v_store(z->w2[c0]', 'v_store(z->w2[1]')]),
+ ('slots: second nibble in its own line for all', 1, [('k < 4 || nc == 20', '1')]),
+ ('slots: no own line at all', 1, [('k < 4 || nc == 20', '0')]),
+ ('states: probabilities fixed', 1, [('z->sm[k][s] = pair(', '(void)pair(')]),
  ('input: match bit predictor off', 1, [('m0 = eb ? s : -s;', '(void)s;')]),
  ('input: flag-stage opinion off', 1, [('m1 = eb ? msx : -msx;', '(void)msx;')]),
  ('input: direct order-1 off', 1, [('lane(stretch(t, *o1), 2)', 'lane(0, 2)')]),
  ('input: bias off', 1, [('lane(256, 3)', 'lane(0, 3)')]),
  *[(f'mixer: set {k} not selected ({n})', 1, [SETROW[k]]) for k, n in enumerate(['partial byte', 'match opinion', 'previous byte', 'known contexts'])],
- ('mixer: final layer not selected', 1, [('dot(&o, z->w2[c0], 8)', 'dot(&o, z->w2[1], 8)'), ('train(&o, z->w2[c0]', 'train(&o, z->w2[1]')]),
  ('mixer: no rate decay', 1, [('const int rate = 7 + (r->mixed >> 12 < 8 ? 8 - (int)(r->mixed >> 12) : 0);', 'const int rate = 7;')]),
  ('final: no maps', 1, [(P, 'pf + 0 * (p1 + p2)')]),
  ('final: order-1 map only', 1, [(P, '((void)p2, (pf + p1 + 1) >> 1)')]),
  ('final: expected-byte map only', 1, [(P, '((void)p1, (pf + p2 + 1) >> 1)')]),
- ('slots: 1 way', 1, [('for (uint32_t i = 0; i < 4; i++) {\n        const uint8_t *s', 'for (uint32_t i = 0; i < 1; i++) {\n        const uint8_t *s')]),
- ('slots: 2 ways', 1, [('for (uint32_t i = 0; i < 4; i++) {\n        const uint8_t *s', 'for (uint32_t i = 0; i < 2; i++) {\n        const uint8_t *s')]),
  ('slots: no check byte', 1, [('chk = h & 255', 'chk = 0')]),
- ('slots: second nibble in its own line', 1, [('h[i] = k < 5 ? m : ((h[i] ^ 1024) & ~1023u) | (m & 1023);\n                if (k < 5)', 'h[i] = m;\n')]),
- ('states: probabilities fixed', 1, [('z->sm[i][g->s[i]] = (uint16_t)(g->p[i] + (((-(int)y & 65535) - g->p[i]) >> 7));', '')]),
  ('states: last bit not kept', 1, [('c && o ? y : 0', '0')]),
 ]
-for m in (1, 3):                         # leave one context out: it then sees only its own index
+for m in (1,):                            # leave one context out: it then sees only its own index
     mask = int(re.search(r'#define CTX%d (0x\w+)u' % m, SRC)[1], 16)
-    for i in range(20):
-        if mask >> i & 1 and i != 11:
-            line = re.search(r'        (?:case %d|%s):.*?break;' % (i, 'default' if i == 19 else 'case %d' % i), SRC)[0]
+    for i in range(21):
+        if mask >> i & 1 and i != 14:
+            line = re.search(r'        (?:case %d|%s):.*?break;' % (i, 'default' if i == 20 else 'case %d' % i), SRC)[0]
             V.append((f'model {m} without context {i}', m, [(line, line.split(':')[0] + ': break;')]))
 def run(v):
     name, model, edits = v

@@ -1,4 +1,4 @@
-/* A second decoder for CM blocks, written from research/entropy/SPEC-CM.md and sharing no code with
+/* A second decoder for CM blocks, written from FORMAT.md section 6 and sharing no code with
    src/entropy/cm.c. Both must accept the same payloads and produce the same bytes. Plain, not fast. */
 #include "entropy/cm.h"
 #include <stdio.h>
@@ -42,22 +42,23 @@ static void tables(void)
             if (j == nstates) memcpy(tri[nstates++], s, sizeof s);
             nx[i][y] = j;
         }
-        ip[i] = (2 * tri[i][1] + 1) * 65536 / (2 * (tri[i][0] + tri[i][1]) + 2);
+        ip[i] = (6 * tri[i][1] + 1) * 65536 / (6 * (tri[i][0] + tri[i][1]) + 2);
     }
 }
 
 /* 6.3 .. 6.9 */
 static const int nctx[4] = {4, 8, 12, 20};
-static const int list[4][20] = {{1, 5, 7, 9}, {1, 2, 5, 7, 8, 9, 10, 11}, {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11},
-                                {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19}};
+static const int list[4][20] = {{0, 2, 6, 11}, {0, 1, 2, 3, 6, 8, 9, 10}, {0, 1, 2, 3, 4, 6, 7, 8, 9, 10, 12, 13},
+                                {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 13, 14, 15, 16, 17, 18, 19, 20}};
 static struct {
     int S, M, H, K, N;
     uint8_t *slots;
     u32 *TS, *TL;
-    u32 A, hs, hl, c4, c8, first, indent, col, word, word1, word2, punct, lstart, lprev, mp, ml, ms, cool, T;
-    u16 SM[20][256], A1[65536][45], A2[65536][45], O1[65536], F0[256], F1[8192], FX[5][1 << 18];
-    int W[4][2048][24], V[256][4], FW[32][7];
-    u32 MB[4096], FD[65536];
+    u32 A, hs, hl, c4, c8, first, col, word, word1, punct, skel, fp, num, cmp, quoted, str, key, lstart, lprev, mp, ml, ms, cool, T;
+    u16 SM[20][256], A1[65536][45], A2[65536][45], O1[65536], F0[256], F1[8192], FX[6][1 << 18];
+    int W[4][2048][24], V[256][4], FW[32][32][8];
+    u32 MB[4096], FD[65536], TF[1 << 14];
+    int bad;
     /* block */
     u32 x1, x2, x, over, L;
     const uint8_t *in, *end, *base;      /* base: buffer such that position P is base[P - bias] */
@@ -105,8 +106,9 @@ static void create(int cfg)
     D.TS = calloc((size_t)1 << D.K, 4); D.TL = calloc((size_t)1 << D.K, 4);
     if (!D.slots || !D.TS || !D.TL) exit(2);
     D.A = 1;
+    static const int tail[4] = {6000, 1400, 3700, 2000};
     for (int j = 0; j < 20; j++) for (int s = 0; s < nstates; s++) D.SM[j][s] = (u16)ip[s];
-    for (int k = 0; k < 4; k++) for (int r = 0; r < 2048; r++) for (int i = 0; i < 24; i++) D.W[k][r][i] = 4096;
+    for (int k = 0; k < 4; k++) for (int r = 0; r < 2048; r++) for (int i = 0; i < D.N + 4; i++) D.W[k][r][i] = i < D.N ? 3700 : tail[i - D.N];
     for (int r = 0; r < 256; r++) for (int i = 0; i < 4; i++) D.V[r][i] = 4096;
     for (int r = 0; r < 65536; r++) {
         for (int j = 0; j < 45; j++) D.A1[r][j] = D.A2[r][j] = (u16)sq(j < 44 ? 128 * (j - 22) : 2815);
@@ -115,23 +117,49 @@ static void create(int cfg)
     for (int i = 0; i < 4096; i++) D.MB[i] = 0x80000000u;
     for (int i = 0; i < 256; i++) D.F0[i] = 0xc000;
     for (int i = 0; i < 8192; i++) D.F1[i] = 0xf000;
-    for (int k = 0; k < 5; k++) for (int i = 0; i < 1 << 18; i++) D.FX[k][i] = 0xf000;
-    for (int r = 0; r < 32; r++) for (int i = 0; i < 7; i++) D.FW[r][i] = i ? 2340 : 8192;
+    for (int k = 0; k < 6; k++) for (int i = 0; i < 1 << 18; i++) D.FX[k][i] = 0xd000;
+    for (int f = 0; f < 32; f++) for (int r = 0; r < 32; r++) for (int i = 0; i < 8; i++) D.FW[f][r][i] = i ? 2340 : 8192;
 }
+static int wordbyte(u32 c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' || c >= 128; }
+static int digit(u32 c) { return c >= '0' && c <= '9'; }
+/* Before D.A moves on: the byte at D.A was c. */
+static void fields(u32 c)
+{
+    if (c == '"') { D.quoted ^= 1; if (D.quoted) D.str = 0; }
+    else if (D.quoted) D.str = (D.str + c + 1) * G;
+    else if (c == ':') D.key = D.str;
+    if (digit(c) || (D.num && ((c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')))) {
+        if (D.fp) { const u32 o = (u32)at(D.fp); if (!D.cmp) D.cmp = c > o ? 1 : c < o ? 2 : 0; D.fp++; }
+        if (!D.num) D.skel = (D.skel + '0' + 1) * G;
+        D.num++;
+        return;
+    }
+    D.num = D.cmp = 0;
+    D.skel = (D.skel + c + 1) * G;
+    if (c == 10) D.skel = D.quoted = D.str = D.key = 0;
+    if (wordbyte(c)) { if (D.fp) D.fp = (u32)at(D.fp) == c ? D.fp + 1 : 0; return; }
+    u32 *e = &D.TF[D.skel * 0x9E3779B1u >> 18];
+    D.A++;
+    D.fp = *e && visible(*e) ? *e : 0;
+    *e = D.A;
+    D.A--;
+}
+static u32 field_byte(void) { return D.fp ? (u32)at(D.fp) : 256; }
+static u32 field_state(void) { return D.num ? D.cmp ? 2 : 1 : digit(field_byte()) ? 3 : 0; }
 static void history(u32 c)
 {
     D.hs = D.hs * (G << 6) + c + 1; D.hl = D.hl * (G << 2) + c + 1;
     D.c8 = D.c8 << 8 | D.c4 >> 24; D.c4 = D.c4 << 8 | c;
     if (D.col < 4) D.first = D.first << 8 | c;
-    if ((c == 32 || c == 9) && D.indent == D.col) D.indent++;
     D.col++;
-    if ((c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' || c >= 128)
+    if (wordbyte(c))
         D.word = (D.word + c + 1) * G;
     else {
-        if (D.word) { D.word2 = D.word1; D.word1 = D.word; D.word = 0; }
+        if (D.word) { D.word1 = D.word; D.word = 0; }
         D.punct = (D.punct + c + 1) * 0x3D4D51CBu;
-        if (c == 10) { D.lprev = D.lstart; D.lstart = D.A + 1; D.col = D.punct = D.indent = D.first = 0; }
+        if (c == 10) { D.lprev = D.lstart; D.lstart = D.A + 1; D.col = D.punct = D.first = 0; }
     }
+    fields(c);
 }
 static u32 mix(u32 h) { h ^= h >> 15; h *= 0x9E3779B1u; return h ^ h >> 13; }
 static uint8_t *find(u32 h)
@@ -155,12 +183,13 @@ static int mixed(int q, u32 R, u32 Q, int X)
     u32 ab = 0, ab1 = 0, h[20];
     if (D.lprev && D.lstart - D.lprev > D.col && visible(U)) ab = (u32)at(U);
     if (ab && visible(U + 1)) ab1 = (u32)at(U + 1);
-    const u32 vu[20][2] = {
-        {c1, 0}, {c4 & 0xffff, 0}, {c4 & 0xffffff, 0}, {ab << 8 | c1, ab1}, {ab << 16 | col, 0},
-        {c4, 0}, {c4, c8 & 0xffff}, {D.word, c1}, {D.word * 3 + D.word1, c1}, {D.punct, c1 | ab << 8},
-        {D.first, D.word * 3 + c1}, {0, 0}, {c4, c8 & 255}, {c4, c8}, {D.indent << 8 | c1, D.word},
-        {D.word + D.first * 5, c1}, {D.word * 3 + D.word1, D.word2 * 5 + c1}, {c4 & 0xff00ff00u, 0},
-        {ab << 24 | (c4 & 0xffff), ab1}, {D.punct, D.word}};
+    const u32 o0 = field_byte(), o1 = D.fp && visible(D.fp + 1) ? (u32)at(D.fp + 1) : 0, FS = field_state();
+    const u32 dv = o0 << 8 | o1, du = 0x80000000u | D.cmp << 8 | (D.num > 0), qq = q < 0 ? 256 : (u32)q, ds = c1 >= '0' && c1 <= '9' ? c1 : 0;
+    const u32 vu[21][2] = {
+        {c4 & 0xffff, 0}, {c4 & 0xffffff, 0}, {D.word, c1}, {FS ? dv : D.key, FS ? du : D.word * 3 + c1}, {ab << 16 | col, 0},
+        {ab << 8 | c1, ab1}, {c4, 0}, {c4, c8 & 0xffff}, {D.word * 3 + D.word1, c1}, {D.punct, c1 | ab << 8},
+        {qq << 8 | c1, D.ms}, {FS ? dv : D.punct, FS ? du : c1 | ab << 8}, {D.first, D.word * 3 + c1}, {D.num, ds}, {0, 0},
+        {c4 & 0xff00ff00u, 0}, {ab << 24 | (c4 & 0xffff), ab1}, {D.punct, D.word}, {dv, du}, {D.key, D.str}, {o0 << 16 | qq, D.cmp}};
     for (int j = 0; j < N; j++) {
         const u32 i = (u32)list[D.M][j];
         h[j] = mix(vu[i][0] * 0x2C1B3C6Du + (vu[i][1] + i * 0x01000193u) * 0x297A2D39u);
@@ -176,7 +205,7 @@ static int mixed(int q, u32 R, u32 Q, int X)
             for (int j = 0; j < N; j++) {
                 if (b == 4) {
                     const u32 m = mix(h[j] + c0 * 0x9E3779B1u);
-                    h[j] = list[D.M][j] < 5 ? m : ((h[j] ^ 1024) & ~1023u) | (m & 1023);
+                    h[j] = list[D.M][j] < 4 || D.M == 3 ? m : ((h[j] ^ 1024) & ~1023u) | (m & 1023);
                 }
                 slot[j] = find(h[j]);
                 seen += slot[j][1] != 0;
@@ -191,7 +220,7 @@ static int mixed(int q, u32 R, u32 Q, int X)
         if (expected) { const int a = st(*Z >> 16); x[N] = eb ? a : -a; x[N + 1] = eb ? X : -X; }
         x[N + 2] = st(D.O1[c1 << 8 | c0]);
         x[N + 3] = 256;
-        int *row[4] = {D.W[0][c0], D.W[1][8 * (expected ? Q : 0) + (u32)b], D.W[2][8 * c1 + (u32)b], D.W[3][8 * seen + (u32)b]};
+        int *row[4] = {D.W[0][256 * FS + c0], D.W[1][8 * (expected ? Q : 0) + (u32)b], D.W[2][8 * c1 + (u32)b], D.W[3][8 * (21 * FS + seen) + (u32)b]};
         for (int k = 0; k < 4; k++) o[k] = dot(x, row[k], N + 4);
         const int g = dot(o, D.V[c0], 4), pf = sq(g), i = (g + 2816) >> 7, f = (g + 2816) & 127;
         u16 *r1 = D.A1[c1 << 8 | c0], *r2 = D.A2[(expected ? (u32)(q + 1) & 255 : 0) << 8 | c0];
@@ -199,7 +228,7 @@ static int mixed(int q, u32 R, u32 Q, int X)
         if (b != 3 && b != 7)
             for (int v = 0; v < 2; v++)
                 for (int j = 0; j < N; j++) { s[v][j] = slot[j][2 * node + (u32)v]; P[v][j] = D.SM[j][s[v][j]]; }
-        y = decode((u32)(2 * pf + p1 + p2 + 2) >> 2);
+        y = decode((u32)(pf + p1 + 2 * p2 + 3) >> 2);
         for (int k = 0; k < 4; k++) train(x, row[k], N + 4, (((y << 16) - sq(o[k])) * rate) >> 5);
         train(o, D.V[c0], 4, (((y << 16) - pf) * 2) >> 5);
         shift(&r1[i + (f >> 6)], y, 6); shift(&r2[i + (f >> 6)], y, 6);
@@ -236,43 +265,46 @@ static int spec_decode(int *live, const uint8_t *src, size_t len, uint8_t *buf, 
     if (!*live) { create(src[0]); D.bias = 1 - start; *live = 1; }
     if (src[0] != (D.S | D.M << 4)) return 0;
     const u32 thr = src[1];
-    D.x1 = 0; D.x2 = 0xffffffffu; D.over = 0; D.in = src + 2; D.end = src + len;
+    D.x1 = 0; D.x2 = 0xffffffffu; D.over = 0; D.bad = 0; D.in = src + 2; D.end = src + len;
     D.base = buf; D.L = lo + D.bias; D.A = start + D.bias;
     for (int i = 0; i < 4; i++) D.x = D.x << 8 | code_byte();
     if (D.mp && !visible(D.mp)) D.mp = D.ml = 0;
+    if (D.fp && !visible(D.fp)) D.fp = 0;
     for (u32 pos = start; pos < end; pos++, D.A++) {
         const int deep = D.ml >= 512;
         u32 *ts = &D.TS[D.hs >> (32 - D.K)], *tl = &D.TL[D.hl >> (32 - D.K)];
         if (D.ml < 16) try(*tl, 14);
         if (D.ml < 16) try(*ts, 6);
         *ts = *tl = D.A;
-        int c, q = -1, x[7] = {0}, p = 0;
-        u16 *F[7] = {0};
-        const u32 B = bucket(D.ml);
+        int c, q = -1, x[8] = {0}, p = 0, said_no = 0;
+        u16 *F[8] = {0};
+        const u32 B = bucket(D.ml), o = field_byte();
         if (!D.mp) c = mixed(-1, 0, 0, 0);
         else {
             q = at(D.mp);
+            int *FW = D.FW[(wordbyte((u32)q) ? 16 : 0) + (wordbyte(D.c4 & 255) ? 8 : 0) + (o != 256 && o != (u32)q ? 4 : 0) + field_state()][B];
             const u32 R = 256 | D.ms << 5 | B;
             if (deep) {
                 u32 *f = &D.FD[(u32)q << 8 | (D.c4 & 255)], pd = *f >> 16;
                 if (pd < 65535) pd++;
                 const int hit = decode(pd);
                 count(f, hit);
-                c = hit ? q : mixed(q, R, 1, 0);
+                said_no = !hit; c = hit ? q : mixed(q, R, 1, 0);
             } else {
-                const u32 v[5] = {D.c4 << 16, D.word, D.c4, D.punct, D.c4 << 8};
+                const u32 v[6] = {D.c4 << 16, D.word, D.c4, D.punct, D.c4 << 8, o | (D.col < 255 ? D.col : 255) << 9 | D.cmp << 20};
                 F[0] = &D.F0[D.ms << 5 | B]; F[1] = &D.F1[B << 8 | (u32)q];
-                for (int i = 0; i < 5; i++) F[2 + i] = &D.FX[i][(v[i] * 0x2C1B3C6Du + (u32)q * 0x297A2D39u) >> 14];
-                for (int i = 0; i < 7; i++) x[i] = st(*F[i]);
-                const int sf = dot(x, D.FW[B], 7);
+                for (int i = 0; i < 6; i++) F[2 + i] = &D.FX[i][(v[i] * 0x2C1B3C6Du + (u32)q * 0x297A2D39u) >> 14];
+                for (int i = 0; i < 8; i++) x[i] = st(*F[i]);
+                const int sf = dot(x, FW, 8);
                 p = sq(sf);
-                if ((u32)p >= 256 * thr) c = decode((u32)p) ? q : mixed(q, R, 1, 0);
+                if ((u32)p >= 256 * thr) { said_no = !decode((u32)p); c = said_no ? mixed(q, R, 1, 0) : q; }
                 else c = mixed(q, (u32)(sf + 2816) >> 5, 2 + ((u32)(sf + 2816) >> 7), sf);
             }
             const int hit = c == q;
+            if (said_no && hit) D.bad = 1;
             if (!deep) {
-                for (int i = 0; i < 7; i++) shift(F[i], hit, i < 2 ? 6 : 4);
-                train(x, D.FW[B], 7, (((hit << 16) - p) * 6) >> 5);
+                for (int i = 0; i < 8; i++) shift(F[i], hit, i < 2 ? 6 : 4);
+                train(x, FW, 8, (((hit << 16) - p) * 6) >> 5);
             }
             D.mp++;
             if (hit) {
@@ -286,7 +318,7 @@ static int spec_decode(int *live, const uint8_t *src, size_t len, uint8_t *buf, 
     }
     for (u32 k = 0;; k++) {
         const uint64_t unit = (uint64_t)1 << (32 - 8 * k), t = (D.x1 + unit - 1) / unit * unit;
-        if (t <= D.x2) return D.in == D.end && D.over == 4 - k && D.x == (u32)t;
+        if (t <= D.x2) return !D.bad && D.in == D.end && D.over == 4 - k && D.x == (u32)t;
     }
 }
 
@@ -391,6 +423,12 @@ int main(int argc, char **argv)
         }
         compare(in, n, (unsigned)(round & 3) << 4 | rnd() % 3, round % 5 ? 1u << (10 + rnd() % 5) : 1u << 30,
                 round & 4 ? N : 1500, round % 7 == 0, round % 2);
+    }
+    for (int round = 0; round < 40; round++) {   /* number columns under a small window and tiny blocks */
+        u32 n = 0;
+        for (u32 line = 0; n + 60 < N; line++)
+            n += (u32)snprintf((char *)in + n, 60, "{\"id\": \"%u\", t=%08x.%u}\n", 1000 + line * 7, rnd() >> 20 * (rnd() & 1), rnd() % 1000);
+        compare(in, n, (unsigned)(round & 3) << 4, 30 + rnd() % 200, 1 + rnd() % 40, 0, 0);
     }
     printf("ok %d checks, %d spoiled payloads, %d of them valid\n", cases, bad, accepted);
     return 0;

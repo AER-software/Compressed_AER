@@ -1,0 +1,17 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+aerc-1,1,caddy.tar,caddyserver/caddy,repo-snapshots,val,21196800,4491735,0.824,0.397,4833280,0,0.136,0.083,3850240,0,1,11.2
+aerc-1,1,clap.tar,clap-rs/clap,repo-snapshots,val,12400640,1908115,0.249,0.188,4849664,0,0.062,0.042,3866624,0,1,11.2
+aerc-1,1,deb-bash.log,debian-buildd/bash,ci-log,val,544051,51094,0.017,0.013,3014656,0,0.017,0.008,2228224,0,1,11.2
+aerc-1,1,deb-coreutils.log,debian-buildd/coreutils,ci-log,val,803676,63945,0.021,0.014,3276800,0,0.010,0.008,2523136,0,1,11.2
+aerc-1,1,deb-nginx.log,debian-buildd/nginx,ci-log,val,384678,36344,0.019,0.012,2785280,0,0.011,0.008,2048000,0,1,11.2
+aerc-1,1,gtk-ci.log,GNOME/gtk,ci-log,val,1062271,143324,0.027,0.021,3538944,0,0.011,0.009,2768896,0,1,11.2
+aerc-1,1,hadoop.log,loghub/Hadoop,logs,val,239767,18510,0.016,0.009,2572288,0,0.011,0.006,1884160,0,1,11.2
+aerc-1,1,hermes.jsonl,lambda/hermes-agent-reasoning-traces,agent-transcripts,val,10260373,1167812,0.175,0.137,4603904,0,0.038,0.028,3801088,0,1,11.2
+aerc-1,1,hono.tar,honojs/hono,repo-snapshots,val,22999040,7067257,1.842,0.516,5111808,0,0.157,0.084,4014080,0,1,11.1
+aerc-1,1,hpc.log,loghub/HPC,logs,val,7999989,687620,0.105,0.085,4718592,0,0.030,0.023,3883008,0,1,11.1
+aerc-1,1,leveldb.tar,google/leveldb,source-tree,val,1013760,223853,0.041,0.027,3653632,0,0.018,0.011,2736128,0,1,11.1
+aerc-1,1,libuv.log,libuv/libuv,patches,val,3722857,792479,0.109,0.082,4751360,0,0.037,0.021,3833856,0,1,11.1
+aerc-1,1,tornado.patch,tornadoweb/tornado,patches,val,1440255,346931,0.068,0.043,4112384,0,0.018,0.011,3178496,0,1,11.1
+aerc-1,1,wikimedia.jsonl,wikimedia/recentchange,jsonl-events,val,8998943,944292,0.168,0.128,4603904,0,0.038,0.028,3866624,0,1,11.1
+aerc-1,1,zlib.tar,madler/zlib,source-tree,val,3829760,1513152,0.140,0.108,5210112,0,0.036,0.021,3997696,0,1,11.1
+aerc-1,1,zookeeper.log,loghub/Zookeeper,logs,val,10426438,440668,0.135,0.082,4456448,0,0.029,0.020,3768320,0,1,11.1

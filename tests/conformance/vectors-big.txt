@@ -47,7 +47,7 @@ block RL cm 100000
 out:spec
 {
 cm 0x02 242
-expect 1999 366aef09fc792c6b
+expect 1992 fa23e5505502a41b
 }
 checksum
 
@@ -57,7 +57,7 @@ block RL cm 100000
 out:spec
 {
 cm 0x12 242
-expect 1942 35c23741a9a5fb71
+expect 1993 3f7aad6143a290d9
 }
 checksum
 
@@ -67,7 +67,7 @@ block RL cm 100000
 out:spec
 {
 cm 0x22 242
-expect 1962 a351e0fb95fb3fda
+expect 1983 7e09c58aea00b188
 }
 checksum
 
@@ -77,7 +77,7 @@ block RL cm 100000
 out:spec
 {
 cm 0x32 242
-expect 2019 c8ade2a9881630da
+expect 1972 5a24d59c98d831a6
 }
 checksum
 
@@ -220,5 +220,50 @@ out:copy 244436 24
 out:rand 2 59 16
 {
 cm 0x09 242
+}
+checksum
+
+vec cm-reset-new-cfg      # each new state begins exactly 65536 bytes after the one before
+frame 3 17 131152
+block R cm 100
+out:rand 25 1
+out:copy 25 75
+{
+cm 0x12 230
+}
+block . run 65336
+hex 00
+out:fill 65336 0
+block . cm 100            # continues the state, so it does not count for the distance
+out:copy 65436 100
+{
+cm 0x12 230
+}
+block R cm 100
+out:copy 100 100
+{
+cm 0x21 230
+}
+block R run 65416
+hex 00
+out:fill 65416 0
+block . raw 20
++copy 65436 20
+block L cm 80             # first CM block after a RESET on a RUN block
+out:copy 100 80
+{
+cm 0x10 230
+}
+checksum
+
+vec cm-first-late         # no distance applies to the first state of a frame
+frame 3 17 190
+block R raw 100
++rand 100 4
+block RL cm 90
+out:rand 20 6
+out:copy 20 70
+{
+cm 0x10 242
 }
 checksum
