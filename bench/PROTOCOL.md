@@ -65,3 +65,6 @@ Any later change is appended here with date and reason, before the holdout is op
 
   The near miss fails on RAM by 26 MiB, with decode CPU estimated at 14.8 s against 14.2 s (E-core time scaled by the kanzi-l8 control), and 16 MiB blocks are already at 256.9 MiB. It is the rival to quote if the RAM limit is ever raised.
   OpenZL is not in this list: it was not built.
+- 2026-12-23, holdout unopened: two limits of the seal, found by the auditor. (1) manifests/holdout.csv names no projects, so an outsider can check only
+  that no hash is shared with another split, not that no project is. (2) The holdout downloads were left in `scratch/b/dl-holdout`, outside the sealed
+  directory. The lead removed all access rights (`chmod 000`) without listing or reading it. Nobody reported opening it, which cannot be proven.

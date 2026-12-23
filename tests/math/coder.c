@@ -174,10 +174,72 @@ static void integers(void) {
     }
 }
 
+/* FORMAT.md 6.3 drops the flush byte when x1 = 0. Every payload of 0..2 bytes is tried: those that end in the
+   shortest tail are exactly the encodings, one per bit string. */
+static int tail(const coder *c, uint32_t *t) {
+    for (int k = 0; k <= 4; k++) {
+        uint64_t unit = (uint64_t)1 << (32 - 8 * k), v = (c->lo + unit - 1) / unit * unit;
+        if (v <= c->hi) { *t = (uint32_t)v; return k; }
+    }
+    return -1;
+}
+static void unique_payload(void) {
+    static const uint32_t pat[4][8] = {{32768, 32768, 32768, 32768, 32768, 32768, 32768, 32768},
+        {65535, 1, 65535, 1, 65535, 1, 65535, 1}, {60000, 60000, 9, 40000, 65535, 65535, 300, 20000},
+        {65535, 65535, 65535, 65535, 65535, 65535, 65535, 65535}};
+    long valid = 0;
+    for (int q = 0; q < 4; q++)
+        for (int n = 1; n <= 8; n++) {
+            int got[256] = {0};
+            for (uint32_t v = 0; v < 1 + 256 + 65536; v++) {
+                uint8_t in[2] = {0}, again[40];
+                size_t len = v == 0 ? 0 : v <= 256 ? 1 : 2;
+                if (len == 1) in[0] = (uint8_t)(v - 1);
+                if (len == 2) { in[0] = (uint8_t)((v - 257) >> 8); in[1] = (uint8_t)(v - 257); }
+                coder d, e = {0, UINT32_MAX, 0, NULL, 0, 0};
+                uint32_t s = 0, t;
+                dec_init(&d, in, len);
+                for (int i = 0; i < n; i++) s = s << 1 | (uint32_t)decode(&d, pat[q][i], 16);
+                int k = tail(&d, &t);
+                CHECK(k == 0 || k == 1);                             /* never 2..4: the top bytes differ */
+                if (len != d.shifts + (size_t)k || d.x != t) continue;
+                got[s]++;
+                valid++;
+                for (int i = 0; i < n; i++) encode(&e, again, s >> (n - 1 - i) & 1, pat[q][i], 16);
+                CHECK(e.shifts == d.shifts && !memcmp(again, in, e.shifts));
+            }
+            for (uint32_t s = 0; s < 1u << n; s++) {
+                coder e = {0, UINT32_MAX, 0, NULL, 0, 0};
+                uint32_t t;
+                for (int i = 0; i < n; i++) encode(&e, buf, s >> (n - 1 - i) & 1, pat[q][i], 16);
+                CHECK(got[s] == (e.shifts + (size_t)tail(&e, &t) <= 2));
+            }
+        }
+    printf("payloads: %ld valid ones of up to 2 bytes, one per bit string\n", valid);
+}
+
+/* Limits of FORMAT.md 6.4 with 24 inputs: 23 of at most 2816 and one of 256. */
+static void limits(void) {
+    CHECK((int64_t)(23 * 2816 + 256) * 32768 < INT64_C(1) << 31);
+    CHECK((int64_t)24 * 2816 * 32768 >= INT64_C(1) << 31);           /* the constant input must stay small */
+    CHECK((65535 * 15) >> 5 < 32768 && asr(-65535 * 15, 5) >= -32768);
+    static const int n[] = {0, 1, 2, 30, 1023};
+    for (int i = 0; i < 5; i++) {
+        const int64_t rec = (1 << 17) / (2 * n[i] + 3);
+        for (int32_t p = 0; p < 1 << 22; p++) {
+            const int32_t up = p + (int32_t)((((1 << 22) - p) * rec) >> 16);
+            const int32_t dn = p - (int32_t)((p * rec + 65535) >> 16);       /* floor of a negative product */
+            CHECK(up >= p && up < 1 << 22 && dn >= 0 && dn <= p);
+        }
+    }
+}
+
 int main(void) {
     coder_checks();
     narrow();
     integers();
+    unique_payload();
+    limits();
     printf("coder: round trips, length identity, one-byte flush, corrupt input, integer primitives ok\n");
     return 0;
 }

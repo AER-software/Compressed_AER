@@ -48,5 +48,10 @@ ls -l private.aer private.out | grep -vq '^-rw-------' && die "permissions widen
 mkfifo fifo; "$A" pack -o killed.aer fifo & pid=$!
 exec 3> fifo; sleep 1; kill -TERM $pid; wait $pid 2>/dev/null && die "survived SIGTERM"; exec 3>&-
 [ ! -e killed.aer ] || die "published after a signal"
+(trap '' HUP; exec "$A" pack -o nohup.aer fifo) & pid=$!
+exec 3> fifo; sleep 1; kill -HUP $pid; cat log >&3; exec 3>&-; wait $pid || die "ignored SIGHUP still kills"
+"$A" unpack nohup.aer | cmp - log || die "nohup"
+"$A" pack -b 16384 -r 1 -o often.aer log
+"$A" list often.aer | awk '$2 == "raw" { e = 1 } END { exit !e }' && die "frequent resets store raw blocks"
 ls -A | grep -q tmp && die "temporary file left behind"
 echo "cli: ok"

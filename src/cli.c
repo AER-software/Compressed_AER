@@ -283,9 +283,9 @@ int main(int argc, char **argv) {
     const char *name = is_std(in_path) ? "stdin" : in_path;
     FILE *in = is_std(in_path) ? stdin : fopen(in_path, "rb");
     if (!in) return fail(name, strerror(errno));
-    signal(SIGINT, on_signal);
-    signal(SIGTERM, on_signal);
-    signal(SIGHUP, on_signal);
+    static const int sigs[] = {SIGINT, SIGTERM, SIGHUP};
+    for (int i = 0; i < 3; i++)
+        if (signal(sigs[i], on_signal) == SIG_IGN) signal(sigs[i], SIG_IGN);   /* nohup */
     int rc;
     if (list) rc = do_list(in, name);
     else if (bench) rc = do_bench(in, name, &p);

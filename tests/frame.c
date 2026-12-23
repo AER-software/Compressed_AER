@@ -212,7 +212,7 @@ static void raw_plan(void) {
     free(a);
 }
 
-/* A frame that restarts the CM state every few bytes would cost milliseconds per block. */
+/* A frame that restarts the CM state every few bytes would cost milliseconds per block, so the encoder spreads the RESETs. */
 static void restarts(void) {
     enum { BLOCK = 20000 };
     size_t z, at[2], k = 0, m;
@@ -230,8 +230,8 @@ static void restarts(void) {
     CHECK(aer_read_frame_info(y, z, &h) == AER_OK);
     size_t raw = 0;
     for (size_t i = h.header_size; raw < 120000; i += b.header_size + b.payload_len) {
-        CHECK(aer_read_block_info(y + i, z - i, &b) == AER_OK && b.reset);
-        if (b.type == 3) { CHECK(k < 2); at[k++] = raw; }
+        CHECK(aer_read_block_info(y + i, z - i, &b) == AER_OK && b.type == 3);   /* never RAW for want of a model */
+        if (b.reset) { CHECK(k < 2); at[k++] = raw; }
         raw += b.raw_len;
     }
     CHECK(k == 2 && at[0] == 0 && at[1] == 80000);

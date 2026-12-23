@@ -32,6 +32,8 @@ $(B)/t/%: tests/%.c $(B)/libaer.a
 test: release $(TESTS:%=$(B)/t/%)
 	@set -e; for t in $(TESTS); do echo "== $$t"; $(B)/t/$$t; done
 	@sh tests/cli.sh $(B)/aerc
+	$(CC) $(CSTD) $(OPT) $(CPPFLAGS_ALL) $(CFLAGS) examples/api.c $(B)/libaer.a -o $(B)/t/api
+	@$(B)/t/api < FORMAT.md; $(B)/t/api < /dev/null
 
 # The reference decoder shares no code with src/.
 $(B)/aer-ref: $(REF)

@@ -105,9 +105,34 @@ ends it. The empty input is one RAW block with LAST and raw_len 0. ∎
 **Checksum.** It plays no part in reversibility. It detects accidental damage with failure probability about
 2^-32 under random errors, and is not a proof of equality or a defence against an adversary.
 
-**Decoding work on hostile frames.** The cheapest output is a RUN block: 6 bytes give 2^24, about 2.8 million to
-one. No format limit prevents this without harming legitimate runs, so `max_output` is the only bound, and it
-must be checked from raw_len before writing.
+**Decoding work on hostile frames.** *Cheapest output:* a RUN block turns 6 bytes into 2^24, so work cannot be bounded by the
+frame length alone. It can be bounded by the content length.
+
+**Theorem 4.** Decoding a frame that declares n content bytes takes at most A n + B operations, for constants A and B that
+depend only on W and the CM table size.
+*Proof.* Every block but a final empty one has raw_len >= 1, so K <= n + 1. Headers are at most 17 and 9 bytes, payloads
+at most raw_len, so the frame has O(n) bytes. The remaining costs are:
+
+| Cost | Bound |
+|---|---|
+| RAW, RUN, copies, checksum | O(1) per content byte |
+| LZ tables | 16384 entries per block. Four coded streams need a payload of at least 22 bytes, so raw_len >= 23: at most 713 entries per content byte |
+| CM byte | at most 9 decisions, 36 shifts, 128 compared bytes and 2N slot searches (N contexts) |
+| CM starts | at most 1 + floor((n-1)/65536), each clearing the R bytes of model memory |
+| Moving the history | at most 8 n + 2W bytes |
+
+*Starts.* The rule makes start offsets differ by at least 65536, also across RESET, and all lie below n. So clearing costs at
+most R + n R/65536. For the largest tables, R = 175.2 MiB, that is 2803 bytes per content byte.
+*Moves.* The buffer holds W + S, S = max(W/4, Bmax). A move copies at most W bytes and leaves the block start at most at
+W. If the next move is caused by a block of m bytes, more than S - m bytes were produced in between, and m follow. So
+any two consecutive moves account for more than S content bytes, giving at most (2W/S) n + 2W. ∎
+
+*Measured* on a loaded machine, best of 9: clearing the largest tables took 1.7 ms, and decoding 64 KiB with every byte mixed by
+the largest model 67 ms. So a hostile frame gains more from content that always reaches the mixer, about 1 microsecond per
+byte, than from restarts, about 0.03. Without the distance rule a 7-byte CM block could force a clear each time, about 0.25 ms per
+content byte. Changing the table size at each start also costs an allocation, which was not measured.
+
+`max_output` is therefore the control on time as well as space. At the 4 GiB default the worst case is over an hour.
 
 **Memory.** Positions fit in 31 bits if the buffer is below 2^31. src/aer.c holds at most
 W + max(W/4, Bmax) <= 1.25 * 2^30.
