@@ -265,7 +265,7 @@ static aer_status cm_plan(aer_enc *e, uint32_t lo, uint32_t start, uint32_t end,
         if (fresh) {
             aer_cm_reset(e->cm);
             aer_cm_probe(e->cm, e->h.p, lo, start, end);
-            aer_cm_choose(e->cm, e->cycles - e->spent, &e->model, &e->thr);  /* fastest choice if none fits */
+            aer_cm_choose(e->cm, e->cycles > e->spent ? e->cycles - e->spent : 0, &e->model, &e->thr);  /* fastest choice if none fits */
             aer_cm_model(e->cm, e->model);
         } else if (e->spent > before) {
             e->thr = e->thr > 32 ? e->thr - 32 : 0;
@@ -297,6 +297,7 @@ static aer_status enc_block(aer_enc *e, int last) {
     const uint8_t *x = h->p + h->start;
     uint8_t *o = e->obuf;
     unsigned type = T_RAW;
+    uint64_t spent = e->spent;
     size_t comp = 0, pos = 1 + put_varint(o + 1, n);
     if (n > 1 && !memcmp(x, x + 1, n - 1)) {
         type = T_RUN;
@@ -322,6 +323,7 @@ static aer_status enc_block(aer_enc *e, int last) {
         }
     }
     if (e->cm_live && type == T_RAW) e->cm_lost = 1;
+    if (type == T_RAW) e->spent = spent;      /* copying costs the decoder nothing */
     if (type == T_RAW && n) { memcpy(o + pos, x, n); pos += n; }
     o[0] = (uint8_t)(type | (reset ? TAG_RESET : 0) | (last ? TAG_LAST : 0));
     h->start += n;
@@ -597,7 +599,8 @@ aer_status aer_dec_update(aer_dec *d, const void *in, size_t in_len, size_t *con
 
 aer_status aer_dec_finish(aer_dec *d) {
     if (d->err) return d->err;
-    return d->state == S_DONE ? AER_OK : AER_E_TRUNCATED;
+    if (d->state != S_DONE) d->err = AER_E_TRUNCATED;
+    return d->err;
 }
 
 aer_status aer_decode(void *dst, size_t dst_cap, size_t *dst_len, const void *src, size_t src_len,
