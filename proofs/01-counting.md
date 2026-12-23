@@ -56,8 +56,16 @@ Two conditions are necessary:
   format accepts such blocks; the encoder must not produce them.
 - *The corollary needs full blocks.* With variable partitions (04-partition.md) use the version with K.
 
-**Exact values for the encoder in src/aer.c** (checksum on, default block 2^18 or W if smaller, SIZE only
-when n > block): a one-block frame is at most n + 12 + v(n), so the empty file takes 13 bytes. For larger n the
-overhead is 11 + v(n) + sum(1 + v(n_i)), which is 4 bytes per 256 KiB block, or about 15 parts per million.
+**Encoder defaults in src/aer.c** (checksum on; SIZE only when n > block). Blocks are min(W, 2^20) at levels 10 and 11, else
+min(W, 2^18). A one-block frame is at most n + 12 + v(n), so the empty file takes 13 bytes. With RAW blocks
+throughout, the overhead is 11 + v(n) plus 4 bytes per full block: about 4 parts per million at level 10 and 15 at the
+LZ levels.
+
+**LZ splits.** The LZ optimal parser may cut a block at multiples of 4096 from its region start. A region is min(W, 2^18)
+bytes unless input ends, so every block except the last holds at least min(W, 4096) >= 1024 bytes. Cuts use
+estimated costs, so a split may turn out to be a loss, up to 3 bytes per 4096 if all pieces are RAW.
+
+**aer_compress_bound(n)** = n + 21 + 5 (floor(n/1024) + 2), for the default block size. All blocks but the last hold at least
+1024 bytes, so K <= floor(n/1024) + 1, and Theorem 3 gives the bound. It does not cover a caller's smaller block_size.
 
 Checks: `tests/math/primitives.c`, function `expansion`.

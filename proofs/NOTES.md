@@ -7,7 +7,8 @@ Resume point. Update after every stage.
 | 1 format review | done against C-0.2 (main eb5426e) | findings F1..F11 below, sent to the lead |
 | 2 proofs 01..04 | done | 01-counting, 02-reversibility, 03-parsing, 04-partition |
 | 3 tests/math/*.c | done | primitives.c, parsing.c, selection.c; `make test-math` exits 0 |
-| 4 05-cm.md | done | coder.c. Open: compare with F's code once f-cm has commits |
+| 4 05-cm.md | done | coder.c |
+| 5 update to C-0.6 | done against main 9223bd1 | 01, 02 section 2.4, 05. Recheck 5.5 (inputs, `seen`) if C-0.7 changes the context sets |
 
 C-0.3 (main) resolves F1-F10; F11 is left as a performance note.
 
