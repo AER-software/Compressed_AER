@@ -42,6 +42,8 @@ enum {
 #define CTX1 0x00174bu
 #define CTX2 0x0237dbu
 #define CTX3 0x1ff7ffu
+/* Contexts whose state maps keep their initial values: for these the counts say it better than an adapted probability. */
+#define FIXED 0x0000c7u
 static const uint32_t model_t[4] = {CTX0, CTX1, CTX2, CTX3};
 /* Planner costs: the averages measured on a quiet M2 Pro plus 15%, because files differ that much. On content of
    tens of megabytes more accesses miss the caches and the TLB: the caller lowers its budget for that. */
@@ -650,6 +652,14 @@ INL uint32_t apm_p(const uint16_t *a, int x, int *cell)
    fetched while that bit is still being decoded. */
 enum { MAXG = (MAXC + 7) / 8 };         /* groups of eight contexts */
 typedef struct { vec8 e[2 * MAXG]; uint64_t s[MAXG]; } fetch;     /* e: four sm entries each; s: eight states each */
+/* Bit j is set if the model's context number j has a fixed state map. */
+INL uint32_t fixed_maps(uint32_t ctxs)
+{
+    uint32_t m = 0;
+    int j = 0;
+    UNROLL for (int i = 0; i < MAXC; i++) if (ctxs >> i & 1) m |= (FIXED >> i & 1) << j++;
+    return m;
+}
 INL void gather(const aer_cm *z, uint64_t row[][16], uint32_t node, int nc, fetch *f)
 {
     UNROLL for (int i = 0; i < nc; i += 4) {
@@ -665,7 +675,7 @@ INL uint32_t code_byte(aer_cm *z, regs *r, coder *cd, const uint8_t *base, uint3
 {
     const tables *t = &z->t;
     const int dec = y8 < 0, nc = __builtin_popcount(ctxs), nin = nc + 4;
-    const uint32_t mask = (1u << (z->ht_bits - 6)) - 1, c1 = r->c4 & 255;
+    const uint32_t mask = (1u << (z->ht_bits - 6)) - 1, c1 = r->c4 & 255, fixed = fixed_maps(ctxs);
     const int rate = 7 + (r->mixed >> 12 < 8 ? 8 - (int)(r->mixed >> 12) : 0);
     uint8_t *const ht = z->ht, *sl[8 * MAXG];
     uint32_t h[MAXC], c0 = 1, seen = 0;
@@ -776,7 +786,7 @@ INL uint32_t code_byte(aer_cm *z, regs *r, coder *cd, const uint8_t *base, uint3
             uint64_t to = 0;
             UNROLL for (int k = i; k < i + 8 && k < nc; k++) {
                 const uint32_t s = g->s[i / 8] >> 8 * (k % 8) & 255;
-                z->sm[k][s] = pair(t, pv[(k - i) / 4] >> 16 * (k % 4) & 65535);
+                if (!(fixed >> k & 1)) z->sm[k][s] = pair(t, pv[(k - i) / 4] >> 16 * (k % 4) & 65535);
                 to |= (uint64_t)t->nx[y][s] << 8 * (k % 8);
             }
             row[i / 8][node] = to;
