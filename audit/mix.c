@@ -71,7 +71,7 @@ static aer_status dec(const uint8_t *y, size_t n, uint64_t limit, uint8_t **out,
         memcpy(z + o, to, m); free(in); free(to);
         i += u; o += m;
         if (s != AER_MORE) break;
-        if (i == n && !m && b) { s = aer_dec_finish(d); fin = 1; break; }
+        if (i == n && !m && (b || o == limit)) {   /* no room left is no reason to wait */ s = aer_dec_finish(d); fin = 1; break; }
     }
     if (s < 0 && !fin) {   /* a TRUNCATED from finish is not sticky: reported in PHASE1.md */
         size_t u2, m2; uint8_t t[4]; CHECK(aer_dec_update(d, y, 1, &u2, t, 4, &m2) == s && !u2 && !m2 && aer_dec_finish(d) == s); }
@@ -94,7 +94,7 @@ int main(int argc, char **argv) {
         lz_seq *q = malloc((W / 3 + 2) * sizeof *q);
         size_t *where = malloc(nb * sizeof *where);       /* start of every block in y */
         generate(x, cap, W);
-        aer_lz *lz = aer_lz_new(&A, 1 + (int)rnd(9), wlog); aer_cm *cm = NULL; int live = 0; unsigned cfg = 0;
+        aer_lz *lz = aer_lz_new(&A, 1 + (int)rnd(9), wlog); aer_cm *cm = NULL; int live = 0; unsigned cfg = 0; int64_t born = -65536;
         int size = (int)rnd(2), sum = (int)rnd(2), lzdirty = 0;
         size_t n = 0;
         memcpy(y, "AER\1", 4); y[4] = (uint8_t)(size | sum << 1); y[5] = (uint8_t)wlog; n = 6;
@@ -112,7 +112,8 @@ int main(int argc, char **argv) {
             else if (pick == 3 || pick == 4 || pick == 2) {
                 uint32_t ns = random_parse(x, lo, a, b, q);
                 k = lz_emit(x + a, raw, q, ns, scr, p, raw - 1); type = 2;
-            } else if (pick > 4) {
+            } else if (pick > 4 && (live || (int64_t)a - born >= 65536)) {      /* FORMAT 2: restart distance */
+                if (!live) born = a;
                 if (!live) { aer_cm_free(cm); cfg = rnd(maxcm + 1) | rnd(4) << 4; cm = aer_cm_new(&A, cfg); live = 1; }
                 aer_cm_threshold(cm, rnd(4) ? rnd(256) : rnd(2) * 255);
                 k = aer_cm_encode(cm, x, lo, a, b, p, raw - 1); type = 3;
