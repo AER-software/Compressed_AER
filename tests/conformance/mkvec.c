@@ -25,6 +25,7 @@
      cm CFG THR [WRITTEN]  CM payload for the expected content added since `block`. Continues the model state
                            since the last RESET, or starts a new one if CFG differs. WRITTEN replaces the
                            cfg byte in the frame.
+     cm-ruled-out CFG THR  the same, but the first flag is coded as a miss although the byte is the expected one
      expect N HASH         check that the frame since `{` has N bytes with this XXH64 (hex)
      xor B                 xor the last byte written with B
      cut N                 drop the last N bytes
@@ -297,12 +298,13 @@ static int byte_op(buf *b, const char *op, char *s)
 
 /* ---------- CM payloads ---------- */
 
-static struct { cm *model; unsigned wlog; size_t reset_at, block_at; } cms;
+static struct { cm *model; unsigned wlog; size_t reset_at, block_at; int lie; } cms;
 
 /* The counterpart of cm_decode: the content is known, so the event is, too. */
 static unsigned cm_encode(cm *m, uint32_t p)
 {
     unsigned c = m->out[m->at], y = m->bit < 0 ? c == (unsigned)m->q : (c >> (7 - m->bit)) & 1;
+    if (cms.lie && m->bit < 0 && y) cms.lie = y = 0;
     uint32_t mid = (uint32_t)(m->x1 + (((uint64_t)m->x2 - m->x1) * p >> 16));
     if (y) m->x2 = mid;
     else m->x1 = mid + 1;
@@ -449,6 +451,10 @@ static void assemble(const char *desc, const char *dir, int binary)
             put_seqs(&fr, s);
         } else if (!strcmp(op, "cm")) {
             put_cm(&fr, &out, s);
+        } else if (!strcmp(op, "cm-ruled-out")) {
+            cms.lie = 1;
+            put_cm(&fr, &out, s);
+            if (cms.lie) die("no flag to falsify");
         } else if (!strcmp(op, "expect")) {
             uint64_t n = arg(&s);
             if (fr.n - payload_at != n || !(w = next_word(&s))

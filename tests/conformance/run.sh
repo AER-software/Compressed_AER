@@ -77,20 +77,38 @@ if [ "$ref" != - ]; then
     done
 fi
 
+# round_trips DIR [PACK OPTION..]: a line in DIR/log for each failure
+round_trips() {
+    d=$1; shift
+    mkdir "$d" && : > "$d/log" || return
+    for f in "$tmp"/gen/*.raw; do
+        what="round trip $(basename "$f" .raw) with options '$*'"
+        if ! "$aerc" pack "$@" -o "$d/aer" "$f" 2> "$d/msg"; then echo "$what: pack failed, $(cat "$d/msg")"
+        elif ! "$ref" "$d/aer" > "$d/out" 2> "$d/msg"; then echo "$what: ref $(cat "$d/msg")"
+        elif ! cmp -s "$d/out" "$f"; then echo "$what: content differs"
+        fi >> "$d/log"
+        rm -f "$d/aer"
+    done
+    : > "$d/done"
+}
 if [ "$aerc" != - ] && [ "$ref" != - ]; then
     "$tmp/mkvec" -g "$tmp/gen" || exit 2
+    files=$(ls "$tmp"/gen/*.raw | wc -l)
+    round_trips "$tmp/r1" &
+    round_trips "$tmp/r2" -L 0 &
+    round_trips "$tmp/r3" -L 1 &
+    round_trips "$tmp/r4" -L 5 &
+    wait
     # The last two use small blocks, so that model state and history cross blocks and RESETs.
-    for opts in "" "-L 0" "-L 1" "-L 5" "-L 9" "-L 11" "-L 5 -w 12 -b 4096 -r 3" "-L 11 -w 12 -b 4096 -r 3"; do
-        for f in "$tmp"/gen/*.raw; do
-            checks=$((checks + 1))
-            what="round trip $(basename "$f" .raw) with options '$opts'"
-            rm -f "$tmp/rt.aer"
-            # shellcheck disable=SC2086
-            "$aerc" pack $opts -o "$tmp/rt.aer" "$f" 2> "$tmp/msg" ||
-                { fail "$what: pack failed, $(cat "$tmp/msg")"; continue; }
-            "$ref" "$tmp/rt.aer" > "$tmp/out" 2> "$tmp/msg" || { fail "$what: ref $(cat "$tmp/msg")"; continue; }
-            cmp -s "$tmp/out" "$f" || fail "$what: content differs"
-        done
+    round_trips "$tmp/r5" -L 9 &
+    round_trips "$tmp/r6" -L 11 &
+    round_trips "$tmp/r7" -L 5 -w 12 -b 4096 -r 3 &
+    round_trips "$tmp/r8" -L 11 -w 12 -b 4096 -r 3 &
+    wait
+    for d in "$tmp"/r[1-8]; do
+        checks=$((checks + files))
+        [ -e "$d/done" ] || fail "round trips in $d did not finish"
+        while read -r line; do fail "$line"; done < "$d/log"
     done
 fi
 
