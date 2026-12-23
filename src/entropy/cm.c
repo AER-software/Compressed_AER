@@ -715,6 +715,13 @@ INL uint32_t code_byte(aer_cm *z, regs *r, coder *cd, const uint8_t *base, uint3
             y = 1;
             __asm__ volatile("" : "+r"(y));              /* keep this a branch: the next bit then starts without waiting for sf */
         }
+        if (b == 7) {                    /* slots of the next byte, should this one end as expected */
+            regs n = *r;
+            uint32_t hn[MAXC];
+            push(t, &n, (c0 << 1 | y) & 255, pos + z->bias + 1);
+            contexts(&n, z->bias, base, lo, pos, ctxs, hn);
+            UNROLL for (int i = 0; i < nc; i++) __builtin_prefetch(ht + (size_t)((hn[i] >> 10) & mask) * 64);
+        }
         if (more) gather(z, row, 2 * node + y, nc, next);
         if (dec) {
             if (__builtin_expect(dec_bit(cd, p) != y, 0)) {

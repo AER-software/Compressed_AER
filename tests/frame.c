@@ -141,6 +141,34 @@ static void failures(int level, unsigned step) {
     CHECK(aer_encode(y, sizeof y, &z, x, 8, &bad) == AER_E_PARAM);
 }
 
+/* Once the decode budget is overspent, later RESET blocks must not get a stronger model than the first. */
+static void planner(void) {
+    enum { N = 6 << 20, BLOCK = 1 << 20 };
+    static const char hex[] = "0123456789abcdef";
+    uint8_t *a = malloc(N), *b = malloc(N + 4096);
+    aer_params p;
+    aer_block_info f;
+    aer_frame_info h;
+    size_t z;
+    CHECK(a && b);
+    for (int i = 0; i < N; i++) a[i] = (uint8_t)hex[rnd() & 15];   /* no matches: every byte is mixed */
+    aer_params_init(&p);
+    p.block_size = BLOCK;
+    p.reset_blocks = 1;
+    CHECK(aer_encode(b, N + 4096, &z, a, N, &p) == AER_OK);
+    CHECK(aer_read_frame_info(b, z, &h) == AER_OK);
+    unsigned model = 3;
+    for (size_t i = h.header_size;; i += f.header_size + f.payload_len) {
+        CHECK(aer_read_block_info(b + i, z - i, &f) == AER_OK && f.type == 3 && f.reset);
+        CHECK((unsigned)b[i + f.header_size] >> 4 <= model);
+        model = b[i + f.header_size] >> 4;
+        if (f.last) break;
+    }
+    CHECK(model == 0);
+    free(a);
+    free(b);
+}
+
 static int live, countdown;
 static void *t_alloc(void *o, size_t n) {
     (void)o;
@@ -182,6 +210,7 @@ int main(void) {
     round_trips();
     failures(9, 1);
     failures(10, 11);
+    planner();
     allocators(9);
     allocators(10);
     printf("frame: %lu checks passed\n", checks);
