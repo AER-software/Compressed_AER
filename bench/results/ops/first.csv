@@ -1,3 +1,4 @@
 file,codec,first_byte_s,total_wall_s,cpu_s,bytes
 caddy.tar,aerc-1,0.0103,0.1044,0.0812,21196800
 caddy.tar,aerc-9,0.0062,0.0421,0.0319,21196800
+caddy.tar,aerc-10,6.0749,6.7955,5.6229,21196800
