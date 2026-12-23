@@ -1,0 +1,8 @@
+# Rivals missing from bench/codecs.txt: LZMA1 with lc=8 (xz cannot), a match stage in front of a mixer, small zpaq models.
+7z-lzma-lc8|1|{b}/7zz a -t7z -m0=lzma:d=64m:fb=273:lc=8:lp=0:pb=0:mc=10000 -mmt=1 -mf=off -mhc=off -mtm=off -mtr=off -bd -y {o} {i}|{b}/7zz e -so -mmt=1 -bd {i} >
+kanzi-lzx-tpaq|1|{b}/kanzi -c -i {i} -o {o} -f -j 1 -v 0 -t TEXT+UTF+LZX -e TPAQ -b 32m|{b}/kanzi -d -i {i} -o {o} -f -j 1 -v 0
+kanzi-lzx-cm|1|{b}/kanzi -c -i {i} -o {o} -f -j 1 -v 0 -t TEXT+UTF+LZX -e CM -b 32m|{b}/kanzi -d -i {i} -o {o} -f -j 1 -v 0
+kanzi-lzp-tpaq|1|{b}/kanzi -c -i {i} -o {o} -f -j 1 -v 0 -t TEXT+UTF+LZP -e TPAQ -b 32m|{b}/kanzi -d -i {i} -o {o} -f -j 1 -v 0
+kanzi-rolzx-tpaq|1|{b}/kanzi -c -i {i} -o {o} -f -j 1 -v 0 -t TEXT+UTF+ROLZX -e TPAQ -b 32m|{b}/kanzi -d -i {i} -o {o} -f -j 1 -v 0
+zpaq-lz-cm|1|{b}/zpaq a {o} {i} -m x6.3ci1,1,1,1,2am -t1 -noattributes|{b}/zpaq x {i} {f} -to {o} -t1 -f
+bsc-b64-e2-m3|1|{b}/bsc e {i} {o} -b64 -m3 -e2|{b}/bsc d {i} {o}
