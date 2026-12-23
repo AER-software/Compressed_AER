@@ -4,7 +4,4 @@
 - Queue: `audit/runq.sh scratch/i/q`, jobs are q/jobs/*.sh, results q/logs/summary.
 - Never open scratch/SEALED_HOLDOUT, nor scratch/b/dl-holdout (seen by name only).
 ## Findings so far
-- aer.c:268 cycles - spent wraps after overspending: strongest model chosen after a RAW block or with -r. CONFIRMED (scratch/i/plan/mix12).
-- spent also counts blocks stored RAW (decoder pays nothing).
-- aer_dec_finish TRUNCATED is not sticky (aer.h says errors are).
-- bench/smoke.sh is missing: `make bench-smoke` fails.
+- Findings are in audit/PHASE1.md (draft until the queue in scratch/i/q is empty; @@..@@ marks open parts).
