@@ -68,3 +68,16 @@ Any later change is appended here with date and reason, before the holdout is op
 - 2026-12-23, holdout unopened: two limits of the seal, found by the auditor. (1) manifests/holdout.csv names no projects, so an outsider can check only
   that no hash is shared with another split, not that no project is. (2) The holdout downloads were left in `scratch/b/dl-holdout`, outside the sealed
   directory. The lead removed all access rights (`chmod 000`) without listing or reading it. Nobody reported opening it, which cannot be proven.
+
+## Final evaluation, fixed before the freeze and before any unsealing (2026-12-23)
+
+1. Primary candidate: `aerc pack` at its default level 10, built from the tag `rc1` with `make release` and Apple clang. Secondary, never the headline: levels 11, 9 and 1.
+   Baseline: `xz -T1 --lzma2=preset=9e,lc=4,pb=0,dict=64MiB,nice=273`, unchanged from val. Near miss quoted beside it: kanzi TEXT+UTF+LZP/TPAQ with 32 MiB blocks (over the RAM limit).
+2. The auditor alone sets `BENCH_UNSEAL_HOLDOUT` and runs all of these once with `bench/run.sh`, one job at a time, all other workers stopped.
+   The files of the holdout, concatenated in manifest order, are the solid set; it is made and measured in the same session.
+3. Primary number: total complete bytes of level 10 against the baseline on the holdout files, with the bootstrap interval of `bench/agg.c`. Target: at least 3% smaller.
+4. Eligibility: rules 1-5 above. Decode CPU is repeated 7 times per codec on the per-file set and on the solid set, codecs alternating; the median of the 7 sums counts, and
+   all 7 are published with the load average. Bytes are exact and are not repeated. No other repeats.
+5. Whatever comes out is reported. Any later change of codec, planner or format makes this holdout a used one; new claims then need new data.
+6. TARGET MET: the primary number is at least 3% smaller, the whole interval is below 0, and the candidate is eligible on both sets. TARGET MISSED: otherwise, if every run is valid.
+   INSUFFICIENT EVIDENCE: a run is invalid, for example a round-trip failure of the baseline.
