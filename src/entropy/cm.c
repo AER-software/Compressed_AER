@@ -625,6 +625,12 @@ INL void contexts(const regs *r, uint32_t q, uint32_t bias, const uint8_t *base,
     }
 }
 
+/* Rows of the hashed flag predictors for the predicted byte q; o: byte at the field pointer, 256 = none */
+INL void flag_rows(const regs *r, uint32_t q, uint32_t o, uint32_t *row)
+{
+    const uint32_t v[NFX] = {r->c4 << 16, r->word, r->c4, r->punct, r->c4 << 8, o | (r->col < 255 ? r->col : 255) << 9 | r->cmp << 20};
+    UNROLL for (int i = 0; i < NFX; i++) row[i] = (v[i] * 0x2C1B3C6Du + q * 0x297A2D39u) >> (32 - FXBITS);
+}
 INL uint32_t len_bucket(uint32_t n)      /* 0..31 */
 {
     if (n < 16) return n;
@@ -730,12 +736,19 @@ INL uint32_t code_byte(aer_cm *z, regs *r, coder *cd, const uint8_t *base, uint3
             y = 1;
             __asm__ volatile("" : "+r"(y));              /* keep this a branch: the next bit then starts without waiting for sf */
         }
-        if (b == 7) {                    /* slots of the next byte, should this one end as expected; only a hint, so stale bytes at pos do no harm */
+        if (b == 7) {                    /* match entries, flag rows and slots of the next byte, should this one end as expected; only a hint, so stale bytes at pos do no harm */
             regs n = *r;
             const uint32_t nq = r->mptr - z->bias + 1, qn = expb >= 0 && nq < pos ? base[nq] : 256;
             uint32_t hn[MAXC];
             push(z, &n, (c0 << 1 | y) & 255, pos + z->bias + 1, base, lo);
             contexts(&n, qn, z->bias, base, lo, pos, ctxs, hn);
+            __builtin_prefetch(&z->ms[n.hs >> (32 - z->mm_bits)], 1);
+            __builtin_prefetch(&z->ml[n.hl >> (32 - z->mm_bits)], 1);
+            if (qn < 256) {
+                uint32_t row7[NFX];
+                flag_rows(&n, qn, n.fptr ? base[n.fptr - z->bias] : 256, row7);
+                UNROLL for (int i = 0; i < NFX; i++) __builtin_prefetch(&z->fx[i][row7[i]], 1);
+            }
             UNROLL for (int i = 0; i < nc; i++) __builtin_prefetch(ht + (size_t)((hn[i] >> 10) & mask) * 64);
         }
         if (more) gather(z, row, 2 * node + y, nc, next);
@@ -868,12 +881,12 @@ INL void run(aer_cm *z, coder *cd, const uint8_t *base, uint8_t *out, uint32_t l
             counter_up(t, f, (int)hit);
             if (hit) { c = q; nflag++; }
         } else if (q >= 0) {
-            const uint32_t e = (uint32_t)q * 0x297A2D39u, v[NFX] = {r.c4 << 16, r.word, r.c4, r.punct, r.c4 << 8,
-                                                                   o | (r.col < 255 ? r.col : 255) << 9 | r.cmp << 20};
+            uint32_t fr[NFX];
+            flag_rows(&r, (uint32_t)q, o, fr);
             uint64_t xw[2] = {0, 0};
             fp[0] = &z->f0[r.miss << 5 | lb];
             fp[1] = &z->f1[lb << 8 | (uint32_t)q];
-            UNROLL for (int i = 0; i < NFX; i++) fp[2 + i] = &z->fx[i][(v[i] * 0x2C1B3C6Du + e) >> (32 - FXBITS)];
+            UNROLL for (int i = 0; i < NFX; i++) fp[2 + i] = &z->fx[i][fr[i]];
             UNROLL for (int i = 0; i < NFLAG; i++) xw[i / 4] |= lane(stretch(t, *fp[i]), i % 4);
             x = v_join(xw[0], xw[1]);
             sf = v_dot(x, v_load(fw));
