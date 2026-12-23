@@ -310,6 +310,7 @@ static const uint8_t cm_model[4][1 + CM_CONTEXTS] = {     /* N, then the context
     { 12, 0, 1, 3, 4, 6, 7, 8, 9, 10, 12, 13, 17 },
     { 20, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 13, 14, 15, 16, 17, 18, 19, 20 },
 };
+static const uint8_t cm_fixed[CM_NUMBERS] = { [0] = 1, [1] = 1, [2] = 1, [6] = 1, [7] = 1 };   /* state maps */
 static const int32_t cm_weight[5] = { 3700, 6000, 1400, 3700, 2000 };   /* contexts, then N .. N+3 */
 static const uint8_t cm_run_limit[6] = { 40, 24, 9, 6, 5, 5 };
 static const uint32_t G = 0x2F0B4C47u, H1 = 0x2C1B3C6Du, H2 = 0x297A2D39u, H3 = 0x9E3779B1u;
@@ -746,9 +747,11 @@ static uint8_t cm_mixed_byte(cm *m, uint32_t R, uint32_t Q, int32_t X)
         }
         shift(&map[i + (f >> 6)], y, 6);
         for (unsigned j = 0; j < N; j++) {
-            uint16_t updated = (uint16_t)P[j];
-            shift(&updated, y, 7);
-            m->sm[j][s[j]] = updated;
+            if (!cm_fixed[m->contexts[j]]) {
+                uint16_t updated = (uint16_t)P[j];
+                shift(&updated, y, 7);
+                m->sm[j][s[j]] = updated;
+            }
             slot[j][node] = nx[s[j]][y];
         }
         shift(order1, y, 6);
