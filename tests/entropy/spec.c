@@ -235,7 +235,7 @@ static int mixed(int q, u32 R, u32 Q, int X)
         }
         shift(&r2[i + (f >> 6)], y, 6);
         for (int j = 0; j < N; j++) {
-            D.SM[j][sj[j]] = (u16)(Pj[j] + (((y ? 65535 : 0) - Pj[j]) >> 7));
+            if (!(0xc7u >> list[D.M][j] & 1)) D.SM[j][sj[j]] = (u16)(Pj[j] + (((y ? 65535 : 0) - Pj[j]) >> 7));
             slot[j][node] = (uint8_t)nx[sj[j]][y];
         }
         shift(&D.O1[c1 << 8 | c0], y, 6);
