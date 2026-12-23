@@ -218,11 +218,12 @@ static void unique_payload(void) {
     printf("payloads: %ld valid ones of up to 2 bytes, one per bit string\n", valid);
 }
 
-/* Limits of FORMAT.md 6.4 with 24 inputs: 23 of at most 2816 and one of 256. */
+/* Limits of FORMAT.md 6.4 and 6.8 with 24 inputs: 23 of at most 2816 and one of 256. */
 static void limits(void) {
     CHECK((int64_t)(23 * 2816 + 256) * 32768 < INT64_C(1) << 31);
     CHECK((int64_t)24 * 2816 * 32768 >= INT64_C(1) << 31);           /* the constant input must stay small */
-    CHECK((65535 * 15) >> 5 < 32768 && asr(-65535 * 15, 5) >= -32768);
+    CHECK((65535 * 14) >> 5 == 28671 && asr(-65535 * 14, 5) == -28672);
+    CHECK((1 + 3 * 0 + 2) >> 2 == 0 && (4 * 65535 + 2) >> 2 == 65535);   /* final p: 0 occurs, 65536 does not */
     static const int n[] = {0, 1, 2, 30, 1023};
     for (int i = 0; i < 5; i++) {
         const int64_t rec = (1 << 17) / (2 * n[i] + 3);
