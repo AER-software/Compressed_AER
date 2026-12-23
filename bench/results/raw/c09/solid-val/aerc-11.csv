@@ -1,0 +1,2 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+aerc-11,1,val.solid,val,solid,solid-val,107323298,5313843,48.190,37.557,221380608,0,28.040,24.502,195526656,0,1,11.8
