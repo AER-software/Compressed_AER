@@ -48,46 +48,38 @@ static inline unsigned off_class(unsigned lb) { return lb < 8 ? 3 : lb < 19 ? lb
 /* A list of n items is cut in NIB_LANES equal parts, the last one shorter. All lanes take one step in turn. */
 static inline uint32_t lane_size(uint32_t n) { return (n + NIB_LANES - 1) / NIB_LANES; }
 
-typedef struct { unsigned pm, pk; } seq_ctx;
-static inline __attribute__((always_inline)) void seq_step(const int mode, const unsigned j, models *m, nib_coder *k, seq_ctx *c, uint8_t *q) {
-    unsigned lc = nib_code(k, mode, j, &m->len[c->pk][c->pm], &m->len2[c->pm], q[0]), any = lc > 0;
-    unsigned o = nib_code(k, mode, j, &m->off[any][c->pk][any ? lc > 2 : c->pm > 5], &m->off2[c->pm], q[1]);
-    unsigned mc = nib_code(k, mode, j, &m->ml[ml_ctx[o]][lc], &m->ml2[any][c->pm], q[2]);
-    if (mode != NIB_ENC) q[0] = (uint8_t)lc, q[1] = (uint8_t)o, q[2] = (uint8_t)mc;
-    c->pm = mc;
-    c->pk = o < 3 ? o : 3;
+/* One step of all lanes. Every lane codes its first symbol before any lane codes its second one: addresses of the second symbols depend on
+   the first ones, and a processor holds back later loads until the addresses of earlier stores are known. `n`: lanes that have an item. */
+typedef struct { unsigned pm[NIB_LANES], pk[NIB_LANES]; } seq_ctx;
+#define LANES(j) _Pragma("clang loop unroll(full)") for (unsigned j = 0; j < NIB_LANES; j++) if (j < n)
+static inline __attribute__((always_inline)) void seq_step(const int mode, const unsigned n, models *m, nib_coder *k, seq_ctx *c, uint8_t *cls, uint32_t w) {
+    uint8_t *q[NIB_LANES];
+    unsigned lc[NIB_LANES], o[NIB_LANES], mc[NIB_LANES];
+    LANES(j) q[j] = cls + 3 * (size_t)w * j;
+    LANES(j) lc[j] = nib_code(k, mode, j, &m->len[c->pk[j]][c->pm[j]], &m->len2[c->pm[j]], q[j][0]);
+    LANES(j) o[j] = nib_code(k, mode, j, &m->off[lc[j] > 0][c->pk[j]][lc[j] ? lc[j] > 2 : c->pm[j] > 5], &m->off2[c->pm[j]], q[j][1]);
+    LANES(j) mc[j] = nib_code(k, mode, j, &m->ml[ml_ctx[o[j]]][lc[j]], &m->ml2[lc[j] > 0][c->pm[j]], q[j][2]);
+    LANES(j) {
+        if (mode != NIB_ENC) q[j][0] = (uint8_t)lc[j], q[j][1] = (uint8_t)o[j], q[j][2] = (uint8_t)mc[j];
+        c->pm[j] = mc[j];
+        c->pk[j] = o[j] < 3 ? o[j] : 3;
+    }
+}
+/* The list has w rows; lane j holds items j * w and up. Lanes that have an item in row i: those with j * w + i < n. */
+static inline unsigned lanes_in(uint32_t n, uint32_t w, uint32_t i) {
+    unsigned j = 0;
+    while (j < NIB_LANES && (uint64_t)j * w + i < n) j++;
+    return j;
 }
 /* cls: length class, offset class and match class of every sequence. */
 static inline __attribute__((always_inline)) void walk_classes(const int mode, models *m, nib_coder *shared, uint8_t *cls, uint32_t n) {
     nib_coder local = *shared, *k = &local;     /* a local copy stays in registers */
-    uint32_t w = lane_size(n), full = n / NIB_LANES;    /* rows in which every lane has an item */
-    seq_ctx c[NIB_LANES] = {{0, 3}, {0, 3}, {0, 3}, {0, 3}};
-    if (n > 3 * w) full = n - 3 * w; else full = 0;
-    uint32_t i = 0;
+    uint32_t w = lane_size(n), i = 0, full = n > (NIB_LANES - 1) * w ? n - (NIB_LANES - 1) * w : 0;
+    seq_ctx c = {{0}, {0}};
+    for (unsigned j = 0; j < NIB_LANES; j++) c.pk[j] = 3;
     if (mode == NIB_SAFE)
-        for (; i < full && nib_plenty(k, 12); i++) {
-            seq_step(NIB_FAST, 0, m, k, &c[0], cls + 3 * i);
-            seq_step(NIB_FAST, 1, m, k, &c[1], cls + 3 * (w + i));
-            seq_step(NIB_FAST, 2, m, k, &c[2], cls + 3 * (2 * w + i));
-            seq_step(NIB_FAST, 3, m, k, &c[3], cls + 3 * (3 * w + i));
-        }
-    for (; i < full; i++) {
-        seq_step(mode, 0, m, k, &c[0], cls + 3 * i);
-        seq_step(mode, 1, m, k, &c[1], cls + 3 * (w + i));
-        seq_step(mode, 2, m, k, &c[2], cls + 3 * (2 * w + i));
-        seq_step(mode, 3, m, k, &c[3], cls + 3 * (3 * w + i));
-    }
-    for (i = full; i < w; i++)
-        for (unsigned j = 0; j < NIB_LANES; j++)
-            if ((uint64_t)j * w + i < n) {              /* constant lanes keep nib_code cheap */
-                uint8_t *q = cls + 3 * ((size_t)j * w + i);
-                switch (j) {
-                case 0: seq_step(mode, 0, m, k, &c[0], q); break;
-                case 1: seq_step(mode, 1, m, k, &c[1], q); break;
-                case 2: seq_step(mode, 2, m, k, &c[2], q); break;
-                default: seq_step(mode, 3, m, k, &c[3], q);
-                }
-            }
+        for (; i < full && nib_plenty(k, 3 * NIB_LANES); i++) seq_step(NIB_FAST, NIB_LANES, m, k, &c, cls + 3 * i, w);
+    for (; i < w; i++) seq_step(mode, lanes_in(n, w, i), m, k, &c, cls + 3 * i, w);
     *shared = local;
 }
 
@@ -156,42 +148,28 @@ static void lit_info(const lza_tokens *t, const uint8_t *cls, uint32_t pos, uint
         first = 4u + 8u * ((cls[2] > 5) + 2u * (cls[1] > 2));
     }
 }
-static inline __attribute__((always_inline)) void lit_step(const int mode, const unsigned j, models *m, nib_coder *k, unsigned *prev, uint8_t *x, unsigned inf) {
-    unsigned at = inf & 3, p = inf & 4 ? 256 + (inf >> 3) : *prev, w = inf & 4 ? 16 : *prev >> 4, c = mode == NIB_ENC ? *x : 0;
-    unsigned h = nib_code(k, mode, j, &m->lit_hi[p], &m->lit_hi2[at][w], c >> 4);
-    unsigned l = nib_code(k, mode, j, &m->lit_lo[p][h], &m->lit_lo2[h][w][at], c & 15);
-    *prev = h << 4 | l;
-    if (mode != NIB_ENC) *x = (uint8_t)*prev;
+static inline __attribute__((always_inline)) void lit_step(const int mode, const unsigned n, models *m, nib_coder *k, unsigned *prev, uint8_t *x, const uint8_t *inf, uint32_t w) {
+    unsigned h[NIB_LANES], p[NIB_LANES], q[NIB_LANES], at[NIB_LANES], l;
+    LANES(j) {
+        unsigned f = inf[(size_t)w * j];
+        at[j] = f & 3;
+        p[j] = f & 4 ? 256 + (f >> 3) : prev[j];
+        q[j] = f & 4 ? 16 : prev[j] >> 4;
+    }
+    LANES(j) h[j] = nib_code(k, mode, j, &m->lit_hi[p[j]], &m->lit_hi2[at[j]][q[j]], x[(size_t)w * j] >> 4);
+    LANES(j) {
+        l = nib_code(k, mode, j, &m->lit_lo[p[j]][h[j]], &m->lit_lo2[h[j]][q[j]][at[j]], x[(size_t)w * j] & 15);
+        prev[j] = h[j] << 4 | l;
+        if (mode != NIB_ENC) x[(size_t)w * j] = (uint8_t)prev[j];
+    }
 }
 static inline __attribute__((always_inline)) void walk_lits(const int mode, models *m, nib_coder *shared, uint8_t *x, const uint8_t *inf, uint32_t n) {
     nib_coder local = *shared, *k = &local;
-    uint32_t w = lane_size(n), full = n > 3 * w ? n - 3 * w : 0;
+    uint32_t w = lane_size(n), i = 0, full = n > (NIB_LANES - 1) * w ? n - (NIB_LANES - 1) * w : 0;
     unsigned c[NIB_LANES] = {0};
-    uint32_t i = 0;
     if (mode == NIB_SAFE)
-        for (; i < full && nib_plenty(k, 8); i++) {
-            lit_step(NIB_FAST, 0, m, k, &c[0], x + i, inf[i]);
-            lit_step(NIB_FAST, 1, m, k, &c[1], x + w + i, inf[w + i]);
-            lit_step(NIB_FAST, 2, m, k, &c[2], x + 2 * w + i, inf[2 * w + i]);
-            lit_step(NIB_FAST, 3, m, k, &c[3], x + 3 * w + i, inf[3 * w + i]);
-        }
-    for (; i < full; i++) {
-        lit_step(mode, 0, m, k, &c[0], x + i, inf[i]);
-        lit_step(mode, 1, m, k, &c[1], x + w + i, inf[w + i]);
-        lit_step(mode, 2, m, k, &c[2], x + 2 * w + i, inf[2 * w + i]);
-        lit_step(mode, 3, m, k, &c[3], x + 3 * w + i, inf[3 * w + i]);
-    }
-    for (i = full; i < w; i++)
-        for (unsigned j = 0; j < NIB_LANES; j++) {
-            size_t at = (size_t)j * w + i;
-            if (at >= n) break;
-            switch (j) {
-            case 0: lit_step(mode, 0, m, k, &c[0], x + at, inf[at]); break;
-            case 1: lit_step(mode, 1, m, k, &c[1], x + at, inf[at]); break;
-            case 2: lit_step(mode, 2, m, k, &c[2], x + at, inf[at]); break;
-            default: lit_step(mode, 3, m, k, &c[3], x + at, inf[at]);
-            }
-        }
+        for (; i < full && nib_plenty(k, 2 * NIB_LANES); i++) lit_step(NIB_FAST, NIB_LANES, m, k, c, x + i, inf + i, w);
+    for (; i < w; i++) lit_step(mode, lanes_in(n, w, i), m, k, c, x + i, inf + i, w);
     *shared = local;
 }
 
