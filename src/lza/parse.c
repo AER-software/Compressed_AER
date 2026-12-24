@@ -51,12 +51,14 @@ static inline uint32_t match_len(const uint8_t *a, const uint8_t *b, const uint8
 typedef struct { uint32_t len, dist; } cand;
 
 /* Near search: chains over 4 bytes in the last NEAR bytes, private to a parser, so that they stay in its cache. */
-enum { NEAR = 1 << 19, NEAR_LOG = 16 };
-typedef struct { uint32_t head[1 << NEAR_LOG], prev[NEAR]; } near_index;
+enum { NEAR = 1 << 19, NEAR_LOG = 16, NEAR3 = 1 << 16, LOG3 = 14 };
+typedef struct { uint32_t head[1 << NEAR_LOG], prev[NEAR], head3[1 << LOG3]; } near_index;
+static inline uint32_t h3(const uint8_t *p) { return (rd32(p) << 8) * 506832829u >> (32 - LOG3); }
 static inline void near_add(near_index *q, const uint8_t *x, uint32_t i) {
     uint32_t h = h4(x + i, NEAR_LOG);
     q->prev[i % NEAR] = q->head[h];
     q->head[h] = i;
+    q->head3[h3(x + i)] = i;
 }
 
 static inline unsigned add_cand(cand *c, unsigned k, uint32_t len, uint32_t dist) {
@@ -70,6 +72,8 @@ static unsigned search(const lza_index *z, const near_index *q, uint32_t i, uint
     if (i + 8 >= z->n || end - i < 4) return 0;
     uint32_t best = 3, p = q->head[h4(x + i, NEAR_LOG)];
     unsigned k = 0;
+    uint32_t p3 = q->head3[h3(x + i)];
+    if (p3 < i && i - p3 < NEAR3 && !((rd32(x + p3) ^ rd32(x + i)) << 8)) k = add_cand(c, k, 3, i - p3);
     for (; near && p < i && i - p < NEAR; near--, p = q->prev[p % NEAR]) {
         if (x[p + best] != x[i + best] || rd32(x + p) != rd32(x + i)) continue;
         uint32_t l = match_len(x + i, x + p, e);
@@ -339,6 +343,7 @@ static double lit_bits(const uint8_t *lit, uint32_t n) {
 void lza_parse(struct lza_parser *p, const lza_index *z, uint32_t start, uint32_t raw, unsigned near, unsigned far, unsigned passes, lza_tokens *t) {
     uint32_t end = start + raw, k = 0, last = z->n < 8 ? 0 : z->n - 8;
     memset(p->q.head, 255, sizeof p->q.head);
+    memset(p->q.head3, 255, sizeof p->q.head3);
     for (uint32_t i = start > NEAR ? start - NEAR : 0; i < start && i < last; i++) near_add(&p->q, z->x, i);
     for (uint32_t i = 0; i < raw; i++) {
         p->at[i] = k;
