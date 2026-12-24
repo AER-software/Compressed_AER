@@ -93,3 +93,25 @@ fetch() {
   if [ "$max" = 0 ]; then cp "$d/raw" "$OUT/$n.part"; else awk 'NR>1{print p}{p=$0}' "$d/raw" > "$OUT/$n.part"; fi
   finish "$n" "$fam" "$proj" "$ref" "$lic" "$*" "fetch $n max=$max"
 }
+
+# For the sealed sets; CUT: most bytes of an item.
+# get NAME FAMILY PROJECT LICENCE HOW URL    HOW: raw, gz, bz2, or zip (contents joined as one tar in archive order, extracted into a new directory)
+get() {
+  local n=$1 how=$5 u=$6 d="$DL/$1"; have "$n" && return 0
+  mkdir -p "$d"; [ -s "$d/raw" ] || curl -sSfL --retry 3 -m 900 $([ $how = bz2 ] && echo -r 0-19999999) -o "$d/raw" "$u" || { echo "FAIL $n" >&2; rm -f "$d/raw"; return 1; }
+  case $how in      # of a bz2 dump only the first 20 MB are fetched, more than the cut needs
+    raw) head -c $CUT "$d/raw" ;;
+    gz) gzip -dc "$d/raw" 2>/dev/null | head -c $CUT ;;
+    bz2) bzip2 -dc "$d/raw" 2>/dev/null | head -c $CUT ;;
+    zip) bsdtar --format ustar --uid 0 --gid 0 --uname root --gname root -cf - "@$d/raw" 2>/dev/null | head -c $CUT ;;
+    bmp) sips -s format bmp "$d/raw" --out "$d/x.bmp" > /dev/null && cat "$d/x.bmp" ;;
+  esac > "$OUT/$n.part"
+  finish "$n" "$2" "$3" "sha256 of the download $(shasum -a 256 "$d/raw" | cut -d' ' -f1)" "$4" "$u" "get $n $how cut=$CUT"
+}
+pypi() { # NAME FAMILY PROJECT VERSION FILE_PATTERN LICENCE
+  local u; u=$(curl -sSf "https://pypi.org/pypi/$3/$4/json" | jq -r --arg p "$5" '[.urls[]|select(.filename|test($p))|.url][0]')
+  get "$1" "$2" "pypi/$3 $4" "$6" zip "$u"
+}
+# snap knows no cut: take the first CUT bytes afterwards
+cutsnap() { have "$1" && return 0; snap "$@" || return 1; head -c $CUT "$OUT/$1" > "$OUT/$1.part"
+  finish "$1" "$2" "$3" "$5, first $CUT bytes" "$4" "https://github.com/$3" "cutsnap $*"; }

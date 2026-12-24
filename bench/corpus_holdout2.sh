@@ -5,27 +5,6 @@
 H=$(cd "$(dirname "$0")" && pwd); SCRATCH=${SCRATCH:-/Users/bene/Compressed_AER/scratch/b}
 SPLIT=holdout2 OUT=$SCRATCH/../SEALED_HOLDOUT2/data DL=$SCRATCH/dl/holdout2; mkdir -p "$OUT"; . "$H/corpus_lib.sh"
 CUT=25165824
-
-# get NAME FAMILY PROJECT LICENCE HOW URL    HOW: raw, gz, bz2, or zip (contents joined as one tar in archive order, extracted into a new directory)
-get() {
-  local n=$1 how=$5 u=$6 d="$DL/$1"; have "$n" && return 0
-  mkdir -p "$d"; [ -s "$d/raw" ] || curl -sSfL --retry 3 -m 900 $([ $how = bz2 ] && echo -r 0-19999999) -o "$d/raw" "$u" || { echo "FAIL $n" >&2; rm -f "$d/raw"; return 1; }
-  case $how in      # of a bz2 dump only the first 20 MB are fetched, more than the cut needs
-    raw) head -c $CUT "$d/raw" ;;
-    gz) gzip -dc "$d/raw" 2>/dev/null | head -c $CUT ;;
-    bz2) bzip2 -dc "$d/raw" 2>/dev/null | head -c $CUT ;;
-    zip) bsdtar --format ustar --uid 0 --gid 0 --uname root --gname root -cf - "@$d/raw" 2>/dev/null | head -c $CUT ;;
-    bmp) sips -s format bmp "$d/raw" --out "$d/x.bmp" > /dev/null && cat "$d/x.bmp" ;;
-  esac > "$OUT/$n.part"
-  finish "$n" "$2" "$3" "sha256 of the download $(shasum -a 256 "$d/raw" | cut -d' ' -f1)" "$4" "$u" "get $n $how cut=$CUT"
-}
-pypi() { # NAME FAMILY PROJECT VERSION FILE_PATTERN LICENCE
-  local u; u=$(curl -sSf "https://pypi.org/pypi/$3/$4/json" | jq -r --arg p "$5" '[.urls[]|select(.filename|test($p))|.url][0]')
-  get "$1" "$2" "pypi/$3 $4" "$6" zip "$u"
-}
-# snap knows no cut: take the first 24 MiB afterwards
-cutsnap() { have "$1" && return 0; snap "$@" || return 1; head -c $CUT "$OUT/$1" > "$OUT/$1.part"
-  finish "$1" "$2" "$3" "$5, first $CUT bytes" "$4" "https://github.com/$3" "cutsnap $*"; }
 G=https://raw.githubusercontent.com W=https://dumps.wikimedia.org N=https://ftp.ncbi.nlm.nih.gov/genomes/all
 ( get quijote.txt text-es 'Project Gutenberg 2000' 'public domain' raw https://www.gutenberg.org/cache/epub/2000/pg2000.txt
   get hongloumeng.txt text-zh 'Project Gutenberg 24264' 'public domain' raw https://www.gutenberg.org/cache/epub/24264/pg24264.txt
