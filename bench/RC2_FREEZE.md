@@ -1,7 +1,8 @@
 # RC2 freeze and trial plan
 
-Candidate: tag `rc2-candidate4`. Candidate 3 was judged on holdout2 (audit/RC2.md): C1, C2 and C3 missed. Changes since: LZA blocks are read ahead by lasting threads (src/pack.c, src/aer.c), a new match
-index (src/lza/index.c), a repaired and faster settling parser (src/lza/parse.c), BWT whenever the sample is smaller. The format is the same, and candidate 3 and 4 read each other's files; the bytes of
+Candidate: tag `rc2-candidate5`. Candidate 4 failed step 1 of the audit (audit/RC2-candidate4.md: wrong content at the 64 MiB border of level 10, a defect that candidate 3 has too; frames above the default memory limit; quadratic time
+on chosen content; two small ones); holdout3 was not opened for it. All five are repaired, each but the counters with a test. Candidate 3 was judged on holdout2 (audit/RC2.md): C1, C2 and C3 missed. Changes since: LZA blocks are read ahead by lasting threads (src/pack.c, src/aer.c), a new match
+index (src/lza/index.c), a repaired and faster settling parser (src/lza/parse.c), BWT whenever the sample is smaller. The format is the same, and candidates 3 to 5 read each other's files; the bytes of
 level 12, and of level 10 where it uses LZA blocks, differ. After the tag nothing in src, include, reference, tests, Makefile or FORMAT.md changes; if something must, holdout3 is lost.
 
 Expected, written before the trial: C1 met on both corpora (-2.8% on general; on holdout3 between -5% and 0%); **C2 missed**, by 30 to 80%; **C3 missed**, by a factor of 1.8 to 2.5; C4 and C5 as before.

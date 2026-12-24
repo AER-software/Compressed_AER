@@ -37,3 +37,4 @@
 | 33 | 2026-12-24 | The match finder of LZA is an index sorted by content (74 bytes), not hash chains. | R33, R36: denser than exhaustive chains at a fraction of their time. It costs encoding time, so C2 moves away while C1 gets a margin. |
 | 34 | 2026-12-24 | Parser prices settle on an eighth of a block before the whole is parsed. | R35, R39: the first literal of a run was never charged for its length; after the repair passes converge, and early ones need little data. |
 | 35 | 2026-12-24 | The margin on C1 is kept, not spent on decoding speed. | With BWT blocks on the cheapest files only, decoding would still miss C3 and encoding would get slower. |
+| 36 | 2026-12-25 | Candidate 4 was withdrawn before holdout3 was opened. | The audit found wrong content at level 10 above 64 MiB, present since candidate 3. Fixed: such a block never codes differences. |
