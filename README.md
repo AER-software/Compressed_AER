@@ -21,13 +21,13 @@ tar cf - project | ./build/aerc pack > project.tar.aer
 
 | Level | Use | Decode |
 |---|---|---|
-| 12 | uses all cores (`-T` limits them, the bytes stay the same); on general files slightly smaller than `xz -9e`; needs about 1.3 GB of RAM to encode, 0.2 GB to decode | about 220 MB/s on ten cores, about 60 MB/s on one |
+| 12 | uses all cores (`-T` limits them, the bytes stay the same); sizes near `xz -9e`: 0.8% smaller on Silesia, enwik8 and Canterbury, 1.3% larger on the sealed mixed set; encodes much faster than xz but slower than `gzip -6`; about 1.2 GiB of RAM to encode, 0.2 GiB to decode | about 120 to 170 MB/s on ten busy cores, 60 to 90 per CPU second |
 | 10 (default) | smallest files that still decode within 10 s of CPU per 100 MiB on developer data (logs, sources, patches, JSON; not general text or binaries); 256 MiB of RAM to decode, 0.4 GiB to encode | about 10 MiB/s |
 | 11 | smaller still, about twice the decode time | about 5 MiB/s |
 | 9 | near `zstd -19` in size | hundreds of MiB/s |
 | 1 | live streams | 685 MiB/s |
 
-On general files (Silesia, enwik8, Canterbury) level 10 of rc1 needed 2.6 times the limit; rc2 meets it there (31.0 s of 36.0) by using other block types for such files, and needs up to 0.6 GiB to encode. The decode limit of level 10 holds for a set of files together, on an M2 Pro at moderate load; single files may need more, and a busy machine takes longer.
+On general files (Silesia, enwik8, Canterbury) level 10 of rc1 needed 2.6 times the limit; rc2 needs 31 s of the 36 s allowed on a calm machine, and up to 58 s when other programs crowd it. Encoding takes up to 0.7 GiB on one thread and 1.2 GiB on ten. The decode limit of level 10 holds for a set of files together, on an M2 Pro at moderate load; single files may need more, and a busy machine takes longer.
 `unpack` and `test` refuse more than 4 GiB of output unless told otherwise, for example `-m 100000000000`; `pack` does not warn about it.
 
 Level 10 is for storage. If a file is restored often or over a fast link, xz, zstd or level 9 give it back sooner (bench/OPERATIONS.md).
@@ -42,7 +42,7 @@ Experimental: the format may still change, so do not keep the only copy of anyth
 
 | | |
 |---|---|
-| Result and decision | DECISION.md, bench/results/, bench/plots/ |
+| Result and decision | rc1: DECISION.md, bench/plots/; rc2: bench/results/rc2.md, audit/RC2.md, research/rc2/ |
 | Statistics, regret, scaling | research/accounting/README.md |
 | Format, proofs, design decisions | FORMAT.md, proofs/, DECISIONS.md |
 | Rules and data | bench/PROTOCOL.md, manifests/, references.csv |

@@ -21,7 +21,7 @@ Candidate: tag `rc2-candidate3`. Criteria: bench/RC2_PROTOCOL.md. Verdicts: audi
 | gzip -6 | 99,191,305 | +39.7% |
 | libaec, 8 bit | 290,233,064 | |
 
-OpenZL and libaec are made for typed data, not for this use; for that see below. Every aerc file came back exactly.
+OpenZL and libaec are made for typed data, not for this use; for that see below. Every aerc file came back exactly. Level 10 needs 72 s of CPU to decode this set; it is a format for storage.
 Level 12 loses most on northwind.db (+23.8% against xz -9e), openblas.tar (+27.3%) and countries.geojson (+18.4%), where LZA blocks are chosen; it wins on text, tables and climate data.
 
 ## Time: five alternating runs, sums of medians, load 11 to 18
@@ -39,7 +39,24 @@ Level 12 loses most on northwind.db (+23.8% against xz -9e), openblas.tar (+27.3
 | | libdeflate -6 | 3.94 | 3.35 | 0.604 | 0.480 | 35 / 35 |
 | | Deflate-6 on all cores | 1.42 | 4.44 | 0.354 | 0.586 | 38 / 35 |
 
-A session of the developer (R15, load 10-13) had encoding level with gzip -6 (9.91 s against 9.67). The auditor's session does not confirm it: with other programs taking the cores, a codec on ten threads suffers more than one on a single thread.
+The owner's programs took about six cores during these runs. When they had stopped, the developer repeated general with the same build (five alternating runs, load 7 to 12, raw rows in raw/rc2/quiet-general):
+
+| codec | encode wall | encode CPU | decode wall | decode CPU |
+|---|--:|--:|--:|--:|
+| aerc 12 | 9.96 s | 28.22 | 1.312 s | 5.103 |
+| gzip -6 | 9.88 | 8.88 | 0.602 | 0.492 |
+| Deflate-6 on all cores | 0.87 | 3.92 | 0.224 | 0.542 |
+
+So encoding is level with gzip -6 on general at best ("not separable"), never faster by a margin; decoding is 2.2 to 3.8 times slower.
+
+## Level 10 on general: decode CPU, limit 36.0 s
+
+| who | load | seconds |
+|---|---|---|
+| auditor, 19 readings | 9 to 20 | 34.1, and eighteen between 42.1 and 58.2 |
+| developer afterwards, five runs in a row, all shown | 4.6 to 6.7 | 30.3 30.6 30.8 30.8 30.9 |
+
+RC1 needed 92.6 s. The limit holds on a calm machine and not on a crowded one.
 
 ## Typed data (R19): mr, sao, x-ray and the 32-bit radar file of CCSDS 121
 

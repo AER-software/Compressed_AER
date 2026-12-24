@@ -1,0 +1,13 @@
+round 1 harness: 24 files 67195170 bytes bad 0 decode cpu 44.76 s, load to 15.7
+load 12.9 decode cpu 43.64 s, control xz -dc mozilla 0.744 s, ratio 58.7
+round 2 harness: 24 files 67195170 bytes bad 0 decode cpu 52.00 s, load to 16.8
+load 16.8 decode cpu 50.28 s, control xz -dc mozilla 0.807 s, ratio 62.3
+round 3 harness: 24 files 67195170 bytes bad 0 decode cpu 50.82 s, load to 18.0
+load 14.7 decode cpu 50.18 s, control xz -dc mozilla 0.808 s, ratio 62.1
+round 4 harness: 24 files 67195170 bytes bad 0 decode cpu 44.60 s, load to 15.2
+load 12.3 decode cpu 46.45 s, control xz -dc mozilla 0.789 s, ratio 58.8
+round 5 harness: 24 files 67195170 bytes bad 0 decode cpu 45.03 s, load to 13.4
+load 12.7 decode cpu 56.42 s, control xz -dc mozilla 0.840 s, ratio 67.2
+20:11  up 117 days, 23:43, 2 users, load averages: 25.56 17.81 15.86
+
+[exited with code 0]

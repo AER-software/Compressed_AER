@@ -1,5 +1,31 @@
 # STATUS
 
+## RC2 (2026-12-24, tag `rc2-candidate3`): GOAL NOT MET, documented as unresolved
+
+Goal: files smaller than LZMA2 and faster than Deflate-6 both ways, at the same time, keeping RC1's lead on developer data. Independent verdicts: audit/RC2.md. Numbers: bench/results/rc2.md.
+
+| | Criterion | Result |
+|---|---|---|
+| C1 | level 12 smaller than LZMA2 | **missed**: -0.8% on general, **+1.3% on the sealed set** |
+| C2 | level 12 encodes faster than gzip -6 | **missed**: level at best (9.96 s against 9.88, ten threads against one), 52 to 63% slower on a busy machine; 2.1 times the CPU |
+| C3 | level 12 decodes faster than gzip -6 | **missed**: 2.2 to 3.8 times slower; 7 to 9 times the CPU |
+| C4 | level 10 at least 23.6% below xz on developer data | met: 23.62%, and val equal to RC1. Not by level 12 (+17.4%) |
+| C5 | level 10 decodes general within 36.0 s of CPU | met on a calm machine (30.3 to 30.9 s, developer's runs), not on a crowded one (42 to 58 s, auditor); RC1: 92.6 s |
+| C6 | exactness | met within the tests; two defects (refused valid files) found by the audit and fixed before the sealed set was opened |
+| C7 | memory | decode at most 174 MiB; encode up to 1.2 GiB on ten threads |
+| C8 | OpenZL and libaec | measured. OpenZL halves our size on data whose layout it knows |
+
+What RC2 did reach: level 10 is the smallest of 15 codec settings on the sealed mixed set (60,744,417 bytes, 14.5% below LZMA2), and its decoding deficit on general files is gone on a calm machine.
+
+Why the three goals do not meet: every block choice that passes C1 on general costs at least 0.751 s more than the LZA decoder, where gzip takes 0.555 s in all (R23, with its limits). Tried without success: smaller regions (R20),
+free transforms (R22), LZA alone (R18). **Open**: an inverse BWT that is several times faster, or an LZ format about 13% denser at the speed of LZA. holdout2 is used up; a next candidate needs a new one.
+
+Check: `git checkout rc2-candidate3 && make release test test-reference test-math`; `make sanitize`.
+
+---
+
+## RC1
+
 Goal: section 0 of AER_COMPRESSION.md. Codec frozen at tag `rc1`; nothing in src, include, reference, tests or Makefile has changed since.
 
 **Engineering: INCOMPLETE. This is the final checkpoint of the run.** G3 and the ledger rule of section 7 fail for one reason that cannot be repaired: many experiments
@@ -47,9 +73,9 @@ Run on a fresh clone from GitHub at revision 696d35d, 2026-12-24. Later commits 
 - **General files**: level 10 takes 257% of the decode limit there. The archive claim holds for developer data only.
 - G4: an LZ block type for concatenated input is bounded (about 1%), not tested.
 - The spectral test set of the CCSDS report is behind the same login as the vectors; CRISM cubes were used instead.
-- libaec, a public implementation of CCSDS 121, was not built or compared. It is third-party code and needs the same approval as OpenZL.
+- libaec was not built for RC1; RC2 measured it (R19).
 - Restore time and time to first byte were not fully repeated on rc1 (bench/OPERATIONS.md). Level 1 was compared with lz4 and zstd by CPU time, not in a live stream.
-- **OpenZL is unmeasured**: its build was refused by the permission check. It is listed as excluded in references.csv. RAR is excluded for its licence.
+- OpenZL was unmeasured for RC1; RC2 built and measured it (R19). RAR is excluded for its licence.
 - **CCSDS 123 vectors** need a login: no conformance statement.
 - Decode CPU: within the limit in the medians, over it on a heavily loaded machine (bench/PROTOCOL.md, addendum).
 - Shell scripts drive the tests and benchmarks; the logic and measurements are C17.

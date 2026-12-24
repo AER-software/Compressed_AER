@@ -1,0 +1,17 @@
+C5 run 1 load 20.1 decode cpu 53.69 s
+C5 run 2 load 16.7 decode cpu 42.09 s
+C5 run 3 load 14.3 decode cpu 50.48 s
+C5 run 4 load 13.8 decode cpu 50.89 s
+C5 run 5 load 13.9 decode cpu 52.62 s
+C5 run 6 load 11.9 decode cpu 54.54 s
+C5 run 7 load 13.7 decode cpu 58.23 s
+C5 median of sums 52.62, sum of medians 52.07, limit 36.02
+R23 load 22.7
+T1 enwik8 med 4.106 best 3.653 | webster med 1.563 best 1.136 | nci med 1.072 best 0.884 |
+T4 enwik8 med 1.723 best 1.423 | webster med 0.584 best 0.479 | nci med 0.515 best 0.341 |
+T6 enwik8 med 1.638 best 1.095 | webster med 0.611 best 0.408 | nci med 0.366 best 0.293 |
+T8 enwik8 med 1.614 best 1.272 | webster med 0.618 best 0.438 | nci med 0.369 best 0.295 |
+T10 enwik8 med 1.667 best 1.286 | webster med 0.498 best 0.411 | nci med 0.417 best 0.284 |
+best sum 1.787
+
+[exited with code 0]

@@ -154,6 +154,7 @@ int main(int argc, char **argv) {
             struct run r = execute(cenc, in, z), q = {0};
             int ok = 0; q.code = -1;
             if (!r.code && (c = size_of(z)) >= 0) { q = execute(cdec, z, back); ok = !q.code && same(in, back); }
+            for (char *s = proj; *s; s++) if (*s == ',') *s = ';';       /* the rows are not quoted */
             double load[1] = {0}; if (getloadavg(load, 1) < 1) load[0] = -1;
             fprintf(out, "%s,%s,%s,%s,%s,%s,%lld,%lld,%.3f,%.3f,%lld,%d,%.3f,%.3f,%lld,%d,%d,%.1f\n", name, thr, file, proj, fam, split,
                     n, c, r.wall, r.cpu, r.rss, r.code, q.wall, q.cpu, q.rss, q.code, ok, load[0]);
