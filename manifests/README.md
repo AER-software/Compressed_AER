@@ -8,7 +8,8 @@
 | holdout.csv | holdout | 17 | 144,958,380 | sealed; script and provenance live only in the sealed directory |
 | small-train.csv / small-val.csv | same split | 95 / 87 | 17,208,320 / 14,499,840 | `bash bench/corpus_extra.sh` |
 | solid-train.csv / solid-val.csv | same split | 1 / 1 | 79,667,908 / 107,323,298 | same (concatenation) |
-| general.csv | descriptive only | see file | see file | same |
+| general.csv | descriptive only; development data for RC2 | see file | see file | same |
+| holdout2.csv | RC2 holdout | 29 | 336,964,288 | sealed; `bash bench/corpus_holdout2.sh` |
 
 Data root: `/Users/bene/Compressed_AER/scratch/b/corpus/<split>`; holdout: `/Users/bene/Compressed_AER/scratch/SEALED_HOLDOUT/data` (read-only).
 Columns: file, family, split, bytes, sha256, project, ref (tag=commit, dataset revision, or job id), licence, url, command (function call in
@@ -37,3 +38,11 @@ of each file already present in the other splits: `overlap TRAIN... -- VAL...` a
   and addresses as published upstream. No corpus content is committed to this repository.
 - Transcripts in different splits come from different datasets, but agents work on public repositories, so topics can coincide.
 - The mirror used for Canterbury is www.data-compression.info; the original host answered 503 on every attempt.
+
+## holdout2 (RC2)
+
+29 files of 20 kinds: text in Spanish and Chinese, wiki dumps in Greek and Tamil, ELF, PE, Java and WebAssembly binaries, databases, tables, geodata, genome, images, audio,
+floating-point grids, model weights, sources, HTML, logs, a font and a PDF. The list was committed before the download (1288fce); no compressor has read the files. Overlap with train, val and
+general: at most 1.8% (holdout2-overlap.csv). Changes after the list was registered, all before any compression: `climate.nc` had a dead address and was replaced by another
+gridded climate file; the cut of 24 MiB announced for all files was first missing for `openblas.tar`; of the wiki dumps only the first 20 MB are fetched.
+Dumps with "latest" in the address, the HTML standard and files on a main branch change upstream: they can be checked by hash but not always downloaded again.
