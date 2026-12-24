@@ -145,7 +145,7 @@ size_t aer_bwt_encode(const aer_allocator *a, int threads, int strong, const uin
     size_t head = HEAD + 4 * (size_t)(chains - 1) + 4 * (size_t)segs, at = head, r = 0;
     uint32_t *sa = aer_alloc(a, (size_t)n * 4);
     uint8_t *l = NULL;
-    if (cap < head || !sa || !aer_suffix_sort(a, threads, x, n, sa)) goto done;
+    if (cap < head || !sa || !(threads > 5 ? aer_suffix_sort(a, threads, x, n, sa) || aer_induced_sort(a, x, n, sa) : aer_induced_sort(a, x, n, sa))) goto done;
     if (!(l = aer_alloc(a, (size_t)n * 2))) goto done;
     l[k++] = x[n - 1];
     wr32(out, 0);
@@ -195,9 +195,10 @@ done:
 size_t aer_bwt_encode_memory(uint32_t n, int threads) {
     size_t t = threads < 1 ? 1 : (size_t)threads, segs = seg_count(n | 1);
     if (t > segs) t = segs;
-    size_t w = t * (sizeof(seg_work) + SEG * 4 * sizeof(nib_rec) + REST * 4), sort = aer_sort_memory(n), m = bwt_strong_memory();
+    size_t w = t * (sizeof(seg_work) + SEG * 4 * sizeof(nib_rec) + REST * 4), sort = aer_sort_memory(n), ind = aer_induced_sort_memory(n), m = bwt_strong_memory();
     if (w < m) w = m;
     w += (size_t)n * 2;                                 /* after the sort */
+    if (sort < ind) sort = ind;
     sort += (size_t)n * 4;
     if (sort < (size_t)n * 6) sort = (size_t)n * 6;
     return w > sort ? w : sort;
@@ -253,7 +254,9 @@ static void chain_job(void *c, unsigned g, unsigned w) {
 #undef STEP
 }
 
-aer_status aer_bwt_decode(const aer_allocator *a, int threads, const uint8_t *in, size_t len, uint8_t *x, uint32_t raw) {
+/* Parts of the work space, each on a cache line of its own. */
+static void *take(uint8_t **p, size_t n) { void *r = *p; *p += (n + 63) & ~(size_t)63; return r; }
+aer_status aer_bwt_decode(void *mem, int threads, const uint8_t *in, size_t len, uint8_t *x, uint32_t raw) {
     if (raw < BWT_MIN_RAW || raw > BWT_MAX_RAW) return AER_E_CORRUPT;
     uint32_t n = raw & ~1u, chains = chain_count(n), segs = seg_count(n);
     size_t head = HEAD + 4 * (size_t)(chains - 1) + 4 * (size_t)segs, at = head;
@@ -276,24 +279,19 @@ aer_status aer_bwt_decode(const aer_allocator *a, int threads, const uint8_t *in
         at += b.z[j];
     }
     if (!strong && at != len) return AER_E_CORRUPT;
-    aer_status st = AER_E_NOMEM;
     while (n >> b.shift >= 1u << 17) b.shift++;
-    b.out = aer_alloc(a, n);
-    b.w = strong ? aer_alloc(a, bwt_strong_memory()) : aer_alloc(a, t * sizeof *b.w);
-    b.c1 = aer_alloc(a, segs * sizeof *b.c1);
-    b.c2 = aer_alloc(a, segs * sizeof *b.c2);
-    b.two = aer_alloc(a, 65537 * sizeof *b.two);
-    b.fast = aer_alloc(a, ((n >> b.shift) + 1) * sizeof *b.fast);
-    if (!b.out || !b.w || !b.c1 || !b.c2 || !b.two || !b.fast) goto done;
-    if (strong && !bwt_strong_decode(b.w, in + at, len - at, b.out, n)) { st = AER_E_CORRUPT; goto done; }
+    uint8_t *place = mem;
+    b.out = take(&place, n);
+    b.c1 = take(&place, segs * sizeof *b.c1);
+    b.c2 = take(&place, segs * sizeof *b.c2);
+    b.two = take(&place, 65537 * sizeof *b.two);
+    b.fast = take(&place, ((n >> b.shift) + 1) * sizeof *b.fast);
+    b.w = (void *)place;                                    /* needed first, then its place goes to the table */
+    b.next = (void *)place;
+    if (strong && !bwt_strong_decode(b.w, in + at, len - at, b.out, n)) return AER_E_CORRUPT;
     if (!strong) par_for((int)t, segs, dec_job, &b);
-    aer_dealloc(a, b.w);
-    b.w = NULL;
-    st = AER_E_CORRUPT;
-    for (unsigned i = 0; i < t; i++) if (b.bad[i]) goto done;
+    for (unsigned i = 0; i < t; i++) if (b.bad[i]) return AER_E_CORRUPT;
     par_for((int)t, segs, hist_job, &b);
-    st = AER_E_NOMEM;
-    if (!(b.next = aer_alloc(a, ((size_t)n + 1) * 4))) goto done;
     uint32_t sum = 1;                                   /* row 0 is the empty suffix */
     for (unsigned v = 0; v < 256; v++) for (uint32_t j = 0; j < segs; j++) { uint32_t k = b.c1[j][v]; b.c1[j][v] = sum; sum += k; }
     par_for((int)t, segs, count_job, &b);
@@ -313,19 +311,10 @@ aer_status aer_bwt_decode(const aer_allocator *a, int threads, const uint8_t *in
     par_for((int)t, segs, store_job, &b);
     par_for(threads, (chains + GROUP - 1) / GROUP, chain_job, &b);
     if (raw & 1) x[raw - 1] = in[4];
-    st = AER_OK;
-done:
-    aer_dealloc(a, b.next);
-    aer_dealloc(a, b.fast);
-    aer_dealloc(a, b.two);
-    aer_dealloc(a, b.c2);
-    aer_dealloc(a, b.c1);
-    aer_dealloc(a, b.w);
-    aer_dealloc(a, b.out);
-    return st;
+    return AER_OK;
 }
 size_t aer_bwt_decode_memory(uint32_t n, int threads) {
     uint32_t segs = seg_count(n | 1);
     size_t t = threads < 1 ? 1 : (size_t)threads < segs ? (size_t)threads : segs, a = t * sizeof(seg_work) > bwt_strong_memory() ? t * sizeof(seg_work) : bwt_strong_memory(), b = ((size_t)n + 1) * 4;
-    return n + segs * sizeof(uint32_t[65536 + 256]) + 65537 * 4 + ((size_t)1 << 18) + 4 + (a > b ? a : b);
+    return n + segs * sizeof(uint32_t[65536 + 256]) + 65537 * 4 + ((size_t)1 << 18) + 2 + 6 * 64 + (a > b ? a : b);
 }

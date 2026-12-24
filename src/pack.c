@@ -15,7 +15,7 @@ typedef struct {
 } coder;
 typedef struct {
     const aer_allocator *a;
-    int threads, last, near, far, passes;
+    int threads, fresh, last, near, far, passes;
     const uint8_t *x;
     uint32_t n, *first, *latest;        /* per index range */
     unsigned ranges;
@@ -70,7 +70,7 @@ static int make_index(packer *p) {
 }
 
 static void tag(const packer *p, uint8_t *o, unsigned type, uint32_t at, uint32_t raw) {
-    o[0] = (uint8_t)(type | (at ? 0 : TAG_RESET) | (p->last && at + raw == p->n ? TAG_LAST : 0));
+    o[0] = (uint8_t)(type | (!at && p->fresh ? TAG_RESET : 0) | (p->last && at + raw == p->n ? TAG_LAST : 0));
 }
 /* The payload lies at o + GAP; puts the header before it and closes the gap. */
 static size_t finish(const packer *p, uint8_t *o, unsigned type, uint32_t at, uint32_t raw, size_t z) {
@@ -106,13 +106,21 @@ static void lza_job(void *v, unsigned j, unsigned w) {
     p->size[j] = finish(p, o, T_LZA, at, raw, z);
 }
 
-static int bwt_region(packer *p, uint32_t at, uint32_t raw, int strong) {
+static int bwt_region(packer *p, uint32_t at, uint32_t raw, int strong, int threads) {
     uint8_t *o = p->stage + (size_t)(at / R) * (R + GAP);
-    size_t z = aer_bwt_encode(p->a, p->threads, strong, p->x + at, raw, o + GAP, raw - 1);
+    size_t z = aer_bwt_encode(p->a, threads, strong, p->x + at, raw, o + GAP, raw - 1);
     if (!z) return 0;
     for (uint32_t j = at / R; j < (at + raw + R - 1) / R; j++) p->size[j] = 0;
     p->size[at / R] = finish(p, o, T_BWT, at, raw, z);
     return 1;
+}
+
+typedef struct { packer *p; uint8_t *use, *failed; int strong, threads; } region_ctx;
+static void region_job(void *v, unsigned j, unsigned w) {
+    region_ctx *c = v;
+    uint32_t at = j * (uint32_t)PACK_REGION, n = c->p->n;
+    (void)w;
+    if (c->use[j]) c->failed[j] = !bwt_region(c->p, at, n - at < PACK_REGION ? n - at : PACK_REGION, c->strong, c->threads);
 }
 
 /* A sample of the region, coded both ways. */
@@ -126,10 +134,10 @@ static void sample_job(void *v, unsigned j, unsigned w) {
     const uint8_t *x = s->x + at + (raw - k) / 2;
     uint8_t *o = aer_alloc(s->a, k);
     size_t b = o ? aer_bwt_encode(s->a, 1, 0, x, k, o, k - 1) : 0;
-    packer p = {.a = s->a, .threads = 1, .x = x, .n = k, .near = 8, .far = 1, .passes = 1};
+    packer p = {.a = s->a, .threads = 1, .x = x, .n = k, .near = 2, .far = 1, .passes = 1};
     coder c = {0};
     if (b && make_index(&p) && coder_new(&c, s->a)) {
-        lza_parse(c.parser, &p.z, 0, k, 8, 1, 1, &c.t);
+        lza_parse(c.parser, &p.z, 0, k, 2, 1, 1, &c.t);
         size_t z = lza_write(&c.t, 0, k, c.model, c.rec, o, k - 1);
         s->use[j] = !z || b < z - z / 32;
     }
@@ -139,16 +147,16 @@ static void sample_job(void *v, unsigned j, unsigned w) {
 }
 
 static pthread_once_t once = PTHREAD_ONCE_INIT;
-size_t aer_pack(const aer_allocator *a, int threads, int how, int last, const uint8_t *x, uint32_t n, uint8_t **out) {
+size_t aer_pack(const aer_allocator *a, int threads, int how, int first, int last, const uint8_t *x, uint32_t n, uint8_t **out) {
     uint32_t blocks = (n + R - 1) / R, regions = (n + PACK_REGION - 1) / PACK_REGION;
     size_t r = 0;
     pthread_once(&once, lza_parse_init);
     threads = threads < 1 ? 1 : threads > PAR_MAX ? PAR_MAX : threads;
-    packer p = {.a = a, .threads = threads, .last = last, .x = x, .n = n};
+    packer p = {.a = a, .threads = threads, .fresh = first, .last = last, .x = x, .n = n};
     unsigned workers = (unsigned)threads < blocks ? (unsigned)threads : blocks, lza = 0;
-    uint8_t use[PACK_MAX / PACK_REGION] = {0};
-    p.near = how == PACK_FAST ? 8 : 48;
-    p.far = how == PACK_FAST ? 2 : 8;
+    uint8_t use[PACK_MAX / PACK_REGION] = {0}, failed[PACK_MAX / PACK_REGION] = {0};
+    p.near = how == PACK_FAST ? 2 : 48;
+    p.far = how == PACK_FAST ? 1 : 8;
     p.passes = how == PACK_FAST ? 1 : 2;
     p.stage = aer_alloc(a, blocks * (size_t)(R + GAP));
     p.size = aer_alloc(a, blocks * sizeof *p.size);
@@ -158,12 +166,15 @@ size_t aer_pack(const aer_allocator *a, int threads, int how, int last, const ui
         sampler s = {a, x, n, regions, use};
         par_for(threads, regions, sample_job, &s);
     }
-    for (uint32_t j = 0; j < regions; j++) {
-        uint32_t at = j * PACK_REGION, raw = n - at < PACK_REGION ? n - at : PACK_REGION;
-        if ((how == PACK_BWT || use[j]) && bwt_region(&p, at, raw, how == PACK_BWT)) continue;
-        if (how == PACK_BWT) goto done;
-        lza++;
+    unsigned bwt = 0;
+    for (uint32_t j = 0; j < regions; j++) bwt += use[j] |= how == PACK_BWT;
+    if (bwt) {
+        region_ctx c = {&p, use, failed, how == PACK_BWT, (int)(((unsigned)threads + bwt - 1) / bwt)};
+        par_for(threads < (int)bwt ? threads : (int)bwt, regions, region_job, &c);
+        for (uint32_t j = 0; j < regions; j++) bwt -= failed[j];
+        if (bwt < regions && how == PACK_BWT) goto done;
     }
+    lza = regions - bwt;
     if (lza) {
         p.c = aer_alloc(a, workers * sizeof *p.c);
         if (!p.c) goto done;
@@ -191,7 +202,7 @@ size_t aer_pack_memory(uint32_t n, int threads) {
     size_t t = threads < 1 ? 1 : threads > PAR_MAX ? PAR_MAX : (size_t)threads, blocks = (n + (size_t)R - 1) / R, regions = (n + (size_t)PACK_REGION - 1) / PACK_REGION;
     size_t one = sizeof(coder) + lza_model_size() + LZA_RECS(R) * sizeof(nib_rec) + lza_parser_memory(R) + (R / 2 + 1) * (sizeof(lza_seq) + 3) + 2 * (R + 1);
     size_t lza = (size_t)n * 4 + 4 + ((size_t)4 << 21) * (2 * t + 1) + (t < blocks ? t : blocks) * one;
-    size_t bwt = aer_bwt_encode_memory(n < PACK_REGION ? n : PACK_REGION, threads);
+    size_t bwt = aer_bwt_encode_memory(n < PACK_REGION ? n : PACK_REGION, threads) * (t < regions ? t : regions);
     size_t sample = (t < regions ? t : regions) * (aer_bwt_encode_memory(SAMPLE, 1) + (size_t)SAMPLE * 5 + 4 + ((size_t)4 << 17) * 3 + one);
     size_t most = lza > bwt ? lza : bwt;
     return blocks * ((size_t)R + GAP + sizeof(size_t)) + (most > sample ? most : sample);

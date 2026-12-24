@@ -152,6 +152,8 @@ struct aer_enc {
     size_t olen, opos;
     uint64_t total;
     uint32_t since_reset;
+    const aer_lza_job *swap;  /* level 10, second pass: block i is taken from swap_from if swap[i].len is set */
+    const uint8_t *swap_from;
     int splitting;       /* start..fill is the rest of a block that aer_lz_split has cut */
     int finishing;       /* 1 = finish was called, 2 = LAST was written */
     aer_status err;
@@ -171,6 +173,7 @@ struct aer_enc {
 /* Archive decode budget: 10 s per 100 MiB plus 0.25 s per file is 305 and 800 M cycles at 3.2 GHz. Planning for less
    leaves room for a loaded machine. */
 enum { BUDGET_PER_BYTE = 270, BUDGET_START = 540000000, THR_MIN = 120, L_CM = 10, L_MAX = 11, L_PACK = 12,
+       SWAP_CYCLES = 12, CYCLES_PER_BYTE = 22000, CYCLES_SPARE = 1700000000,
        SAMPLE = 32768 };           /* bytes that cm_hopeless codes on trial */
 /* Decoder heap that level 10 and 11 frames stay under, so that the process fits in 256 MiB. */
 #define DEC_HEAP ((size_t)244 << 20)
@@ -407,7 +410,13 @@ static aer_status enc_block(aer_enc *e, int last) {
     uint64_t spent = e->spent;
     int saved = 0, started = 0;
     size_t comp = 0, pos = 1 + aer_put_varint(o + 1, n);
-    if (n > 1 && !memcmp(x, x + 1, n - 1)) {
+    const aer_lza_job *swap = e->swap ? &e->swap[h->start / e->block] : NULL;
+    if (swap && swap->len) {
+        memcpy(o, e->swap_from + swap->at, pos = swap->len);
+        type = o[0] & 7;
+        e->spent += SWAP_CYCLES * (uint64_t)n;
+        spent = e->spent;
+    } else if (n > 1 && !memcmp(x, x + 1, n - 1)) {
         type = T_RUN;
         o[pos++] = x[0];
     } else if (e->p.level && n > 2) {
@@ -438,13 +447,13 @@ static aer_status enc_block(aer_enc *e, int last) {
         }
     }
     if (type == T_CM && started) e->cm_next = e->total - (e->fill - h->start) + CM_RESTART;
-    if (type == T_RAW) {                       /* the decoder's model does not see this block */
+    if (type == T_RAW && !(swap && swap->len)) {   /* the decoder's model does not see this block */
         if (started) e->cm_live = 0;
         else if (saved) aer_cm_copy(e->cm, e->saved);
         else if (e->cm_live) e->cm_lost = 1;
     }
     if (type == T_RAW) e->spent = spent;      /* copying costs the decoder nothing */
-    if (type == T_RAW && n) { memcpy(o + pos, x, n); pos += n; }
+    if (type == T_RAW && n && !(swap && swap->len)) { memcpy(o + pos, x, n); pos += n; }
     o[0] = (uint8_t)(type | (reset ? TAG_RESET : 0) | (last ? TAG_LAST : 0));
     h->start += n;
     if (last && e->p.checksum) {
@@ -477,7 +486,7 @@ static size_t enc_pack(const aer_enc *e, int how, int last, const uint8_t *x, si
     for (size_t at = 0; at < n; at += PACK_MAX) {
         uint32_t k = (uint32_t)min_sz(n - at, PACK_MAX);
         uint8_t *part = NULL;
-        size_t m = aer_pack(a, e->p.threads, how, last && at + k == n, x + at, k, &part);
+        size_t m = aer_pack(a, e->p.threads, how, !at, last && at + k == n, x + at, k, &part);
         uint8_t *all = m ? aer_alloc(a, z + m + 4) : NULL;
         if (all) {
             if (z) memcpy(all, *out, z);
@@ -502,45 +511,96 @@ static aer_status enc_chunk(aer_enc *e, int last) {
     return AER_OK;
 }
 
-/* Level 10 with the whole content at hand: mixer blocks, dense BWT blocks or LZA blocks, whichever costs least when every
-   50000 decode cycles above the budget count as one byte (about 60 KB per second). */
-static uint64_t cost(uint64_t bytes, uint64_t cycles, uint64_t n) {
-    uint64_t limit = n * 305 + 800000000;
-    return bytes + (cycles > limit ? (cycles - limit) / 50000 : 0);
+/* Level 10 with the whole content at hand: mixer, dense BWT or LZA blocks, or the mixer with single LZA blocks, whichever costs least
+   when CYCLES_PER_BYTE decode cycles above the budget count as one byte (about 145 KB per second). A file may exceed the budget by CYCLES_SPARE,
+   half a second, for free: most files stay below it. */
+typedef struct { uint8_t *p; size_t n; uint64_t cycles, cost; } packed;
+typedef struct { size_t cm; uint64_t cycles; double loss; uint32_t i; } price;
+static uint64_t cycle_limit(uint64_t n) { return n * 305 + 800000000; }
+static int by_loss(const void *a, const void *b) {
+    const price *x = a, *y = b;
+    return x->loss < y->loss ? -1 : x->loss > y->loss ? 1 : x->i < y->i ? -1 : 1;
+}
+static packed priced(packed c, uint64_t n) {
+    uint64_t limit = cycle_limit(n);
+    c.cost = c.n + (c.cycles > limit + CYCLES_SPARE ? (c.cycles - limit) / CYCLES_PER_BYTE : 0);
+    return c;
+}
+static void keep_better(const aer_enc *e, packed *best, packed c) {
+    int win = c.n && c.cost < best->cost;
+    aer_dealloc(&e->p.allocator, win ? best->p : c.p);
+    if (win) *best = c;
+}
+/* All blocks through enc_block. y: per block, may be NULL. */
+static aer_status enc_whole(aer_enc *e, price *y, packed *out) {
+    size_t n = (size_t)e->total;
+    *out = (packed){.p = aer_alloc(&e->p.allocator, n + n / 1024 * 5 + 64)};
+    if (!out->p) return AER_E_NOMEM;
+    e->h.start = e->h.origin = 0;
+    e->finishing = 1;
+    e->spent = e->cm_next = 0;
+    e->cm_live = e->cm_lost = 0;
+    e->planned = 0;
+    while (e->finishing != 2) {
+        uint64_t before = e->spent;
+        uint32_t i = (uint32_t)(e->h.start / e->block);
+        aer_status st = enc_block(e, 1);
+        if (st) { aer_dealloc(&e->p.allocator, out->p); return st; }
+        if (y) y[i] = (price){.cm = e->olen, .cycles = e->spent - before, .i = i};
+        memcpy(out->p + out->n, e->obuf, e->olen);
+        out->n += e->olen;
+    }
+    out->cycles = e->spent / 3 * 4;                     /* measured on general: the plan's estimate is about a third low */
+    *out = priced(*out, n);
+    return AER_OK;
 }
 static aer_status enc_choose(aer_enc *e) {
     const aer_allocator *a = &e->p.allocator;
-    const uint8_t *x = e->h.p + e->h.start;
-    size_t n = e->total, z = 0, cap = n + n / 1024 * 5 + 64;
-    uint8_t *best = aer_alloc(a, cap), *other = NULL;
-    if (!best) return AER_E_NOMEM;
-    while (e->finishing != 2) {
-        aer_status st = enc_block(e, 1);
-        if (st) { aer_dealloc(a, best); return st; }
-        memcpy(best + z, e->obuf, e->olen);
-        z += e->olen;
-    }
-    uint64_t c = cost(z, e->spent / 3 * 4, n);           /* measured on general: the plan's estimate is about a third low */
-    if (getenv("AER_TRACE")) fprintf(stderr, "cm %zu %.1f cyc/byte\n", z, (double)e->spent / (double)n);
-    for (int how = PACK_BWT; how <= PACK_LZA; how++) {
-        if (how == PACK_LZA && c <= z) break;            /* within the budget: LZA would not be smaller */
-        size_t k = enc_pack(e, how, 1, x, n, &other);
-        if (!k) continue;
-        uint64_t d = cost(k, how == PACK_BWT ? 80 * (uint64_t)n + 750 * (uint64_t)k : 12 * (uint64_t)n, n);
-    if (getenv("AER_TRACE")) fprintf(stderr, "how %d %zu cost %llu vs %llu\n", how, k, d, c);
-        if (d < c) {
-            uint8_t *t = best;
-            best = other;
-            other = t;
-            c = d;
-            z = k;
+    const uint8_t *x = e->h.p;
+    size_t n = (size_t)e->total, blocks = (n + e->block - 1) / e->block;
+    price *y = aer_alloc(a, blocks * sizeof *y);
+    aer_lza_job *swap = aer_alloc(a, blocks * sizeof *swap);
+    packed best = {0}, lza = {0}, c;
+    aer_status st = y && swap ? enc_whole(e, y, &best) : AER_E_NOMEM;
+    if (st) goto done;
+    uint64_t cycles = best.cycles;
+    c.n = enc_pack(e, PACK_BWT, 1, x, n, &c.p);
+    c.cycles = 80 * (uint64_t)n + 750 * (uint64_t)c.n;
+    keep_better(e, &best, priced(c, n));
+    if (best.cost > best.n && e->block == LZA_MAX_RAW) {
+        lza.n = enc_pack(e, PACK_LZA, 1, x, n, &lza.p);
+        if (!lza.n) goto done;
+        size_t at = 0;
+        for (size_t i = 0; i < blocks; i++) {
+            aer_block_info b;
+            if (aer_read_block_info(lza.p + at, lza.n - at, &b)) { st = AER_E_CORRUPT; goto done; }
+            swap[i] = (aer_lza_job){.at = at, .raw = (uint32_t)(b.header_size + b.payload_len)};
+            at += swap[i].raw;
+            y[i].loss = ((double)swap[i].raw - (double)y[i].cm) / ((double)y[i].cycles / 3 * 4 + 1);
         }
-        aer_dealloc(a, other);
+        qsort(y, blocks, sizeof *y, by_loss);
+        for (size_t i = 0; i < blocks && cycles > cycle_limit(n) && y[i].loss * (double)CYCLES_PER_BYTE < 1; i++) {
+            swap[y[i].i].len = swap[y[i].i].raw;
+            cycles -= y[i].cycles / 3 * 4;
+            cycles += (uint64_t)SWAP_CYCLES * e->block;
+        }
+        e->swap = swap;
+        e->swap_from = lza.p;
+        st = enc_whole(e, NULL, &c);
+        e->swap = NULL;
+        if (st) goto done;
+        keep_better(e, &best, c);
     }
-    e->side = best;
-    e->olen = z;
+    e->side = best.p;
+    e->olen = best.n;
     e->opos = 0;
-    return AER_OK;
+    best.p = NULL;
+done:
+    aer_dealloc(a, lza.p);
+    aer_dealloc(a, best.p);
+    aer_dealloc(a, swap);
+    aer_dealloc(a, y);
+    return st;
 }
 
 aer_status aer_enc_update(aer_enc *e, const void *in, size_t in_len, size_t *consumed,
@@ -631,6 +691,8 @@ struct aer_dec {
     size_t got;              /* payload bytes received */
     aer_unpack *u;           /* for LZA blocks */
     size_t ucap;             /* its memory */
+    uint8_t *bwt;            /* work space of BWT blocks */
+    size_t bcap;
     aer_lza_job job[BATCH];  /* LZA blocks received and not yet decoded: they decode side by side */
     unsigned jobs;
     size_t jraw, jlen;       /* their content and payloads */
@@ -662,6 +724,7 @@ void aer_dec_free(aer_dec *d) {
     aer_dealloc(&a, d->ibuf);
     aer_cm_free(d->cm);
     aer_unpack_free(d->u);
+    aer_dealloc(&a, d->bwt);
     aer_dealloc(&a, d);
 }
 
@@ -681,7 +744,7 @@ static aer_status dec_frame(aer_dec *d) {
 }
 
 static size_t dec_room(const aer_dec *d) {
-    size_t used = sizeof *d + d->h.cap + d->icap + d->ucap + (d->cm ? aer_cm_memory(d->cfg) : 0);
+    size_t used = sizeof *d + d->h.cap + d->icap + d->ucap + d->bcap + (d->cm ? aer_cm_memory(d->cfg) : 0);
     return used < d->lim.max_memory ? d->lim.max_memory - used : 0;
 }
 
@@ -773,10 +836,17 @@ static aer_status dec_payload(aer_dec *d) {
     uint8_t *x = h->p + h->start;
     if (b->type == T_RUN) memset(x, d->head[0], b->raw_len);
     if (b->type == T_BWT) {
-        if (aer_bwt_decode_memory(b->raw_len, 1) > dec_room(d)) return AER_E_MEMORY_LIMIT;
+        size_t room = dec_room(d) + d->bcap, need;
         int threads = d->lim.threads;
-        while (threads > 1 && aer_bwt_decode_memory(b->raw_len, threads) > dec_room(d)) threads--;
-        aer_status st = aer_bwt_decode(&d->lim.allocator, threads, d->ibuf, b->payload_len, x, b->raw_len);
+        while ((need = aer_bwt_decode_memory(b->raw_len, threads)) > room) if (--threads < 1) return AER_E_MEMORY_LIMIT;
+        if (need > d->bcap) {
+            aer_dealloc(&d->lim.allocator, d->bwt);
+            d->bcap = 0;
+            d->bwt = aer_alloc(&d->lim.allocator, need);
+            if (!d->bwt) return AER_E_NOMEM;
+            d->bcap = need;
+        }
+        aer_status st = aer_bwt_decode(d->bwt, threads, d->ibuf, b->payload_len, x, b->raw_len);
         if (st) return st;
     } else if (b->type >= T_LZ) {
         uint32_t lo = (uint32_t)hist_lo(h), start = (uint32_t)h->start, end = start + b->raw_len;

@@ -116,15 +116,17 @@ int aer_suffix_sort(const aer_allocator *al, int threads, const uint8_t *x, uint
     int ok = 0;
     if (!s.count || !s.start) goto done;
     s.group = (unsigned *)(s.start + 65537);
-    atomic_init(&s.budget, (long long)n * 24);
+    atomic_init(&s.budget, (long long)n * 8);
     atomic_init(&s.fail, 0);
     par_for(threads, s.parts, count_part, &s);
-    uint32_t at = 0;
+    uint32_t at = 0, big = 0;
     for (unsigned b = 0; b < 65536; b++) {
         s.start[b] = at;
         for (unsigned j = 0; j < s.parts; j++) { uint32_t k = s.count[j][b]; s.count[j][b] = at; at += k; }
+        if (at - s.start[b] > big) big = at - s.start[b];
     }
     s.start[65536] = at;
+    if (big > n / 8) goto done;                          /* one bucket would keep one thread busy and the others waiting */
     par_for(threads, s.parts, place_part, &s);
     s.group[0] = 0;
     for (unsigned b = 0; b < 65536; b++)

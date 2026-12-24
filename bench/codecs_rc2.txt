@@ -1,0 +1,5 @@
+aerc-10|1|{b}/aerc pack -T 1 -L 10 {i} >|{b}/aerc unpack -T 1 {i} >
+aerc-12|10|{b}/aerc pack -L 12 {i} >|{b}/aerc unpack {i} >
+aerc-12-T1|1|{b}/aerc pack -T 1 -L 12 {i} >|{b}/aerc unpack -T 1 {i} >
+gzip-6|1|gzip -6nc < >|gzip -dc < >
+libdeflate-6|1|libdeflate-gzip -6 -c {i} >|libdeflate-gzip -d -c {i} >
