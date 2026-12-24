@@ -56,9 +56,14 @@ static inline __attribute__((always_inline)) void seq_step(const int mode, const
     uint8_t *q[NIB_LANES];
     unsigned lc[NIB_LANES], o[NIB_LANES], mc[NIB_LANES];
     LANES(j) q[j] = cls + 3 * (size_t)w * j;
-    LANES(j) lc[j] = nib_code(k, mode, j, &m->len[c->pk[j]][c->pm[j]], &m->len2[c->pm[j]], q[j][0]);
-    LANES(j) o[j] = nib_code(k, mode, j, &m->off[lc[j] > 0][c->pk[j]][lc[j] ? lc[j] > 2 : c->pm[j] > 5], &m->off2[c->pm[j]], q[j][1]);
-    LANES(j) mc[j] = nib_code(k, mode, j, &m->ml[ml_ctx[o[j]]][lc[j]], &m->ml2[lc[j] > 0][c->pm[j]], q[j][2]);
+    LANES(j) lc[j] = q[j][0], o[j] = q[j][1], mc[j] = q[j][2];
+    nib *a[NIB_LANES], *b[NIB_LANES];
+    LANES(j) a[j] = &m->len[c->pk[j]][c->pm[j]], b[j] = &m->len2[c->pm[j]];
+    nib_row(k, mode, n, a, b, lc);
+    LANES(j) a[j] = &m->off[lc[j] > 0][c->pk[j]][lc[j] ? lc[j] > 2 : c->pm[j] > 5], b[j] = &m->off2[c->pm[j]];
+    nib_row(k, mode, n, a, b, o);
+    LANES(j) a[j] = &m->ml[ml_ctx[o[j]]][lc[j]], b[j] = &m->ml2[lc[j] > 0][c->pm[j]];
+    nib_row(k, mode, n, a, b, mc);
     LANES(j) {
         if (mode != NIB_ENC) q[j][0] = (uint8_t)lc[j], q[j][1] = (uint8_t)o[j], q[j][2] = (uint8_t)mc[j];
         c->pm[j] = mc[j];
@@ -149,17 +154,20 @@ static void lit_info(const lza_tokens *t, const uint8_t *cls, uint32_t pos, uint
     }
 }
 static inline __attribute__((always_inline)) void lit_step(const int mode, const unsigned n, models *m, nib_coder *k, unsigned *prev, uint8_t *x, const uint8_t *inf, uint32_t w) {
-    unsigned h[NIB_LANES], p[NIB_LANES], q[NIB_LANES], at[NIB_LANES], l;
+    unsigned h[NIB_LANES], p[NIB_LANES], q[NIB_LANES], at[NIB_LANES], l[NIB_LANES];
+    nib *a[NIB_LANES], *b[NIB_LANES];
     LANES(j) {
         unsigned f = inf[(size_t)w * j];
         at[j] = f & 3;
         p[j] = f & 4 ? 256 + (f >> 3) : prev[j];
         q[j] = f & 4 ? 16 : prev[j] >> 4;
     }
-    LANES(j) h[j] = nib_code(k, mode, j, &m->lit_hi[p[j]], &m->lit_hi2[at[j]][q[j]], x[(size_t)w * j] >> 4);
+    LANES(j) a[j] = &m->lit_hi[p[j]], b[j] = &m->lit_hi2[at[j]][q[j]], h[j] = mode == NIB_ENC ? x[(size_t)w * j] >> 4 : 0, l[j] = mode == NIB_ENC ? x[(size_t)w * j] & 15 : 0;
+    nib_row(k, mode, n, a, b, h);
+    LANES(j) a[j] = &m->lit_lo[p[j]][h[j]], b[j] = &m->lit_lo2[h[j]][q[j]][at[j]];
+    nib_row(k, mode, n, a, b, l);
     LANES(j) {
-        l = nib_code(k, mode, j, &m->lit_lo[p[j]][h[j]], &m->lit_lo2[h[j]][q[j]][at[j]], x[(size_t)w * j] & 15);
-        prev[j] = h[j] << 4 | l;
+        prev[j] = h[j] << 4 | l[j];
         if (mode != NIB_ENC) x[(size_t)w * j] = (uint8_t)prev[j];
     }
 }

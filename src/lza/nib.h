@@ -84,6 +84,14 @@ static inline __attribute__((always_inline)) unsigned nib_code(nib_coder *k, con
 #endif
     return s;
 }
+/* One symbol in each of the first n lanes. All lanes read their models before any lane writes one, and they write in order, so when two
+   lanes use the same model the update of the later lane replaces that of the earlier one. This keeps loads from waiting for stores. */
+static inline __attribute__((always_inline)) void nib_row(nib_coder *k, const int mode, const unsigned n, nib *const *a, nib *const *b, unsigned *s) {
+    nib va[NIB_LANES], vb[NIB_LANES];
+    _Pragma("clang loop unroll(full)") for (unsigned j = 0; j < NIB_LANES; j++) if (j < n) va[j] = *a[j], vb[j] = *b[j];
+    _Pragma("clang loop unroll(full)") for (unsigned j = 0; j < NIB_LANES; j++) if (j < n) s[j] = nib_code(k, mode, j, &va[j], &vb[j], s[j]);
+    _Pragma("clang loop unroll(full)") for (unsigned j = 0; j < NIB_LANES; j++) if (j < n) *a[j] = va[j], *b[j] = vb[j];
+}
 static inline int nib_plenty(const nib_coder *k, ptrdiff_t symbols) { return k->end - k->p >= 2 * symbols; }
 
 /* Writes the recorded symbols backwards so that the stream ends at `end`; returns its start, or NULL if it would pass `limit`. */
