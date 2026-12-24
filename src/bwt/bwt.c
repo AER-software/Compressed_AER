@@ -27,14 +27,14 @@ static inline __attribute__((always_inline)) void run_step(const int mode, const
     unsigned h[NIB_LANES], l[NIB_LANES], y[NIB_LANES], b[NIB_LANES];
     nib *u[NIB_LANES], *v[NIB_LANES];
     LANES(j) h[j] = mode == NIB_ENC ? sym[(size_t)w * j] >> 4 : 0, l[j] = mode == NIB_ENC ? sym[(size_t)w * j] & 15 : 0, y[j] = mode == NIB_ENC ? len[(size_t)w * j] : 0;
-    LANES(j) u[j] = &m->hi2[c->l1[j]][c->l2[j]], v[j] = &m->hi[c->p1[j]];
+    LANES(j) u[j] = &m[j].hi2[c->l1[j]][c->l2[j]], v[j] = &m[j].hi[c->p1[j]];
     nib_row(k, mode, n, u, v, h);
-    LANES(j) u[j] = &m->lo2[h[j]][c->l1[j]], v[j] = &m->lo[c->p1[j]][h[j]];
+    LANES(j) u[j] = &m[j].lo2[h[j]][c->l1[j]], v[j] = &m[j].lo[c->p1[j]][h[j]];
     nib_row(k, mode, n, u, v, l);
     LANES(j) {
         b[j] = h[j] << 4 | l[j];
         unsigned s = c->seen[j][b[j]];
-        u[j] = &m->len2[c->l1[j]][s][c->p2[j] == b[j]], v[j] = &m->len[b[j]][s];
+        u[j] = &m[j].len2[c->l1[j]][s][c->p2[j] == b[j]], v[j] = &m[j].len[b[j]][s];
     }
     nib_row(k, mode, n, u, v, y);
     LANES(j) {
@@ -61,7 +61,8 @@ static inline uint32_t run_rest(nib_coder *k, const int mode, models *m, unsigne
     return r + run_base[y - 11];
 }
 
-typedef struct { models m; uint8_t sym[SEG + 1], len[SEG + 1]; } seg_work;
+/* Every lane has models of its own: lanes work on distant parts of the transform, whose statistics differ. */
+typedef struct { models m[NIB_LANES]; uint8_t sym[SEG + 1], len[SEG + 1]; } seg_work;
 /* Space of a coded segment: at most 6 bytes per run plus states, checked by nib_flush. */
 static size_t seg_encode(seg_work *t, nib_rec *rec, uint32_t *rest, const uint8_t *l, uint32_t n, uint8_t *out) {
     uint32_t r = 0, big = 0;
@@ -73,10 +74,10 @@ static size_t seg_encode(seg_work *t, nib_rec *rec, uint32_t *rest, const uint8_
         if (t->len[r] > 10) rest[big++] = j - i - 1;
         i = j;
     }
-    nib_init(&t->m, sizeof t->m);
+    nib_init(t->m, sizeof t->m);
     nib_coder k = {.rec = rec};
-    walk_runs(NIB_ENC, &t->m, &k, t->sym, t->len, r);
-    for (uint32_t i = 0, b = 0; b < big; i++) if (t->len[i] > 10) run_rest(&k, NIB_ENC, &t->m, t->len[i], rest[b++]);
+    walk_runs(NIB_ENC, t->m, &k, t->sym, t->len, r);
+    for (uint32_t i = 0, b = 0; b < big; i++) if (t->len[i] > 10) run_rest(&k, NIB_ENC, t->m, t->len[i], rest[b++]);
     uint8_t *end = out + n, *p = n > 32 ? nib_flush(&k, out + 4, end) : NULL;
     if (!p) { memcpy(out, l, n); return n; }            /* stored: recognised by its size */
     wr32(out, r);
@@ -88,10 +89,10 @@ static int seg_decode(seg_work *t, const uint8_t *in, size_t z, uint8_t *l, uint
     if (z > n || z < 4 + 4 * NIB_LANES) return 0;
     uint32_t r = rd32(in), at = 0;
     if (!r || r > n) return 0;
-    nib_init(&t->m, sizeof t->m);
+    nib_init(t->m, sizeof t->m);
     nib_coder k;
     nib_open(&k, in + 4, z - 4);
-    walk_runs(NIB_SAFE, &t->m, &k, t->sym, t->len, r);
+    walk_runs(NIB_SAFE, t->m, &k, t->sym, t->len, r);
     for (uint32_t i = 0; i < r; i++) {
         uint32_t v = t->len[i];
         if (v < 11 && n - at >= 16) {                   /* at least 16 bytes left, so a short run fits */
@@ -99,7 +100,7 @@ static int seg_decode(seg_work *t, const uint8_t *in, size_t z, uint8_t *l, uint
             at += v + 1;
             continue;
         }
-        if (v > 10) v = run_rest(&k, NIB_SAFE, &t->m, (unsigned)v, 0);
+        if (v > 10) v = run_rest(&k, NIB_SAFE, t->m, (unsigned)v, 0);
         if (v >= n - at) return 0;
         memset(l + at, t->sym[i], v + 1);
         at += v + 1;
