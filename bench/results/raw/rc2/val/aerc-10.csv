@@ -1,0 +1,17 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+aerc-10,1,caddy.tar,caddyserver/caddy,repo-snapshots,val,21196800,705835,10.182,6.105,439091200,0,4.470,2.543,134561792,0,1,28.2
+aerc-10,1,clap.tar,clap-rs/clap,repo-snapshots,val,12400640,348529,6.948,3.511,357695488,0,4.676,2.251,125632512,0,1,27.6
+aerc-10,1,deb-bash.log,debian-buildd/bash,ci-log,val,544051,29337,0.456,0.288,64831488,0,0.366,0.213,25542656,0,1,26.8
+aerc-10,1,deb-coreutils.log,debian-buildd/coreutils,ci-log,val,803676,32066,0.761,0.360,69009408,0,0.736,0.283,25821184,0,1,26.8
+aerc-10,1,deb-nginx.log,debian-buildd/nginx,ci-log,val,384678,19780,0.412,0.216,45514752,0,0.328,0.166,19087360,0,1,26.8
+aerc-10,1,gtk-ci.log,GNOME/gtk,ci-log,val,1062271,47749,1.288,0.654,99368960,0,0.905,0.465,38666240,0,1,28.0
+aerc-10,1,hadoop.log,loghub/Hadoop,logs,val,239767,7986,0.206,0.089,40796160,0,0.113,0.049,15745024,0,1,28.0
+aerc-10,1,hermes.jsonl,lambda/hermes-agent-reasoning-traces,agent-transcripts,val,10260373,441178,12.235,4.358,286687232,0,8.744,2.696,120487936,0,1,27.2
+aerc-10,1,hono.tar,honojs/hono,repo-snapshots,val,22999040,1458689,31.701,9.906,301367296,0,12.805,3.965,59785216,0,1,25.0
+aerc-10,1,hpc.log,loghub/HPC,logs,val,7999989,162014,13.611,3.389,222429184,0,6.563,1.776,82411520,0,1,23.0
+aerc-10,1,leveldb.tar,google/leveldb,source-tree,val,1013760,128948,3.548,0.876,57393152,0,1.817,0.585,26099712,0,1,23.0
+aerc-10,1,libuv.log,libuv/libuv,patches,val,3722857,397956,5.788,2.188,194101248,0,2.301,1.100,66584576,0,1,21.9
+aerc-10,1,tornado.patch,tornadoweb/tornado,patches,val,1440255,185595,1.523,0.977,105840640,0,0.998,0.643,39141376,0,1,21.9
+aerc-10,1,wikimedia.jsonl,wikimedia/recentchange,jsonl-events,val,8998943,404021,6.602,3.952,347832320,0,4.170,2.252,121716736,0,1,21.5
+aerc-10,1,zlib.tar,madler/zlib,source-tree,val,3829760,1225981,8.055,3.233,180961280,0,4.560,2.000,66781184,0,1,23.7
+aerc-10,1,zookeeper.log,loghub/Zookeeper,logs,val,10426438,60704,8.019,3.074,274661376,0,5.332,2.085,118882304,0,1,23.9
