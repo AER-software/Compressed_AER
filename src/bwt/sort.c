@@ -55,8 +55,21 @@ static void deeper(sorter *s, item *a, uint32_t n, uint32_t depth, long long *wo
     }
     sort_items(s, a, n, depth + 8, work);
 }
+static void heap_sort(item *a, uint32_t n) {
+    for (uint32_t top = n / 2, end = n; end > 1;) {
+        if (top) top--;
+        else swap(&a[0], &a[--end]);
+        for (uint32_t i = top, k; (k = 2 * i + 1) < end; i = k) {
+            if (k + 1 < end && a[k + 1].key > a[k].key) k++;
+            if (a[i].key >= a[k].key) break;
+            swap(&a[i], &a[k]);
+        }
+    }
+}
 static void sort_items(sorter *s, item *a, uint32_t n, uint32_t depth, long long *work) {
-    while (n > 16) {
+    /* Content made to defeat the pivots must not make the time quadratic: a part that cuts badly too often is sorted another way. */
+    for (int bad = 0; n > 16;) {
+        if (bad > 8) { heap_sort(a, n); break; }
         uint64_t x = a[n / 8].key, y = a[n / 2].key, z = a[n - 1 - n / 8].key;
         uint64_t v = x < y ? (y < z ? y : x < z ? z : x) : (x < z ? x : y < z ? z : y);
         uint32_t lt = 0, gt = n;
@@ -65,11 +78,12 @@ static void sort_items(sorter *s, item *a, uint32_t n, uint32_t depth, long long
             else if (a[i].key > v) swap(&a[i], &a[--gt]);
             else i++;
         }
+        bad += lt > n - n / 16 || n - gt > n - n / 16;
         deeper(s, a + lt, gt - lt, depth, work);
         if (lt < n - gt) { sort_items(s, a, lt, depth, work); a += gt; n -= gt; }
         else { sort_items(s, a + gt, n - gt, depth, work); n = lt; }
     }
-    for (uint32_t i = 1; i < n; i++) {
+    if (n <= 16) for (uint32_t i = 1; i < n; i++) {
         item t = a[i];
         uint32_t j = i;
         for (; j && a[j - 1].key > t.key; j--) a[j] = a[j - 1];

@@ -555,6 +555,22 @@ static aer_status enc_whole(aer_enc *e, price *y, packed *out) {
     *out = priced(*out, n);
     return AER_OK;
 }
+/* Whether a decoder with the default limit, on one thread, has the memory for the blocks in z. Without a known size its history alone takes 160 MiB. */
+static int bwt_fits(const aer_enc *e, const uint8_t *z, size_t n) {
+    size_t w = (size_t)1 << e->p.window_log, input = 0, work = 0;
+    aer_limits l;
+    aer_limits_init(&l);
+    for (size_t at = 0; at < n;) {                      /* 4096: more than the decoder itself */
+        aer_block_info b;
+        if (aer_read_block_info(z + at, n - at, &b)) return 0;
+        size_t need = b.type == T_BWT ? aer_bwt_decode_memory(b.raw_len, 1) : 0;
+        if (need > work) work = need;
+        if (need && b.payload_len > input) input = b.payload_len;       /* both buffers stay as large as they once were */
+        at += b.header_size + b.payload_len;
+        if (b.last) break;
+    }
+    return 4096 + hist_capacity(w, min_sz(w, BLOCK_LIMIT), e->p.content_size) + input + work <= l.max_memory;
+}
 static aer_status enc_choose(aer_enc *e) {
     const aer_allocator *a = &e->p.allocator;
     const uint8_t *x = e->h.p;
@@ -568,6 +584,7 @@ static aer_status enc_choose(aer_enc *e) {
     c.n = enc_pack(e, PACK_BWT, 1, x, n, &c.p);
     if (c.n == SIZE_MAX) { st = AER_E_NOMEM; goto done; }
     c.cycles = 80 * (uint64_t)n + 750 * (uint64_t)c.n;
+    if (c.n && !bwt_fits(e, c.p, c.n)) c.n = 0;
     keep_better(e, &best, priced(c, n));
     if (best.cost > best.n && e->block == LZA_MAX_RAW) {
         lza.n = enc_pack(e, PACK_LZA, 1, x, n, &lza.p);

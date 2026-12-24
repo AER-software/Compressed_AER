@@ -194,7 +194,7 @@ typedef struct { aer_unpack *u; pthread_t id; uint8_t *model; } reader;
 struct aer_unpack {
     aer_allocator a;
     unsigned workers, slots, up;        /* the caller is one of the workers; up: threads started */
-    unsigned taken, claimed, put;       /* blocks so far: taken <= claimed <= put <= taken + slots */
+    uint64_t taken, claimed, put;       /* blocks so far; they must not wrap: taken <= claimed <= put <= taken + slots */
     int stop;
     pthread_mutex_t lock;
     pthread_cond_t more, done;

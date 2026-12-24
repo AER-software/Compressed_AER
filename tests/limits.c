@@ -17,7 +17,7 @@ static void put(void *o, void *v) { (void)o; if (v) { size_t *p = (void *)((char
 static const aer_allocator counted = {get, put, NULL};
 static aer_cm *fake_cm(const aer_allocator *a, unsigned cfg) { return aer_alloc(a, aer_cm_memory(cfg)); }
 static void fake_free(aer_cm *m) { if (m) aer_dealloc(&counted, m); }
-static void *copy(void *to, const void *from, size_t n) { return n > 64 ? to : memcpy(to, from, n); }
+static void *copy(void *to, const void *from, size_t n) { return memcpy(to, from, n > 64 ? 64 : n); }
 #undef XXH64_update
 #define XXH64_update(...) ((void)0)
 #define aer_cm_new fake_cm
@@ -46,10 +46,11 @@ static uint32_t rnd(uint32_t n) { seed ^= seed << 13; seed ^= seed >> 17; seed ^
 enum { MOST = 40 };
 static uint8_t *frame, *sink;
 static size_t len, touched[MOST];
-static unsigned blocks;
+static unsigned blocks, kinds;
 
 static void make(void) {
-    unsigned wlog = 24 + rnd(3), kinds = rnd(3);
+    unsigned wlog = 24 + rnd(4);
+    kinds = rnd(3);
     size_t at = 6;
     while (blocks) memset(frame + touched[--blocks], 0, 24);
     memcpy(frame, "AER\1", 4);
@@ -97,8 +98,15 @@ int main(int argc, char **argv) {
     frame = calloc(1, (size_t)MOST << 24);
     sink = malloc((size_t)1 << 27);
     if (!frame || !sink) return 2;
+    unsigned fits[2] = {0, 0};
     for (unsigned f = 0; f < frames; f++) {
         make();
+        if (!kinds) {                                   /* LZA and BWT: the encoder's rule against what the decoder does with the default limit */
+            aer_enc e = {.p = {.window_log = frame[5], .content_size = UNKNOWN}};
+            int fit = bwt_fits(&e, frame + 7, len - 7);
+            fits[fit]++;
+            if (fit && decode((size_t)256 << 20, 1, 65536)) { printf("FAIL frame %u: fits, but is refused\n", f); return 1; }
+        }
         size_t piece = f % 3 ? 65536 : len, lo = 0, hi = (size_t)1 << 30;
         while (hi - lo > 4096) {                        /* the least limit for one thread */
             size_t mid = lo + (hi - lo) / 2;
@@ -114,6 +122,7 @@ int main(int argc, char **argv) {
                     return 1;
                 }
     }
+    if (!fits[0] || !fits[1]) { printf("FAIL %u frames fit, %u do not\n", fits[1], fits[0]); return 1; }
     printf("limits: %u frames, no thread count needs more than one thread\n", frames);
     return 0;
 }

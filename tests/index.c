@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include "lza/parse.h"
 
 #define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d %s (kind %d, n %u)\n", __FILE__, __LINE__, #c, kind, n); exit(1); } } while (0)
@@ -10,6 +11,33 @@ static void *get(void *o, size_t n) { (void)o; return malloc(n ? n : 1); }
 static void put(void *o, void *p) { (void)o; free(p); }
 static uint32_t seed = 5;
 static uint32_t rnd(void) { seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5; return seed; }
+
+/* n records of 10 bytes on which the median of three of src/bwt/sort.c is always the second smallest key. Found by the auditor of RC2, who made
+   4 MB of them take 104 s of CPU time. */
+static void hostile(uint8_t *out, uint32_t n) {
+    uint32_t *a = malloc(n * 4ul), *key = malloc(n * 4ul), *b = a, next = 0;
+    if (!a || !key) exit(2);
+    for (uint32_t i = 0; i < n; i++) a[i] = i, key[i] = UINT32_MAX;
+    for (uint32_t m = n; m > 16;) {
+        uint32_t q = b[m / 2], lt = 0, gt = m;
+        key[b[m / 8]] = next++;
+        key[q] = next++;
+        for (uint32_t i = 0; i < gt;) {
+            uint32_t k = key[b[i]], j = k < key[q] ? lt++ : k > key[q] ? --gt : i, t = b[i];
+            b[i] = b[j];
+            b[j] = t;
+            i += k <= key[q];
+        }
+        b += gt;
+        m -= gt;
+    }
+    for (uint32_t i = 0; i < n; i++) {
+        uint32_t k = key[i] == UINT32_MAX ? next++ : key[i];
+        out[10 * i] = out[10 * i + 1] = 'A';
+        for (int j = 9; j > 1; j--, k /= 150) out[10 * i + (unsigned)j] = (uint8_t)('B' + k % 150);
+    }
+    free(a); free(key);
+}
 
 int main(void) {
     static const aer_allocator heap = {get, put, NULL};
@@ -41,6 +69,13 @@ int main(void) {
             lza_index_free(&a, &heap);
             lza_index_free(&b, &heap);
         }
+    hostile(x, 50000);
+    lza_index z;
+    clock_t c = clock();
+    if (!lza_index_new(&z, &heap, 1, x, 500000)) return 2;
+    double t = (double)(clock() - c) / CLOCKS_PER_SEC;
+    lza_index_free(&z, &heap);
+    if (t > 0.8) { printf("FAIL hostile content takes %.1f s\n", t); return 1; }     /* 1.6 s without the heap sort, 0.04 with it */
     free(x); free(seen);
     printf("index: ok\n");
     return 0;
