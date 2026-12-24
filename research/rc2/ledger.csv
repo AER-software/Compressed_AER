@@ -1,0 +1,4 @@
+id,registered,hypothesis,method,predicted,go_rule,result,decision,evidence
+R01,2026-12-24,the wall target is set by gzip -6 decoding,"gzip -6 and libdeflate -6 and xz on general; 5 runs","gzip -6 encodes at 30-45 MB/s and decodes at 400-650 MB/s; size about 105.5 MB",sets the target,,,
+R02,2026-12-24,inverse BWT can beat gzip decoding when run from many saved start points on all cores,"kernel: n = 10 and 50 MB; 1 to 10 threads; interleaved chains; one and two bytes per step","two bytes per step and 10 threads reach 700 MB/s at 10 MB and 450 MB/s at 50 MB","go if above 600 MB/s wall at 10 MB",,,
+R03,2026-12-24,a semi-static interleaved entropy coder on BWT ranks keeps most of the size advantage of bsc,"order-0 cost with side information of clustered contexts on BWT output of general; 16 MiB blocks","71.5 MB on general, 3% below xz -9e, against 68.5 MB for adaptive bsc -e2","go if below 72.5 MB",,,
