@@ -145,3 +145,113 @@ No fault found that changes a result. Everything recomputed:
 
 The proofs line by line, the survey against upstream changelogs, native x86_64, Linux, and the audit's differential and 4 GiB runs, which were not repeated.
 Cycle and time figures were checked as arithmetic from raw rows; the reruns only show that they are plausible.
+
+# Second pass: main at b928470, 2026-12-24
+
+Same reviewer and rules, work directory `scratch/i2`. Every tool was built from this checkout against a library built from the rc1 sources. Load 8-14. At most three processes
+at once, so process scaling above 3 was not repeated.
+
+## Verdict: INCOMPLETE
+
+Engineering **INCOMPLETE**, benchmark **TARGET MET** on developer data. Two reasons, either is enough:
+
+1. **G3 and section 7 cannot pass any more.** The ledger must hold a prediction per experiment; 24 of 63 and 69 of 73 rows have none. This is not an unavailable dependency (section 0.6 allows
+   those to be enumerated). It is a requirement that was not met, and predictions written after the result would be fabricated. Section 0.6 forbids downgrading it.
+2. **Feasible work is left** (17, 18, 19 and 21 below): one accounting result is wrong and a named comparison was never run.
+
+Not reasons: OpenZL (G5 asks to record unevaluated references) and the CCSDS 123 vectors and spectral set (section 8.4 asks to mark them outstanding). Both are recorded.
+The second reason can be removed in this run; the first cannot. **After the fixes the honest final state is still an INCOMPLETE checkpoint**, with a correct codec and a valid benchmark result.
+
+| Gate | Verdict |
+|---|---|
+| G0, G1, G2 | pass, with the exceptions of the first pass |
+| G3 | **FAIL**: finding 8 (permanent), 17 and 18 (open) |
+| G4 | pass with exception, unchanged; section 7's ledger rule is finding 8 |
+| G5 | pass with exception, unchanged |
+| G6 | pass with exception: no licence (owner); finding 19 |
+
+## Codec
+
+`git diff --quiet rc1 HEAD -- P` exits 0 for src, include, reference, tests, Makefile and FORMAT.md. **The codec is still rc1**, so the sealed result stands.
+
+## Findings 1-16
+
+| # | State | Check |
+|--:|---|---|
+| 1 | closed | all committed level 10 sizes for small-val, small-train and general equal my own rows, file by file. README.md and DECISION.md limit the claim to developer data |
+| 2 | closed | tool sound. Two processes gave 1.8 times one here, as stated for 2 (1.9). My runs with 3 gave 1.5 against 2.8-3.1 stated, under other load; 4 to 10 processes not repeated. "4.0x" is one run on a shared machine |
+| 3 | closed, two errors | stats-val and stats-general regenerate byte for byte and the table recomputes. Errors: finding 20 |
+| 4 | **open** | the planner result is wrong, finding 17. The level selector is right: 0, 0 and 449 bytes |
+| 5 | closed | all four oracle rows recompute. The sealed run has 4 rivals, not "the 5" |
+| 6 | closed | suffix.csv regenerates except for times; also clean under ASan and UBSan on one file |
+| 7 | closed | heap.csv and digit-residues.csv regenerate exactly; 8,036,977 (-20.3%) recomputes |
+| 8 | **permanent** | listed in STATUS.md |
+| 9 | closed | the gaps then known are listed |
+| 10-13 | closed | texts corrected as measured |
+| 14 | closed | stale names removed, scripts added; missing scripts are declared |
+| 15 | closed | columns added, states are legal. Row I2 says "verified" while this review was open |
+| 16 | info | text unchanged, no effect on the decision |
+
+## New findings
+
+| # | Severity | Finding |
+|--:|---|---|
+| 17 | Medium | **"Regret 0 bytes in all 16 files" is not true of the shipped planner.** `regret.c` models another one. For files over 16 MiB, src/aer.c:291 cuts the budget to 74, 82 or 88% by table size and src/aer.c:349 chooses the table size; the tool does neither, and it plans the file once while the codec plans again as the window moves. Its "planner" bytes total 5,604,863, the shipped ones 5,656,368. Details below. Rows X61 and the README bullet need correction |
+| 18 | Medium | **No trained dictionary was ever measured.** Section 2 names static and trained dictionaries and section 6 says "tune dictionaries on training only". No script, result or exclusion exists. It needs no codec change. My measurement is below and may be quoted |
+| 19 | Medium | **STATUS.md still gives no exact command, exit result and revision per gate**, which section 0.6 requires ("support every green gate with ..."). Named in the first pass under G6, not done |
+| 20 | Low | Wrong or stale numbers in research/accounting. (a) "At most 11.5%" shared windows in val: stats-val.csv says 4.4% (deb-bash.log). (b) stats-train.csv comes from an older version of the tool: 11 of 17 rows differ in shared_pct, and the file ends in an empty line. (c) "3.5% smaller, up to 14.1%" is how much larger the planner is; the best choice is 3.4% and at most 12.4% smaller. (d) "suffix sort about 3x the tree" (X60) is 2.2x by suffix.csv. (e) the general row lacks order 0 and 1: 5.14 and 3.85 |
+| 21 | Low | Feasible items of section 6 without a table or a declaration: API payload against complete file; in-memory time apart from process start and I/O; aerc level 1 against lz4 on one development set (DECISION.md admits the latency part). The random access table is of revision 06261d9, not rc1, as bench/OPERATIONS.md says |
+| 22 | Low | Section 8.2 S1 asks for a full standard implementation of adaptive Rice "when available". libaec is a public implementation of CCSDS 121 that needs no login, and no document names it. It is third-party code, so building it needs the same permission as OpenZL. Test it or list it |
+| 23 | Low | DECISION.md names level 10 for "small messages of 1 KiB to 1 MiB". True in total; on the files up to 4 KiB brotli 11 is smaller (20,895 against 21,915 bytes) |
+| 24 | Info | "Predictions were written first": predictions.txt entered git in the same commit as the results, so the order cannot be checked. That several predictions failed speaks for it |
+
+### Finding 17 measured
+
+A copy of `regret.c` with the shipped budget cut, one plan per file. For each table size and model it takes the highest threshold within the budget and codes the file for real.
+
+| file | shipped | best found within the shipped budget | regret |
+|---|--:|---|--:|
+| caddy.tar | 705,835 | **697,728** (decoded and compared): size code 7, model 1, threshold 172 | 8,107 (1.15%) |
+| hono.tar | 1,458,689 | 1,458,713: size code 7, model 0, threshold 222 | 0 |
+
+The planner stops at size code 8 on caddy.tar because its threshold there (155) passes the minimum of 120. So val regret is **at least 8,107 bytes, 0.14%**. It still supports "keep the planner"
+and the prediction "under 1%" in total, but not "0 in every family". For the other 14 files the grid found nothing better than the shipped size within the budget. Two of these comparisons are empty:
+zlib.tar costs 2,660 M cycles of 1,574 and libuv.log 1,548 of 1,545, so for them even the fastest setting is over the budget and nothing could qualify.
+The committed rows for tornado.patch, leveldb.tar and deb-bash.log regenerate exactly; all 251 thresholds on the first two give the same winner as the 11.
+
+### Finding 18 measured
+
+zstd 1.5.7, `--train` on small-train, applied to small-val (87 files), one decode checked per setting. "Charged" adds the dictionary once.
+
+| dictionary | -22 without | -22 with | charged | files up to 4 KiB, without / with |
+|--:|--:|--:|--:|--:|
+| 16,384 | 2,867,431 | 2,920,733 | 2,937,117 | 23,341 / 22,026 |
+| 112,640 | 2,867,431 | 2,864,278 | 2,976,918 | 23,341 / 21,422 |
+| 279,022 | 2,867,431 | 2,827,789 | 3,106,811 | 23,341 / 21,087 |
+
+A dictionary pays only when it is agreed in advance, and then mainly on the smallest files. No setting comes near level 10 (2,428,015), so no conclusion changes.
+
+## Commands and exit codes
+
+| Command (`X` = scratch/i2) | Exit | Result |
+|---|--:|---|
+| build of stats, regret, suffix, scale with the README line | 0 | |
+| the same with -Wall -Wextra and ASan, UBSan; suffix, `scale heap`, regret on deb-nginx.log | 0 | no warning, no report, same values |
+| `stats` on val, general, train | 0 | first two identical, train differs (finding 20) |
+| `suffix` on 16 files; `scale heap` for 6 levels; `digits` on 16 files | 0 | identical apart from times |
+| `regret` on tornado.patch, leveldb.tar, deb-bash.log, deb-nginx.log | 0 | identical |
+| `bench/oracle.sh` on holdout rows and val | 0 | identical to the README |
+| `make -C research/space B=X/space3 check` | 0 | |
+| `scale aerc 10 hermes.jsonl 3` | 0 | see finding 2 |
+
+## What remains, in order
+
+1. Correct finding 17 in research/accounting/README.md and X61; correct finding 20.
+2. Quote or rerun finding 18; add per-gate commands, exit results and revisions to STATUS.md (19).
+3. Measure or declare 21 and 22; one line for 23.
+4. Then close the run as **INCOMPLETE**, giving finding 8 as the reason. A third gate review is not needed for that.
+
+## Not checked in this pass
+
+Scaling with more than 3 processes; regret on the 10 files not named above, apart from comparing committed rows with the shipped sizes; the full `make test` suites, since the codec is unchanged from the
+first pass; the items of "Not checked in this review" above.
