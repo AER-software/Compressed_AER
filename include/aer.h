@@ -45,7 +45,7 @@ typedef struct {
     uint64_t max_output;     /* OUTPUT_LIMIT above this */
     size_t max_memory;       /* MEMORY_LIMIT above this; counts decoder heap */
     aer_allocator allocator;
-    int threads;             /* at most this many, for LZA and BWT blocks; 0 = 1 */
+    int threads;             /* at most this many, for LZA and BWT blocks; 0 = 1. They end with aer_dec_free at the latest */
 } aer_limits;
 
 typedef struct {

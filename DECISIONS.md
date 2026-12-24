@@ -33,3 +33,7 @@
 | 29 | 2026-12-24 | No reversible transforms in the format. | R22: 0.11% on general; a table codec would gain far more there (R19). |
 | 30 | 2026-12-24 | C3 is given up for this design, not redefined. | R18, R23: any choice of blocks that passes C1 costs more time than gzip has. |
 | 31 | 2026-12-24 | The first candidate was withdrawn before the sealed set was opened. | Audit finding D1: idle work space made `unpack` refuse valid files on many cores. Fixed, with a test that fails on the old code. |
+| 32 | 2026-12-24 | LZA blocks are read ahead by threads that live as long as the decoder; the calling thread copies. | R27, R28: a quarter less wall time and less memory than batches with threads of their own. |
+| 33 | 2026-12-24 | The match finder of LZA is an index sorted by content (74 bytes), not hash chains. | R33, R36: denser than exhaustive chains at a fraction of their time. It costs encoding time, so C2 moves away while C1 gets a margin. |
+| 34 | 2026-12-24 | Parser prices settle on an eighth of a block before the whole is parsed. | R35, R39: the first literal of a run was never charged for its length; after the repair passes converge, and early ones need little data. |
+| 35 | 2026-12-24 | The margin on C1 is kept, not spent on decoding speed. | With BWT blocks on the cheapest files only, decoding would still miss C3 and encoding would get slower. |
