@@ -66,6 +66,6 @@ so even perfect scaling gives 0.65 s, above the 0.555 s of gzip -6. That is a bo
 * With gzip's whole time for BWT blocks and everything else free, the smallest total is 76,122,719 bytes.
 
 Limits of the argument: it is by file, not by region; the times are of this machine at load 10-16; it says nothing about block types not built here. Two outside facts point the same way: LZA with the parses
-of level 9, which cost 464 s of CPU, still needs 75,622,928 bytes (R07); and of the 16 rival settings with a full run on general, those below 73.8 MB need 3.7 to 74 s of decode CPU, gzip 0.5 s.
+of level 9, which cost 464 s of CPU, still needs 75,622,928 bytes (R07); and of the rival settings with a full run on general, those below 73.8 MB need 3.7 to 74 s of decode CPU, gzip 0.5 s.
 
 A pass would need an inverse BWT with its entropy stage several times faster, or an LZ format 13% denser at the speed of LZA with a parser within 28 s of CPU. Neither is known to me.
