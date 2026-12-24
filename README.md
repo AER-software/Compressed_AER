@@ -36,6 +36,8 @@ From C: `include/aer.h`, link `build/libaer.a`; `examples/api.c` shows one-shot 
 
 More checks: `make test-reference` (independent decoder in reference/, written from FORMAT.md alone), `make test-math`, `make sanitize`.
 
+Do not store data with the tags `rc2-candidate3` and `rc2-candidate4`: level 10 can lose data there (STATUS.md).
+
 Experimental: the format may still change, so do not keep the only copy of anything in it.
 
 ### Where things are

@@ -1,5 +1,14 @@
 # STATUS
 
+## Do not store data with `rc2-candidate3` or `rc2-candidate4`
+
+Both can lose or lock data at level 10, the default. Found by the audit of candidate 4 (audit/RC2-candidate4.md), fixed in `rc2-candidate5`; RC1 (`rc1`, `main`) does not have this code.
+
+* D1: above 64 MiB of input, the content after the first 64 MiB can be lost. `unpack` reports it (CHECKSUM), but too late. `pack -o` decodes its result before publishing it and would fail instead; `pack` to standard output and `aer_encode` report success. Shown with forced block choices, never yet through the plain command line.
+* D2: a frame packed from a pipe can need more memory than `unpack` allows by default (MEMORY_LIMIT). The data is intact; a higher `-M` gives it back.
+
+Candidate 5 is in independent audit. Until that is done the table below, for candidate 3, holds.
+
 ## RC2 (2026-12-24, tag `rc2-candidate3`): GOAL NOT MET, documented as unresolved
 
 Goal: files smaller than LZMA2 and faster than Deflate-6 both ways, at the same time, keeping RC1's lead on developer data. Independent verdicts: audit/RC2.md. Numbers: bench/results/rc2.md.
