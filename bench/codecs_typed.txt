@@ -1,13 +1,13 @@
-# C8: OpenZL 0.3.0 (its demo CLI, built from the pinned source) and libaec 1.1.8 (its graec tool). See bench/RC2_PROTOCOL.md and R19.
+# C8: OpenZL 0.3.0 (its demo CLI, built from the pinned source) and libaec 1.1.8 (its graec tool). See bench/RC2_PROTOCOL.md and R19.  Needs bench/openzl_trained.sh copied next to zli.
 openzl-serial|1|{b}/zli compress -p serial -f -o {o} {i}|{b}/zli decompress -f -o {o} {i}
 openzl-serial-l19|1|{b}/zli compress -p serial -l 19 -f -o {o} {i}|{b}/zli decompress -f -o {o} {i}
-openzl-lz-trained|1|{b}/zli compress -p lz --train-inline -f -o {o} {i}|{b}/zli decompress -f -o {o} {i}
+openzl-lz-trained|1|{b}/openzl_trained.sh lz {i} {o}|{b}/zli decompress -f -o {o} {i}
 openzl-u16|1|{b}/zli compress -p le-u16 -f -o {o} {i}|{b}/zli decompress -f -o {o} {i}
-openzl-u16-trained|1|{b}/zli compress -p le-u16 --train-inline -f -o {o} {i}|{b}/zli decompress -f -o {o} {i}
+openzl-u16-trained|1|{b}/openzl_trained.sh le-u16 {i} {o}|{b}/zli decompress -f -o {o} {i}
 openzl-u32|1|{b}/zli compress -p le-u32 -f -o {o} {i}|{b}/zli decompress -f -o {o} {i}
-openzl-u32-trained|1|{b}/zli compress -p le-u32 --train-inline -f -o {o} {i}|{b}/zli decompress -f -o {o} {i}
+openzl-u32-trained|1|{b}/openzl_trained.sh le-u32 {i} {o}|{b}/zli decompress -f -o {o} {i}
 openzl-sao|1|{b}/zli compress -p sao -f -o {o} {i}|{b}/zli decompress -f -o {o} {i}
-openzl-sao-trained|1|{b}/zli compress -p sao --train-inline -f -o {o} {i}|{b}/zli decompress -f -o {o} {i}
+openzl-sao-trained|1|{b}/openzl_trained.sh sao {i} {o}|{b}/zli decompress -f -o {o} {i}
 libaec-8|1|{b}/graec -n 8 -j 16 -r 128 {i} {o}|{b}/graec -d -n 8 -j 16 -r 128 {i} {o}
 libaec-16|1|{b}/graec -n 16 -j 16 -r 128 {i} {o}|{b}/graec -d -n 16 -j 16 -r 128 {i} {o}
 libaec-32|1|{b}/graec -n 32 -j 16 -r 128 {i} {o}|{b}/graec -d -n 32 -j 16 -r 128 {i} {o}
