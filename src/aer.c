@@ -1,5 +1,4 @@
 /* Frame layer: header, blocks, checksum, streaming. Format: FORMAT.md sections 1, 2, 5. */
-#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "internal.h"

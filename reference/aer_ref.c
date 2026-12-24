@@ -1174,7 +1174,7 @@ static err lza_payload(input *in, uint32_t raw_len, size_t lo, bytes *out, lza_m
         TRY(nib_start(&k, lits, zl, 5, 7));
         uint32_t w = list_rows(nlit);
         for (uint32_t row = 0; row < w; row++) {
-            unsigned n = list_lanes(nlit, w, row), H[4], G[4], P[4], Q[4], pos[4];
+            unsigned n = list_lanes(nlit, w, row), H[4], low[4], P[4], Q[4], pos[4];
             nibpair x[4];
             for (unsigned j = 0; j < n; j++) {
                 size_t item = (size_t)j * w + row;
@@ -1186,8 +1186,8 @@ static err lza_payload(input *in, uint32_t raw_len, size_t lo, bytes *out, lza_m
             }
             nib_lanes(&k, n, x, H);
             for (unsigned j = 0; j < n; j++) x[j] = (nibpair){ &m->lo[P[j]][H[j]], &m->lo2[H[j]][Q[j]][pos[j]] };
-            nib_lanes(&k, n, x, G);
-            for (unsigned j = 0; j < n; j++) lit[(size_t)j * w + row] = (uint8_t)(H[j] << 4 | G[j]);
+            nib_lanes(&k, n, x, low);
+            for (unsigned j = 0; j < n; j++) lit[(size_t)j * w + row] = (uint8_t)(H[j] << 4 | low[j]);
         }
         TRY(nib_end(&k));
     }
@@ -1218,7 +1218,7 @@ static err decode_lza(input *payload, uint32_t raw_len, size_t lo, bytes *out)
     free(lit);
     free(seq);
     free(m);
-    return e;
+    return e == TRUNCATED ? CORRUPT : e;
 }
 
 /* ---------- section 9: BWT ---------- */
@@ -1247,19 +1247,19 @@ static err bwt_segment(const uint8_t *in, uint32_t size, uint8_t *l, uint32_t n,
     memset(c, 0, sizeof c);
     uint32_t w = list_rows(r);
     for (uint32_t row = 0; row < w; row++) {
-        unsigned lanes = list_lanes(r, w, row), H[4], G[4], Y[4];
+        unsigned lanes = list_lanes(r, w, row), H[4], low[4], Y[4];
         nibpair x[4];
         for (unsigned j = 0; j < lanes; j++) x[j] = (nibpair){ &t->lane[j].hi2[c[j].k1][c[j].k2], &t->lane[j].hi[c[j].v1] };
         nib_lanes(&k, lanes, x, H);
         for (unsigned j = 0; j < lanes; j++) x[j] = (nibpair){ &t->lane[j].lo2[H[j]][c[j].k1], &t->lane[j].lo[c[j].v1][H[j]] };
-        nib_lanes(&k, lanes, x, G);
+        nib_lanes(&k, lanes, x, low);
         for (unsigned j = 0; j < lanes; j++) {
-            unsigned v = H[j] << 4 | G[j], S = c[j].S[v];
+            unsigned v = H[j] << 4 | low[j], S = c[j].S[v];
             x[j] = (nibpair){ &t->lane[j].len2[c[j].k1][S][c[j].v2 == v], &t->lane[j].len[v][S] };
         }
         nib_lanes(&k, lanes, x, Y);
         for (unsigned j = 0; j < lanes; j++) {
-            unsigned v = H[j] << 4 | G[j];
+            unsigned v = H[j] << 4 | low[j];
             t->v[(size_t)j * w + row] = (uint8_t)v;
             t->y[(size_t)j * w + row] = (uint8_t)Y[j];
             c[j].k2 = c[j].k1;
@@ -1472,7 +1472,7 @@ static err decode_bwt(input *payload, uint32_t raw_len, bytes *out)
     free(t);
     free(F);
     free(l);
-    return e;
+    return e == TRUNCATED ? CORRUPT : e;
 }
 
 /* ---------- sections 1 and 2: frame and blocks ---------- */

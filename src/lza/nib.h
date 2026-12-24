@@ -1,7 +1,7 @@
 /* Adaptive 4-bit symbols with rANS. Private to the library.
    A model holds the cumulative counts of its symbols out of 32768; c[0] is always 0. Each symbol is coded with the mean of two models;
    both then move towards it, each at its own rate.
-   Every symbol keeps a count of at least NIB_FLOOR - 1 in the mean: see research/rc2/NOTES.md. */
+   Every symbol keeps a count of at least NIB_FLOOR in the mean: see research/rc2/NOTES.md. */
 #ifndef AER_NIB_H
 #define AER_NIB_H
 #include <stddef.h>
