@@ -63,13 +63,23 @@ static inline __attribute__((always_inline)) unsigned code(coder *c, const int e
 /* Codes one bit with the probabilities q[0..5], which adapt at the rates of their kind. */
 static const uint8_t rates[2][6] = {{4, 7, 5, 5, 4, 5}, {6, 5, 5, 5, 5, 6}};
 static inline __attribute__((always_inline)) unsigned bit(model *m, coder *c, const int enc, const int kind, prob *const *q, unsigned ws, unsigned ac, unsigned y) {
-    int16_t s[NI] = {0}, *w = m->w[kind][ws];
-    for (int i = 0; i < 6; i++) s[i] = m->st[*q[i] >> 4];
+    int16_t *w = m->w[kind][ws];
     int32_t dot = 0;
 #ifdef STRONG_NEON
-    int16x8_t vs = vld1q_s16(s), vw = vld1q_s16(w);
+    /* lane by lane: a vector load after six small stores would wait for all of them */
+    const int16_t *st = m->st;
+    uint32_t v0 = *q[0], v1 = *q[1], v2 = *q[2], v3 = *q[3], v4 = *q[4], v5 = *q[5];
+    int16x8_t vs = vdupq_n_s16(0), vw = vld1q_s16(w);
+    vs = vld1q_lane_s16(st + (v0 >> 4), vs, 0);
+    vs = vld1q_lane_s16(st + (v1 >> 4), vs, 1);
+    vs = vld1q_lane_s16(st + (v2 >> 4), vs, 2);
+    vs = vld1q_lane_s16(st + (v3 >> 4), vs, 3);
+    vs = vld1q_lane_s16(st + (v4 >> 4), vs, 4);
+    vs = vld1q_lane_s16(st + (v5 >> 4), vs, 5);
     dot = vaddvq_s32(vmlal_high_s16(vmull_s16(vget_low_s16(vs), vget_low_s16(vw)), vs, vw));
 #else
+    int16_t s[NI] = {0};
+    for (int i = 0; i < 6; i++) s[i] = m->st[*q[i] >> 4];
     for (int i = 0; i < NI; i++) dot += s[i] * w[i];
 #endif
     int x = dot >> 14;
@@ -102,6 +112,7 @@ static inline __attribute__((always_inline)) int walk(model *m, coder *c, const 
     uint8_t h[256] = {0}, hh[256] = {0};
     for (uint32_t i = 0; i < n;) {
         unsigned v = enc ? l[i] : 0, node = 1, pq = p1 << 8 | p2;
+        for (int k = 0; k < 512; k += 128) __builtin_prefetch((uint8_t *)m->s4[pq] + k, 1);
         uint32_t run = 0;
         if (enc) for (run = 1; i + run < n && l[i + run] == v; run++) {}
         for (int b = 7; b >= 0; b--) {
@@ -109,6 +120,7 @@ static inline __attribute__((always_inline)) int walk(model *m, coder *c, const 
             node = node * 2 + bit(m, c, enc, 0, q, l1 * 8 + (p1 == p3) * 64u + (7u - (unsigned)b), node | p1 << 8, v >> b & 1);
         }
         v = node & 255;
+        __builtin_prefetch(m->r3[v << 8 | p1], 1);
         unsigned same = (p2 == v) * 4u + (p3 == v), lb = enc ? 31u - (unsigned)__builtin_clz(run) : 0, at, u;
 #define LEN(y) ({ prob *q[6] = {&m->r0[v][at], &m->r1[l1][same][at], &m->r2[v][h[v]][at], &m->r3[v << 8 | p1][at], &m->r4[h[v]][hh[v]][l1][at], \
             &m->r5[p2][v][at < 16 ? at : 15]}; bit(m, c, enc, 1, q, 1024 + h[v] * 64u + at, h[v] * 64u + at, y); })
