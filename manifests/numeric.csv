@@ -1,0 +1,5 @@
+file,family,split,bytes,sha256,project,ref,licence,url,command
+"mr","silesia","general",9970564,"68637ed52e3e4860174ed2dc0840ac77d5f1a60abbcb13770d5754e3774d53e6","silesia/mr","descriptive-only","public research corpus","https://sun.aei.polsl.pl/~sdeor/corpus/silesia.zip","unpack"
+"sao","silesia","general",7251944,"c2d0ea2cc59d4c21b7fe43a71499342a00cbe530a1d5548770e91ecd6214adcc","silesia/sao","descriptive-only","public research corpus","https://sun.aei.polsl.pl/~sdeor/corpus/silesia.zip","unpack"
+"x-ray","silesia","general",8474240,"7de9fce1405dc44ae5e6813ed21cd5751e761bd4265655a005d39b9685d1c9ad","silesia/x-ray","descriptive-only","public research corpus","https://sun.aei.polsl.pl/~sdeor/corpus/silesia.zip","unpack"
+"sar32bit.dat","ccsds-121","numeric",1048576,"7455f4e5f75cf7bbe9b6c792a06569ebf028ceb029c059a8cb0c8ca94ae07461","libaec 1.1.8","f495d53","BSD-2-Clause","https://github.com/Deutsches-Klimarechenzentrum/libaec","data/121B2TestData/ExtendedParameters"
