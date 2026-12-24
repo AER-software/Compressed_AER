@@ -17,8 +17,7 @@ typedef struct {
     const aer_allocator *a;
     int threads, fresh, last, near, far, passes;
     const uint8_t *x;
-    uint32_t n, *first, *latest;        /* per index range */
-    unsigned ranges;
+    uint32_t n;
     lza_index z;
     uint8_t *stage;                     /* block j is built at stage + j * (R + GAP) */
     size_t *size;                       /* of block j; 0: covered by the BWT block before it */
@@ -42,33 +41,6 @@ static void coder_free(coder *c, const aer_allocator *a) {
     aer_dealloc(a, c->model);
     aer_dealloc(a, c->parser);
 }
-static void index_job(void *v, unsigned j, unsigned w) {
-    packer *p = v;
-    (void)w;
-    lza_index_range(&p->z, (uint32_t)((uint64_t)p->n * j / p->ranges), (uint32_t)((uint64_t)p->n * (j + 1) / p->ranges),
-                    p->first + ((size_t)j << p->z.log), p->latest + ((size_t)j << p->z.log));
-}
-static int make_index(packer *p) {
-    unsigned log = 14;
-    while (log < 21 && (1u << log) < p->n / 4) log++;
-    p->ranges = (unsigned)p->threads;
-    p->z = (lza_index){p->x, p->n, log, aer_alloc(p->a, (size_t)p->n * 4 + 4)};
-    size_t row = (size_t)4 << log;
-    uint32_t *head = aer_alloc(p->a, row);
-    p->first = aer_alloc(p->a, row * p->ranges);
-    p->latest = aer_alloc(p->a, row * p->ranges);
-    int ok = p->z.far && head && p->first && p->latest;
-    if (ok) {
-        memset(head, 255, row);
-        par_for(p->threads, p->ranges, index_job, p);
-        for (unsigned j = 0; j < p->ranges; j++) lza_index_join(&p->z, head, p->first + ((size_t)j << log), p->latest + ((size_t)j << log));
-    }
-    aer_dealloc(p->a, p->latest);
-    aer_dealloc(p->a, p->first);
-    aer_dealloc(p->a, head);
-    return ok;
-}
-
 static void tag(const packer *p, uint8_t *o, unsigned type, uint32_t at, uint32_t raw) {
     o[0] = (uint8_t)(type | (!at && p->fresh ? TAG_RESET : 0) | (p->last && at + raw == p->n ? TAG_LAST : 0));
 }
@@ -135,16 +107,16 @@ static void sample_job(void *v, unsigned j, unsigned w) {
     const uint8_t *x = s->x + at + (raw - k) / 2;
     uint8_t *o = aer_alloc(s->a, k);
     size_t b = o ? aer_bwt_encode(s->a, 1, 0, x, k, o, k - 1) : SIZE_MAX;
-    packer p = {.a = s->a, .threads = 1, .x = x, .n = k, .near = 2, .far = 1, .passes = 1};
+    packer p = {.a = s->a, .threads = 1, .x = x, .n = k};
     coder c = {0};
     if (!b) s->use[j] = 0;
-    else if (b != SIZE_MAX && make_index(&p) && coder_new(&c, s->a)) {
-        lza_parse(c.parser, &p.z, 0, k, 2, 1, 1, &c.t);
+    else if (b != SIZE_MAX && lza_index_new(&p.z, s->a, 1, x, k) && coder_new(&c, s->a)) {
+        lza_parse(c.parser, &p.z, 0, k, 2, 4, 1, &c.t);
         size_t z = lza_write(&c.t, 0, k, c.model, c.rec, o, k - 1);
-        s->use[j] = !z || b < z - z / 32;
+        s->use[j] = !z || b < z;
     }
     coder_free(&c, s->a);
-    aer_dealloc(s->a, p.z.far);
+    lza_index_free(&p.z, s->a);
     aer_dealloc(s->a, o);
 }
 
@@ -157,9 +129,9 @@ size_t aer_pack(const aer_allocator *a, int threads, int how, int first, int las
     packer p = {.a = a, .threads = threads, .fresh = first, .last = last, .x = x, .n = n};
     unsigned workers = (unsigned)threads < blocks ? (unsigned)threads : blocks, lza = 0;
     uint8_t use[PACK_MAX / PACK_REGION] = {0}, failed[PACK_MAX / PACK_REGION] = {0};
-    p.near = how == PACK_FAST ? 2 : 48;
-    p.far = how == PACK_FAST ? 1 : 8;
-    p.passes = how == PACK_FAST ? 1 : 2;
+    p.near = how == PACK_FAST ? 2 : 8;
+    p.far = how == PACK_FAST ? 4 : 32;
+    p.passes = how == PACK_FAST ? 1 : 3;
     p.stage = aer_alloc(a, blocks * (size_t)(R + GAP));
     p.size = aer_alloc(a, blocks * sizeof *p.size);
     if (!p.stage || !p.size) goto done;
@@ -185,7 +157,7 @@ size_t aer_pack(const aer_allocator *a, int threads, int how, int first, int las
         p.c = aer_alloc(a, workers * sizeof *p.c);
         if (!p.c) goto done;
         memset(p.c, 0, workers * sizeof *p.c);
-        int ok = make_index(&p);
+        int ok = lza_index_new(&p.z, a, threads, x, n);
         for (unsigned w = 0; w < workers && ok; w++) ok = coder_new(&p.c[w], a);
         if (ok) par_for((int)workers, blocks, lza_job, &p);
         for (unsigned w = 0; w < workers; w++) coder_free(&p.c[w], a);
@@ -197,7 +169,7 @@ size_t aer_pack(const aer_allocator *a, int threads, int how, int first, int las
     }
     r = at;
 done:
-    aer_dealloc(a, p.z.far);
+    lza_index_free(&p.z, a);
     aer_dealloc(a, p.c);
     aer_dealloc(a, p.size);
     if (r && r != SIZE_MAX) *out = p.stage;
@@ -208,9 +180,9 @@ done:
 size_t aer_pack_memory(uint32_t n, int threads) {
     size_t t = threads < 1 ? 1 : threads > PAR_MAX ? PAR_MAX : (size_t)threads, blocks = (n + (size_t)R - 1) / R, regions = (n + (size_t)PACK_REGION - 1) / PACK_REGION;
     size_t one = sizeof(coder) + lza_model_size() + LZA_RECS(R) * sizeof(nib_rec) + lza_parser_memory(R) + (R / 2 + 1) * (sizeof(lza_seq) + 3) + 2 * (R + 1);
-    size_t lza = (size_t)n * 4 + 4 + ((size_t)4 << 21) * (2 * t + 1) + (t < blocks ? t : blocks) * one;
+    size_t lza = lza_index_memory(n, threads) + (t < blocks ? t : blocks) * one;
     size_t bwt = aer_bwt_encode_memory(n < PACK_REGION ? n : PACK_REGION, threads) * (t < regions ? t : regions);
-    size_t sample = (t < regions ? t : regions) * (aer_bwt_encode_memory(SAMPLE, 1) + (size_t)SAMPLE * 5 + 4 + ((size_t)4 << 17) * 3 + one);
+    size_t sample = (t < regions ? t : regions) * (aer_bwt_encode_memory(SAMPLE, 1) + SAMPLE + lza_index_memory(SAMPLE, 1) + one);
     size_t most = lza > bwt ? lza : bwt;
     return blocks * ((size_t)R + GAP + sizeof(size_t)) + (most > sample ? most : sample);
 }

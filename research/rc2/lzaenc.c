@@ -1,22 +1,68 @@
-/* R09: size and speed of the parallel LZA encoder. usage: lzaenc THREADS NEAR FAR PASSES FILE... Every block is decoded and compared. */
+/* R09 to R36: size and time of the parallel LZA encoder. usage: lzaenc THREADS NEAR FAR PASSES FILE... Every block is decoded and compared.
+   One index per 64 MiB, as in src/pack.c. Before R36 the index was chains of hashes over 7 bytes; see the history of this file. */
 #include "lza/parse.h"
-#include <pthread.h>
-#include <stdatomic.h>
+#include "par.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
-static double now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (double)t.tv_sec + (double)t.tv_nsec / 1e9; }
-static int T, depth, far, passes; static lza_index z; static uint32_t nb, *fst[16], *lst[16]; static uint8_t *out; static size_t *zl; static atomic_uint job;
-static void *idx(void *a) { int t = (int)(size_t)a; lza_index_range(&z, (uint32_t)((uint64_t)z.n * t / T), (uint32_t)((uint64_t)z.n * (t + 1) / T), fst[t], lst[t]); return NULL; }
-static void *enc(void *a) { (void)a; enum { R = LZA_MAX_RAW }; struct lza_parser *p = lza_parser_init(malloc(lza_parser_memory(R)), R); void *m = malloc(lza_model_size()); nib_rec *rec = malloc(LZA_RECS(R) * sizeof *rec);
-    lza_tokens t = {.seq = malloc((R / 2 + 1) * sizeof(lza_seq)), .lit = malloc(R + 1), .cls = malloc(2 * R), .info = malloc(R + 1)};
-    for (uint32_t i; (i = atomic_fetch_add(&job, 1)) < nb;) { uint32_t s = i * R, raw = z.n - s < R ? z.n - s : R; lza_parse(p, &z, s, raw, depth, far, passes, &t); zl[i] = lza_write(&t, s, raw, m, rec, out + s, raw); } return NULL; }
-int main(int ac, char **av) { T = atoi(av[1]); depth = atoi(av[2]); far = atoi(av[3]); passes = atoi(av[4]); lza_parse_init(); double ti = 0, te = 0; uint64_t tn = 0, tz = 0; pthread_t id[16];
-    for (int a = 5; a < ac; a++) { FILE *f = fopen(av[a], "rb"); fseek(f, 0, SEEK_END); size_t n = (size_t)ftell(f); rewind(f); uint8_t *x = malloc(n + 8); if (fread(x, 1, n, f) != n) return 1; fclose(f); double c = now();
-        unsigned log = 14; while (log < 21 && (1u << log) < n / 4) log++; z = (lza_index){x, (uint32_t)n, log, malloc(n * 4 + 4)}; size_t hs = (size_t)4 << log; uint32_t *head = malloc(hs); memset(head, 255, hs);
-        for (int t = 0; t < T; t++) { fst[t] = malloc(hs); lst[t] = malloc(hs); pthread_create(&id[t], NULL, idx, (void *)(size_t)t); } for (int t = 0; t < T; t++) { pthread_join(id[t], NULL); lza_index_join(&z, head, fst[t], lst[t]); free(fst[t]); free(lst[t]); } free(head);
-        double d = now(); ti += d - c; nb = (uint32_t)((n + LZA_MAX_RAW - 1) / LZA_MAX_RAW); out = malloc(n); zl = calloc(nb, sizeof *zl); job = 0; for (int t = 0; t < T; t++) pthread_create(&id[t], NULL, enc, NULL); for (int t = 0; t < T; t++) pthread_join(id[t], NULL); double e = now(); te += e - d;
-        size_t tot = 0; uint8_t *o = malloc(n + 1); void *m = malloc(lza_model_size()); lza_tokens t = {.seq = malloc((LZA_MAX_RAW / 2 + 1) * sizeof(lza_seq)), .lit = malloc(LZA_MAX_RAW + 1), .cls = malloc(2 * LZA_MAX_RAW), .info = malloc(LZA_MAX_RAW + 1)};
-        for (uint32_t i = 0; i < nb; i++) { uint32_t s = i * LZA_MAX_RAW, raw = (uint32_t)n - s < LZA_MAX_RAW ? (uint32_t)n - s : LZA_MAX_RAW; tot += zl[i] ? zl[i] : raw; if (!zl[i]) { memcpy(o + s, x + s, raw); continue; } if (lza_read(&t, s, raw, m, out + s, zl[i]) || lza_copy(&t, o, 0, s, raw)) { printf("BAD block %u\n", i); return 1; } } if (memcmp(o, x, n)) { puts("MISMATCH"); return 1; }
-        if (n > 5000000) printf("%s %zu -> %zu  %.1f MB/s\n", strrchr(av[a], '/') + 1, n, tot, n / (e - c) / 1e6); fflush(stdout); tn += n; tz += tot; free(x); free(o); free(out); free(zl); free(z.far); }
-    printf("TOTAL %llu -> %llu; index %.2f s, blocks %.2f s, %.1f MB/s\n", (unsigned long long)tn, (unsigned long long)tz, ti, te, tn / (ti + te) / 1e6); return 0; }
+enum { R = LZA_MAX_RAW, CHUNK = 1 << 26 };
+static double now(int cpu) { struct timespec t; clock_gettime(cpu ? CLOCK_PROCESS_CPUTIME_ID : CLOCK_MONOTONIC, &t); return (double)t.tv_sec + (double)t.tv_nsec / 1e9; }
+static void *get(void *o, size_t n) { (void)o; return malloc(n); }
+static void put(void *o, void *p) { (void)o; free(p); }
+static const aer_allocator heap = {get, put, NULL};
+static lza_index z;
+static unsigned near, far, passes;
+static uint8_t *out;
+static size_t size[CHUNK / R];
+static struct { struct lza_parser *p; void *m; nib_rec *rec; lza_tokens t; } c[PAR_MAX];
+static void job(void *v, unsigned j, unsigned w) {
+    uint32_t s = j * R, raw = z.n - s < R ? z.n - s : R;
+    (void)v;
+    if (!c[w].p) {
+        c[w].p = lza_parser_init(malloc(lza_parser_memory(R)), R);
+        c[w].m = malloc(lza_model_size());
+        c[w].rec = malloc(LZA_RECS(R) * sizeof(nib_rec));
+        c[w].t = (lza_tokens){.seq = malloc((R / 2 + 1) * sizeof(lza_seq)), .lit = malloc(R + 1), .cls = malloc(2 * R), .info = malloc(R + 1)};
+    }
+    lza_parse(c[w].p, &z, s, raw, near, far, passes, &c[w].t);
+    size[j] = lza_write(&c[w].t, s, raw, c[w].m, c[w].rec, out + s, raw);
+}
+int main(int ac, char **av) {
+    int threads = atoi(av[1]);
+    near = (unsigned)atoi(av[2]), far = (unsigned)atoi(av[3]), passes = (unsigned)atoi(av[4]);
+    lza_parse_init();
+    uint8_t *x = malloc(CHUNK), *o = malloc(CHUNK + 1);
+    out = malloc(CHUNK);
+    double wall[2] = {0}, cpu[2] = {0};
+    unsigned long long raw_all = 0, all = 0;
+    for (int a = 5; a < ac; a++) {
+        FILE *f = fopen(av[a], "rb");
+        size_t n, raw = 0, sum = 0;
+        double wi = 0;
+        if (!f) return 2;
+        while ((n = fread(x, 1, CHUNK, f)) > 0) {
+            double w = now(0), k = now(1);
+            if (!lza_index_new(&z, &heap, threads, x, (uint32_t)n)) return 2;
+            wall[0] += now(0) - w, wi += now(0) - w, cpu[0] += now(1) - k;
+            w = now(0), k = now(1);
+            unsigned blocks = (unsigned)((n + R - 1) / R);
+            par_for(threads, blocks, job, NULL);
+            wall[1] += now(0) - w, cpu[1] += now(1) - k;
+            for (unsigned j = 0; j < blocks; j++) {
+                uint32_t s = j * R, part = (uint32_t)n - s < R ? (uint32_t)n - s : R;
+                sum += size[j] ? size[j] : part;
+                if (!size[j]) memcpy(o + s, x + s, part);
+                else if (lza_read(&c[0].t, s, part, c[0].m, out + s, size[j]) || lza_copy(&c[0].t, o, 0, s, part)) { puts("BAD"); return 1; }
+            }
+            if (memcmp(o, x, n)) { puts("BAD"); return 1; }
+            lza_index_free(&z, &heap);
+            raw += n;
+        }
+        fclose(f);
+        printf("%s %zu -> %zu  index %.1f ns/B\n", strrchr(av[a], '/') + 1, raw, sum, wi * 1e9 / (double)raw);
+        fflush(stdout);
+        raw_all += raw, all += sum;
+    }
+    printf("TOTAL %llu -> %llu; index %.2f s (CPU %.1f), blocks %.2f s (CPU %.1f)\n", raw_all, all, wall[0], cpu[0], wall[1], cpu[1]);
+    return 0;
+}

@@ -9,6 +9,7 @@ typedef struct { uint64_t key; uint32_t pos; } item;
 typedef struct {
     const uint8_t *x;
     uint32_t n, *sa, *start;            /* start: 65537 bucket bounds */
+    uint32_t depth, run;                /* bytes to sort by, most positions sorted together */
     uint32_t (*count)[65536];
     unsigned parts, groups, *group;     /* group: bounds of runs of buckets of similar total size */
     const aer_allocator *al;
@@ -33,6 +34,14 @@ static void deeper(sorter *s, item *a, uint32_t n, uint32_t depth, long long *wo
     if (*work > 1 << 16) {
         if (atomic_fetch_sub(&s->budget, *work) < *work) { atomic_store(&s->fail, 1); return; }
         *work = 0;
+    }
+    if (depth >= s->depth) {                            /* equal: by position, as they mostly still are */
+        uint32_t i = 1;
+        while (i < n && a[i].pos > a[i - 1].pos) i++;
+        if (i == n) return;
+        for (i = 0; i < n; i++) a[i].key = a[i].pos;
+        sort_items(s, a, n, depth, work);
+        return;
     }
     /* Suffixes that end within the shared bytes: shorter ones first. At most 8 per call, since their positions differ. */
     uint32_t m = 0;
@@ -94,20 +103,24 @@ static void sort_group(void *c, unsigned j, unsigned w) {
     long long work = 0;
     uint32_t big = 1;
     for (unsigned b = s->group[j]; b < s->group[j + 1]; b++) if (s->start[b + 1] - s->start[b] > big) big = s->start[b + 1] - s->start[b];
+    if (big > s->run) big = s->run;
     item *t = aer_alloc(s->al, big * sizeof *t);
     if (!t) { atomic_store(&s->fail, 1); return; }
     for (unsigned b = s->group[j]; b < s->group[j + 1]; b++) {
-        uint32_t *p = s->sa + s->start[b], n = s->start[b + 1] - s->start[b];
-        for (uint32_t i = 0; i < n; i++) t[i].pos = p[i];
-        deeper(s, t, n, 2, &work);
-        for (uint32_t i = 0; i < n; i++) p[i] = t[i].pos;
+        for (uint32_t *p = s->sa + s->start[b], *end = s->sa + s->start[b + 1]; p < end;) {
+            uint32_t n = end - p < s->run ? (uint32_t)(end - p) : s->run;
+            for (uint32_t i = 0; i < n; i++) t[i].pos = p[i];
+            deeper(s, t, n, 2, &work);
+            for (uint32_t i = 0; i < n; i++) p[i] = t[i].pos;
+            p += n;
+        }
     }
     aer_dealloc(s->al, t);
     if (atomic_fetch_sub(&s->budget, work) < work) atomic_store(&s->fail, 1);
 }
 
-int aer_suffix_sort(const aer_allocator *al, int threads, const uint8_t *x, uint32_t n, uint32_t *sa) {
-    sorter s = {.x = x, .n = n, .sa = sa};
+static int sort_by(const aer_allocator *al, int threads, uint32_t depth, uint32_t run, const uint8_t *x, uint32_t n, uint32_t *sa) {
+    sorter s = {.x = x, .n = n, .sa = sa, .depth = depth, .run = run};
     if (threads < 1) threads = 1;
     if (threads > PAR_MAX) threads = PAR_MAX;
     s.parts = (unsigned)threads < n >> 18 ? (unsigned)threads : (n >> 18) + 1;
@@ -116,7 +129,7 @@ int aer_suffix_sort(const aer_allocator *al, int threads, const uint8_t *x, uint
     int ok = 0;
     if (!s.count || !s.start) goto done;
     s.group = (unsigned *)(s.start + 65537);
-    atomic_init(&s.budget, (long long)n * 8);
+    atomic_init(&s.budget, depth == UINT32_MAX ? (long long)n * 8 : INT64_MAX);
     atomic_init(&s.fail, 0);
     par_for(threads, s.parts, count_part, &s);
     uint32_t at = 0, big = 0;
@@ -126,7 +139,7 @@ int aer_suffix_sort(const aer_allocator *al, int threads, const uint8_t *x, uint
         if (at - s.start[b] > big) big = at - s.start[b];
     }
     s.start[65536] = at;
-    if (big > n / 8) goto done;                          /* one bucket would keep one thread busy and the others waiting */
+    if (big > n / 8 && depth == UINT32_MAX) goto done;                          /* one bucket would keep one thread busy and the others waiting */
     par_for(threads, s.parts, place_part, &s);
     s.group[0] = 0;
     for (unsigned b = 0; b < 65536; b++)
@@ -139,7 +152,14 @@ done:
     aer_dealloc(al, s.count);
     return ok;
 }
+int aer_suffix_sort(const aer_allocator *a, int threads, const uint8_t *x, uint32_t n, uint32_t *sa) { return sort_by(a, threads, UINT32_MAX, UINT32_MAX, x, n, sa); }
+enum { RUN = 1 << 21 };
+int aer_prefix_sort(const aer_allocator *a, int threads, uint32_t depth, const uint8_t *x, uint32_t n, uint32_t *sa) { return sort_by(a, threads, depth, RUN, x, n, sa); }
 /* Buckets sorted at the same time hold at most n positions together. */
 size_t aer_sort_memory(uint32_t n) {
     return ((size_t)n + PAR_MAX) * sizeof(item) + (PAR_MAX < (n >> 18) + 1 ? PAR_MAX : (n >> 18) + 1) * sizeof(uint32_t[65536]) + 65537 * 2 * sizeof(uint32_t);
+}
+size_t aer_prefix_sort_memory(uint32_t n, int threads) {
+    size_t t = threads < 1 ? 1 : threads > PAR_MAX ? PAR_MAX : (size_t)threads, run = n < RUN ? n : RUN;
+    return t * (run * sizeof(item) + sizeof(uint32_t[65536])) + 65537 * 2 * sizeof(uint32_t);
 }
