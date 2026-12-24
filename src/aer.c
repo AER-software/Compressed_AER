@@ -780,24 +780,20 @@ static aer_status dec_block_header(aer_dec *d) {
     if (sum > d->lim.max_output) return AER_E_OUTPUT_LIMIT;
     size_t need = d->jlen + b->payload_len;
     if (b->type >= T_LZ && need > d->icap) {
-        uint64_t rest = size == UNKNOWN ? UNKNOWN : size - (d->total + d->jraw);
-        /* Room for a whole batch at once, if there is some. */
-        size_t want = b->type == T_LZA && need < BLOCK_LIMIT ? (size_t)(rest < BLOCK_LIMIT ? d->jlen + rest : BLOCK_LIMIT) : need;
-        if (want < need) want = need;
-        if (want - d->icap > dec_room(d) / 4) want = need;
+        /* Exactly what is needed: its size must not depend on the free memory, which depends on the threads. */
         size_t old = d->jlen ? 0 : d->icap;
-        if (want > old && want - old > dec_make_room(d, want - old, 0, 0)) return AER_E_MEMORY_LIMIT;
+        if (need > old && need - old > dec_make_room(d, need - old, 0, 0)) return AER_E_MEMORY_LIMIT;
         if (!d->jlen) {
             aer_dealloc(&d->lim.allocator, d->ibuf);
             d->ibuf = NULL;
             d->icap = 0;
         }
-        uint8_t *q = aer_alloc(&d->lim.allocator, want);
+        uint8_t *q = aer_alloc(&d->lim.allocator, need);
         if (!q) return AER_E_NOMEM;
         if (d->jlen) memcpy(q, d->ibuf, d->jlen);
         aer_dealloc(&d->lim.allocator, d->ibuf);
         d->ibuf = q;
-        d->icap = want;
+        d->icap = need;
     }
     if (!d->jobs) {                                     /* a batch must not move while it is collected */
         size_t room = b->type != T_LZA ? b->raw_len : min_sz(d->h.window, BLOCK_LIMIT);

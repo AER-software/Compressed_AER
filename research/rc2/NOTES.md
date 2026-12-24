@@ -57,15 +57,31 @@ A bucket sort with a work budget gives up on repetitive input. Induced sorting h
 LZMA2 needs 73,780,732 bytes. The BWT choice saves 12 MB; without it C1 fails by 16%. With it the decoder needs 5.2 s of CPU. Six fast and four slow cores do the work of about eight fast ones,
 so even perfect scaling gives 0.65 s, above the 0.555 s of gzip -6. That is a bound for this design on this machine, not for every design.
 
-## R23: why C1 and C3 cannot both hold with these block types
+## R23: why C1 and C3 do not both hold for this decoder
 
 `research/rc2/frontier.c 73780732 research/rc2/sessions/s1.csv research/rc2/sessions/s2.csv` tries every choice of files that keep BWT blocks (medians of five runs).
 
 * LZA only: 85,239,679 bytes in 0.625 s. gzip -6: 0.555 s.
 * Any choice below LZMA2's 73,780,732 bytes adds at least 0.751 s. That alone is more than gzip's whole time, even if everything else were free.
+  It is wall time as measured, with the cores used as they are (corrected after the audit, audit/RC2-candidate2.md): the CPU time behind it is 3.47 s, and 5.14 s with LZA. On eight
+  fast-core equivalents used perfectly that is 0.64 s, 16% above gzip.
 * With gzip's whole time for BWT blocks and everything else free, the smallest total is 76,122,719 bytes.
 
 Limits of the argument: it is by file, not by region; the times are of this machine at load 10-16; it says nothing about block types not built here. Two outside facts point the same way: LZA with the parses
 of level 9, which cost 464 s of CPU, still needs 75,622,928 bytes (R07); and of the rival settings with a full run on general, those below 73.8 MB need 3.7 to 74 s of decode CPU, gzip 0.5 s.
 
 A pass would need an inverse BWT with its entropy stage several times faster, or an LZ format 13% denser at the speed of LZA with a parser within 28 s of CPU. Neither is known to me.
+
+Can the cores be used better? Measured later at load 9 to 13 (not registered beforehand; medians of 7, output to /dev/null):
+
+| threads | enwik8 | webster | nci |
+|--:|--:|--:|--:|
+| 1 | 2.386 s | 0.673 | 0.535 |
+| 4 | 0.706 | 0.245 | 0.173 |
+| 6 | 0.748 | 0.331 | 0.139 |
+| 8 | 0.811 | 0.285 | 0.115 |
+| 10 | 0.517 | 0.334 | 0.116 |
+| best single run at any count | 0.500 | 0.220 | 0.112 |
+
+From four threads on there is little gain. The work is mostly random reads in a table of 64 MB per block, so I take memory, not idle cores, to be the limit; that was not isolated by an experiment.
+Without the savings of any one of these three files C1 fails. Their best runs add up to 0.83 s; gzip -6 decodes all 24 files in 0.555 s. The figure of 0.64 s above is therefore optimistic for this machine.

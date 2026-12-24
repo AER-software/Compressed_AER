@@ -1,7 +1,7 @@
 # RC2 freeze and trial plan
 
-Candidate: tag `rc2-candidate2`. The first, `rc2-candidate`, failed step 1 of the audit (D1 in audit/RC2-candidate1.md); holdout2 was not opened for it. Changes since then: idle work space
-gives way when memory is short, `pack -o` verifies with the limit of `unpack`, tests for both, BWT frames in the fuzzer. The format and the packed bytes are the same. After it nothing in src, include, reference, tests, Makefile or FORMAT.md changes; if something must, holdout2 is lost and a new one is needed.
+Candidate: tag `rc2-candidate3`. The first two failed step 1 of the audit (D1 in audit/RC2-candidate1.md, D2 in audit/RC2-candidate2.md); holdout2 was not opened for them. Changes since the first:
+idle work space gives way when memory is short, the input buffer has exactly the size needed, `pack -o` verifies with the limit of `unpack`, tests for all of these (tests/limits.c tests the rule itself), BWT frames in the fuzzer. The format and the packed bytes are the same. After it nothing in src, include, reference, tests, Makefile or FORMAT.md changes; if something must, holdout2 is lost and a new one is needed.
 
 **Primary configuration for C1 to C3: `aerc pack -L 12`, `aerc unpack`** (all processors, no other option). `-L 10` is judged for C4 and C5. The two are different settings: no single
 one is claimed to meet C1 to C5.
