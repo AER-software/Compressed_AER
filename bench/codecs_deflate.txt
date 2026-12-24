@@ -1,0 +1,3 @@
+gzip-6|1|gzip -6nc < >|gzip -dc < >
+libdeflate-6|1|libdeflate-gzip -6 -c {i} >|libdeflate-gzip -d -c {i} >
+xz-9e|1|xz -T1 -9ec < >|xz -T1 -dc < >
