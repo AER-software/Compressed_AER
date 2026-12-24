@@ -3,11 +3,12 @@
 #include "bwt.h"
 #include "par.h"
 #include "sort.h"
+#include "strong.h"
 #define NIB_RATE_A 4
 #define NIB_RATE_B 5
 #include "lza/nib.h"
 
-enum { SEG = 1 << 20, CHAINS = 512, GROUP = 16, HEAD = 5, MAX_SEG = BWT_MAX_RAW / SEG };
+enum { SEG = 1 << 20, CHAINS = 512, GROUP = 16, HEAD = 6, MAX_SEG = BWT_MAX_RAW / SEG };
 
 static inline void wr32(uint8_t *p, uint32_t v) { for (int i = 0; i < 4; i++) p[i] = (uint8_t)(v >> 8 * i); }
 static inline uint32_t rd32(const uint8_t *p) { return p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
@@ -134,7 +135,7 @@ static void enc_job(void *c, unsigned j, unsigned w) {
     block *b = c;
     b->z[j] = seg_encode(&b->w[w], b->rec + (size_t)w * SEG * 4, b->rest + (size_t)w * REST, b->l + (size_t)j * SEG, seg_len(b, j), b->out + (size_t)j * SEG);
 }
-size_t aer_bwt_encode(const aer_allocator *a, int threads, const uint8_t *x, uint32_t raw, uint8_t *out, size_t cap) {
+size_t aer_bwt_encode(const aer_allocator *a, int threads, int strong, const uint8_t *x, uint32_t raw, uint8_t *out, size_t cap) {
     if (raw < BWT_MIN_RAW || raw > BWT_MAX_RAW) return 0;
     block b = {.n = raw & ~1u};
     uint32_t n = b.n, chains = chain_count(n), segs = seg_count(n), clog = chain_log(n), k = 0;
@@ -149,6 +150,7 @@ size_t aer_bwt_encode(const aer_allocator *a, int threads, const uint8_t *x, uin
     l[k++] = x[n - 1];
     wr32(out, 0);
     out[4] = raw & 1 ? x[raw - 1] : 0;
+    out[5] = (uint8_t)(strong != 0);
     for (uint32_t i = 0; i < n; i++) {
         uint32_t s = sa[i];
         if (i + 32 < n) __builtin_prefetch(x + sa[i + 32]);
@@ -157,6 +159,13 @@ size_t aer_bwt_encode(const aer_allocator *a, int threads, const uint8_t *x, uin
     }
     aer_dealloc(a, sa);
     sa = NULL;
+    if (strong) {                                       /* one stream instead of segments, and no size table */
+        void *m = aer_alloc(a, bwt_strong_memory());
+        head -= 4 * (size_t)segs;
+        if (m && (at = bwt_strong_encode(m, l, n, l + n, n))  && head + at <= cap) memcpy(out + head, l + n, at), r = head + at;
+        aer_dealloc(a, m);
+        goto done;
+    }
     b.l = l;
     b.out = l + n;
     b.w = aer_alloc(a, t * sizeof *b.w);
@@ -186,9 +195,13 @@ done:
 
 static void dec_job(void *c, unsigned j, unsigned w) {
     block *b = c;
-    uint8_t *l = b->out + (size_t)j * SEG;
+    if (!seg_decode(&b->w[w], b->in[j], b->z[j], b->out + (size_t)j * SEG, seg_len(b, j))) b->bad[w] = 1;
+}
+static void hist_job(void *c, unsigned j, unsigned w) {
+    block *b = c;
+    const uint8_t *l = b->out + (size_t)j * SEG;
     uint32_t n = seg_len(b, j), *k = b->c1[j];
-    if (!seg_decode(&b->w[w], b->in[j], b->z[j], l, n)) { b->bad[w] = 1; memset(l, 0, n); }
+    (void)w;
     uint32_t h[4][256] = {{0}};
     uint32_t i = 0;
     for (; i + 4 <= n; i += 4) h[0][l[i]]++, h[1][l[i + 1]]++, h[2][l[i + 2]]++, h[3][l[i + 3]]++;
@@ -234,7 +247,10 @@ aer_status aer_bwt_decode(const aer_allocator *a, int threads, const uint8_t *in
     if (raw < BWT_MIN_RAW || raw > BWT_MAX_RAW) return AER_E_CORRUPT;
     uint32_t n = raw & ~1u, chains = chain_count(n), segs = seg_count(n);
     size_t head = HEAD + 4 * (size_t)(chains - 1) + 4 * (size_t)segs, at = head;
-    if (len < head || (!(raw & 1) && in[4])) return AER_E_CORRUPT;
+    if (len < HEAD || (!(raw & 1) && in[4]) || in[5] > 1) return AER_E_CORRUPT;
+    int strong = in[5];
+    if (strong) at = head -= 4 * (size_t)segs;
+    if (len < head) return AER_E_CORRUPT;
     if (threads > PAR_MAX) threads = PAR_MAX;
     if (threads < 1) threads = 1;
     unsigned t = (unsigned)threads < segs ? (unsigned)threads : segs;
@@ -243,27 +259,29 @@ aer_status aer_bwt_decode(const aer_allocator *a, int threads, const uint8_t *in
     start[0] = b.prim;
     for (uint32_t i = 1; i < chains; i++) start[i] = rd32(in + HEAD + 4 * (size_t)(i - 1));
     for (uint32_t i = 0; i < chains; i++) if (!start[i] || start[i] > n) return AER_E_CORRUPT;
-    for (uint32_t j = 0; j < segs; j++) {
+    for (uint32_t j = 0; j < segs && !strong; j++) {
         b.z[j] = rd32(in + head - 4 * (size_t)(segs - j));
         b.in[j] = in + at;
         if (b.z[j] > len - at) return AER_E_CORRUPT;
         at += b.z[j];
     }
-    if (at != len) return AER_E_CORRUPT;
+    if (!strong && at != len) return AER_E_CORRUPT;
     aer_status st = AER_E_NOMEM;
     while (n >> b.shift >= 1u << 17) b.shift++;
     b.out = aer_alloc(a, n);
-    b.w = aer_alloc(a, t * sizeof *b.w);
+    b.w = strong ? aer_alloc(a, bwt_strong_memory()) : aer_alloc(a, t * sizeof *b.w);
     b.c1 = aer_alloc(a, segs * sizeof *b.c1);
     b.c2 = aer_alloc(a, segs * sizeof *b.c2);
     b.two = aer_alloc(a, 65537 * sizeof *b.two);
     b.fast = aer_alloc(a, ((n >> b.shift) + 1) * sizeof *b.fast);
     if (!b.out || !b.w || !b.c1 || !b.c2 || !b.two || !b.fast) goto done;
-    par_for((int)t, segs, dec_job, &b);
+    if (strong && !bwt_strong_decode(b.w, in + at, len - at, b.out, n)) { st = AER_E_CORRUPT; goto done; }
+    if (!strong) par_for((int)t, segs, dec_job, &b);
     aer_dealloc(a, b.w);
     b.w = NULL;
     st = AER_E_CORRUPT;
     for (unsigned i = 0; i < t; i++) if (b.bad[i]) goto done;
+    par_for((int)t, segs, hist_job, &b);
     st = AER_E_NOMEM;
     if (!(b.next = aer_alloc(a, ((size_t)n + 1) * 4))) goto done;
     uint32_t sum = 1;                                   /* row 0 is the empty suffix */
@@ -298,6 +316,6 @@ done:
 }
 size_t aer_bwt_decode_memory(uint32_t n, int threads) {
     uint32_t segs = seg_count(n | 1);
-    size_t t = threads < 1 ? 1 : (size_t)threads < segs ? (size_t)threads : segs, a = t * sizeof(seg_work), b = ((size_t)n + 1) * 4;
+    size_t t = threads < 1 ? 1 : (size_t)threads < segs ? (size_t)threads : segs, a = t * sizeof(seg_work) > bwt_strong_memory() ? t * sizeof(seg_work) : bwt_strong_memory(), b = ((size_t)n + 1) * 4;
     return n + segs * sizeof(uint32_t[65536 + 256]) + 65537 * 4 + ((size_t)1 << 18) + 4 + (a > b ? a : b);
 }
