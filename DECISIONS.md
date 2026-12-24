@@ -38,3 +38,4 @@
 | 34 | 2026-12-24 | Parser prices settle on an eighth of a block before the whole is parsed. | R35, R39: the first literal of a run was never charged for its length; after the repair passes converge, and early ones need little data. |
 | 35 | 2026-12-24 | The margin on C1 is kept, not spent on decoding speed. | With BWT blocks on the cheapest files only, decoding would still miss C3 and encoding would get slower. |
 | 36 | 2026-12-25 | Candidate 4 was withdrawn before holdout3 was opened. | The audit found wrong content at level 10 above 64 MiB, present since candidate 3. Fixed: such a block never codes differences. |
+| 37 | 2026-12-25 | The history from the licence commit on was rewritten to drop one trailer line of its message; no file content changed. | Owner's decision. Audit reports keep the old hashes: 9cec71b, dba780f, f9ae33a, 857e381, 5273390, 8d401c1 (candidate 5) are now 0b320d1, dfdc1e6, f6d8347, 4426569, d3a880d, 40cc7d1. |

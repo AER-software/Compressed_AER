@@ -43,7 +43,7 @@ of each file already present in the other splits: `overlap TRAIN... -- VAL...` a
 ## holdout2 (RC2)
 
 29 files of 20 kinds: text in Spanish and Chinese, wiki dumps in Greek and Tamil, ELF, PE, Java and WebAssembly binaries, databases, tables, geodata, genome, images, audio,
-floating-point grids, model weights, sources, HTML, logs, a font and a PDF. The list was committed before the download (1288fce); no compressor has read the files. Overlap with train, val and
+floating-point grids, model weights, sources, HTML, logs, a font and a PDF. The list was committed before the download (a784094); no compressor has read the files. Overlap with train, val and
 general: at most 1.8% (holdout2-overlap.csv). Changes after the list was registered, all before any compression: `climate.nc` had a dead address and was replaced by another
 gridded climate file; the cut of 24 MiB announced for all files was first missing for `openblas.tar`; of the wiki dumps only the first 20 MB are fetched.
 Dumps with "latest" in the address, the HTML standard and files on a main branch change upstream: they can be checked by hash but not always downloaded again.
@@ -51,5 +51,5 @@ Dumps with "latest" in the address, the HTML standard and files on a main branch
 ## holdout3 (RC2, from candidate 4 on)
 
 holdout2 was opened by the auditor of candidate 3 and has guided R36 to R39 since, so it proves nothing any more. 29 files replace it kind by kind, each from another source, or from another file of
-the same collection (Kodak, Gutenberg, NCBI, Wikimedia, Our World in Data, xarray-data, astropy, kozco.com, notofonts, arXiv, PyPI). The list was committed before the download (e0271ff); no
+the same collection (Kodak, Gutenberg, NCBI, Wikimedia, Our World in Data, xarray-data, astropy, kozco.com, notofonts, arXiv, PyPI). The list was committed before the download (6bc0a04); no
 download failed and nothing was replaced; no compressor has read the files. Overlap with train, val, general and holdout2: at most 3.5% (holdout3-overlap.csv; licence texts and build boilerplate).
