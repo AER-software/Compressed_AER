@@ -1,0 +1,30 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+openzl-lz-trained,1,attention.pdf,arXiv 1706.03762,compressed-pdf,holdout2,2215244,1071489,55.919,111.849,1683996672,0,0.026,0.014,13467648,0,1,27.4
+openzl-lz-trained,1,bert-tiny.bin,prajjwal1/bert-tiny,model-weights,holdout2,17756393,16427276,135.055,281.567,1337245696,0,0.204,0.150,114376704,0,1,29.2
+openzl-lz-trained,1,chinook.sqlite,lerocha/chinook-database,database,holdout2,1007616,305094,50.497,122.466,586596352,0,0.017,0.012,7831552,0,1,26.6
+openzl-lz-trained,1,climate.nc,xarray-data air_temperature (NCEP reanalysis),float-grid,holdout2,7751328,4123899,130.971,304.085,1054654464,0,0.071,0.053,42336256,0,1,26.9
+openzl-lz-trained,1,countries.geojson,nvkelso/natural-earth-vector,geo-json,holdout2,13287234,4073030,129.603,339.496,1013006336,0,0.076,0.061,48136192,0,1,19.8
+openzl-lz-trained,1,covtype.csv,UCI covertype,table,holdout2,25165824,3160659,127.653,369.965,889651200,0,0.096,0.070,53903360,0,1,24.8
+openzl-lz-trained,1,elwikibooks.xml,Greek Wikibooks,wiki-xml,holdout2,25165824,5058978,134.358,367.430,874676224,0,0.131,0.119,55574528,0,1,21.0
+openzl-lz-trained,1,guava.tar,maven com.google.guava,binary-java,holdout2,8273920,1503728,123.233,364.152,642547712,0,0.034,0.025,25264128,0,1,18.5
+openzl-lz-trained,1,hongloumeng.txt,Project Gutenberg 24264,text-zh,holdout2,2663455,1032512,122.380,305.199,1640415232,0,0.028,0.022,17334272,0,1,18.3
+openzl-lz-trained,1,horsehead.fits,astropy tutorials, HorseHead,image-16bit,holdout2,1650240,924705,126.042,252.314,982728704,0,0.046,0.017,14008320,0,1,32.2
+openzl-lz-trained,1,html-spec.html,WHATWG HTML standard,html,holdout2,16101186,1768932,136.384,290.497,1334149120,0,0.074,0.053,34652160,0,1,26.7
+openzl-lz-trained,1,kodim05.bmp,Kodak image set,image-rgb,holdout2,1179702,886003,80.098,179.876,842973184,0,0.017,0.014,11190272,0,1,25.3
+openzl-lz-trained,1,kodim13.bmp,Kodak image set,image-rgb,holdout2,1179702,928279,84.993,193.613,628146176,0,0.029,0.017,12468224,0,1,22.9
+openzl-lz-trained,1,kodim23.bmp,Kodak image set,image-rgb,holdout2,1179702,743185,56.433,139.121,910131200,0,0.020,0.014,10125312,0,1,23.1
+openzl-lz-trained,1,nasa-http.log,Internet Traffic Archive, NASA July 1995,logs,holdout2,25165824,2076449,132.394,291.820,1641316352,0,0.081,0.064,43499520,0,1,24.1
+openzl-lz-trained,1,northwind.db,jpwhite3/northwind-SQLite3,database,holdout2,24702976,8732631,140.835,298.275,926777344,0,0.166,0.119,86573056,0,1,24.4
+openzl-lz-trained,1,noto-arabic.ttf,notofonts,font,holdout2,234892,97510,9.507,21.777,77561856,0,0.023,0.012,5898240,0,1,25.0
+openzl-lz-trained,1,numpy-arm64.tar,pypi/numpy 2.3.0,binary-elf,holdout2,25165824,5482925,136.220,291.307,914898944,0,0.101,0.077,63864832,0,1,23.7
+openzl-lz-trained,1,openblas.tar,OpenMathLib/OpenBLAS,source-tree,holdout2,25165824,1536776,129.105,344.045,1025556480,0,0.069,0.054,39927808,0,1,20.9
+openzl-lz-trained,1,owid-energy.csv,owid/energy-data,table,holdout2,9229369,2411626,125.969,313.832,773242880,0,0.049,0.039,33816576,0,1,18.2
+openzl-lz-trained,1,piano.wav,kozco.com test sounds,audio,holdout2,1210892,964843,37.647,84.700,1002930176,0,0.029,0.021,11780096,0,1,20.6
+openzl-lz-trained,1,pywin32.tar,pypi/pywin32 311,binary-pe,holdout2,20869120,8550165,134.492,313.448,869269504,0,0.127,0.100,76447744,0,1,25.3
+openzl-lz-trained,1,quijote.txt,Project Gutenberg 2000,text-es,holdout2,2225777,709929,123.866,248.250,975110144,0,0.025,0.022,12500992,0,1,26.8
+openzl-lz-trained,1,redis.tar,redis/redis,source-tree,holdout2,18749440,3419843,135.897,332.965,772521984,0,0.106,0.085,48693248,0,1,19.2
+openzl-lz-trained,1,sql.wasm,sql.js 1.13.0,binary-wasm,holdout2,659806,315793,36.829,115.412,171196416,0,0.013,0.010,7487488,0,1,19.0
+openzl-lz-trained,1,tawikisource.xml,Tamil Wikisource,wiki-xml,holdout2,25165824,3744314,132.990,397.240,1231388672,0,0.089,0.079,52461568,0,1,15.3
+openzl-lz-trained,1,typescript.js,typescript 5.8.3,source-bundle,holdout2,9066411,1383026,123.562,386.271,661094400,0,0.047,0.035,23724032,0,1,15.1
+openzl-lz-trained,1,yeast.fna,NCBI GCF_000146045.2,genome,holdout2,12310392,3702598,135.779,385.698,957972480,0,0.052,0.043,47480832,0,1,14.9
+openzl-lz-trained,1,yeast.gff,NCBI GCF_000146045.2,genome-table,holdout2,12464547,1586034,126.218,368.953,738131968,0,0.040,0.034,32342016,0,1,18.5

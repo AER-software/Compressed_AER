@@ -1,0 +1,30 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+libdeflate-6,1,attention.pdf,arXiv 1706.03762,compressed-pdf,holdout2,2215244,1123956,0.065,0.022,5160960,0,0.032,0.006,4816896,0,1,13.6
+libdeflate-6,1,bert-tiny.bin,prajjwal1/bert-tiny,model-weights,holdout2,17756393,16429762,0.256,0.194,35962880,0,0.051,0.045,35651584,0,1,13.6
+libdeflate-6,1,chinook.sqlite,lerocha/chinook-database,database,holdout2,1007616,370826,0.015,0.012,3162112,0,0.005,0.004,2850816,0,1,13.6
+libdeflate-6,1,climate.nc,xarray-data air_temperature (NCEP reanalysis),float-grid,holdout2,7751328,4900416,0.111,0.100,14827520,0,0.022,0.019,14155776,0,1,13.6
+libdeflate-6,1,countries.geojson,nvkelso/natural-earth-vector,geo-json,holdout2,13287234,4553932,0.217,0.193,19808256,0,0.031,0.025,19300352,0,1,13.6
+libdeflate-6,1,covtype.csv,UCI covertype,table,holdout2,25165824,3582499,0.197,0.173,30588928,0,0.030,0.025,30212096,0,1,13.6
+libdeflate-6,1,elwikibooks.xml,Greek Wikibooks,wiki-xml,holdout2,25165824,6254343,0.344,0.307,33325056,0,0.033,0.029,32882688,0,1,13.6
+libdeflate-6,1,guava.tar,maven com.google.guava,binary-java,holdout2,8273920,1794069,0.170,0.064,11894784,0,0.018,0.012,11534336,0,1,13.6
+libdeflate-6,1,hongloumeng.txt,Project Gutenberg 24264,text-zh,holdout2,2663455,1162947,0.048,0.044,5849088,0,0.011,0.009,5292032,0,1,13.6
+libdeflate-6,1,horsehead.fits,astropy tutorials, HorseHead,image-16bit,holdout2,1650240,1038636,0.030,0.026,4571136,0,0.027,0.007,4145152,0,1,13.6
+libdeflate-6,1,html-spec.html,WHATWG HTML standard,html,holdout2,16101186,2246282,0.115,0.105,20217856,0,0.021,0.015,19824640,0,1,13.6
+libdeflate-6,1,kodim05.bmp,Kodak image set,image-rgb,holdout2,1179702,904982,0.020,0.017,3932160,0,0.014,0.006,3571712,0,1,13.6
+libdeflate-6,1,kodim13.bmp,Kodak image set,image-rgb,holdout2,1179702,940626,0.022,0.019,4096000,0,0.008,0.006,3604480,0,1,13.6
+libdeflate-6,1,kodim23.bmp,Kodak image set,image-rgb,holdout2,1179702,767894,0.018,0.017,3801088,0,0.008,0.005,3407872,0,1,13.6
+libdeflate-6,1,nasa-http.log,Internet Traffic Archive, NASA July 1995,logs,holdout2,25165824,2539360,0.139,0.124,29523968,0,0.023,0.019,29163520,0,1,13.6
+libdeflate-6,1,northwind.db,jpwhite3/northwind-SQLite3,database,holdout2,24702976,10013652,0.290,0.262,36683776,0,0.056,0.047,36225024,0,1,13.6
+libdeflate-6,1,noto-arabic.ttf,notofonts,font,holdout2,234892,94919,0.006,0.005,2097152,0,0.004,0.003,1785856,0,1,13.6
+libdeflate-6,1,numpy-arm64.tar,pypi/numpy 2.3.0,binary-elf,holdout2,25165824,6001542,0.226,0.200,33112064,0,0.036,0.031,32636928,0,1,13.6
+libdeflate-6,1,openblas.tar,OpenMathLib/OpenBLAS,source-tree,holdout2,25165824,2644564,0.160,0.142,29655040,0,0.028,0.021,29294592,0,1,13.6
+libdeflate-6,1,owid-energy.csv,owid/energy-data,table,holdout2,9229369,2421750,0.131,0.111,13533184,0,0.019,0.015,13107200,0,1,13.6
+libdeflate-6,1,piano.wav,kozco.com test sounds,audio,holdout2,1210892,967192,0.019,0.017,4145152,0,0.006,0.005,3637248,0,1,13.6
+libdeflate-6,1,pywin32.tar,pypi/pywin32 311,binary-pe,holdout2,20869120,9205915,0.252,0.223,32112640,0,0.047,0.037,31539200,0,1,13.6
+libdeflate-6,1,quijote.txt,Project Gutenberg 2000,text-es,holdout2,2225777,817358,0.043,0.037,5128192,0,0.007,0.006,4505600,0,1,13.6
+libdeflate-6,1,redis.tar,redis/redis,source-tree,holdout2,18749440,3873679,0.244,0.164,24608768,0,0.025,0.022,24117248,0,1,13.6
+libdeflate-6,1,sql.wasm,sql.js 1.13.0,binary-wasm,holdout2,659806,320077,0.014,0.013,2932736,0,0.009,0.004,2457600,0,1,13.6
+libdeflate-6,1,tawikisource.xml,Tamil Wikisource,wiki-xml,holdout2,25165824,4483268,0.416,0.271,31588352,0,0.028,0.024,31113216,0,1,13.2
+libdeflate-6,1,typescript.js,typescript 5.8.3,source-bundle,holdout2,9066411,1655617,0.091,0.079,12664832,0,0.012,0.011,12206080,0,1,13.2
+libdeflate-6,1,yeast.fna,NCBI GCF_000146045.2,genome,holdout2,12310392,3879785,0.347,0.312,18202624,0,0.028,0.023,17661952,0,1,13.2
+libdeflate-6,1,yeast.gff,NCBI GCF_000146045.2,genome-table,holdout2,12464547,2206796,0.106,0.090,16564224,0,0.014,0.012,16121856,0,1,13.2

@@ -1,0 +1,30 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+brotli-11,1,attention.pdf,arXiv 1706.03762,compressed-pdf,holdout2,2215244,1029145,6.901,4.090,53755904,0,0.108,0.015,5259264,0,1,28.4
+brotli-11,1,bert-tiny.bin,prajjwal1/bert-tiny,model-weights,holdout2,17756393,16256767,67.301,50.022,203112448,0,0.339,0.240,29474816,0,1,22.5
+brotli-11,1,chinook.sqlite,lerocha/chinook-database,database,holdout2,1007616,231460,5.790,4.645,60325888,0,0.015,0.011,3981312,0,1,22.0
+brotli-11,1,climate.nc,xarray-data air_temperature (NCEP reanalysis),float-grid,holdout2,7751328,3877413,24.158,17.861,232275968,0,0.095,0.061,10764288,0,1,20.2
+brotli-11,1,countries.geojson,nvkelso/natural-earth-vector,geo-json,holdout2,13287234,2908419,43.009,30.919,195461120,0,0.065,0.058,23117824,0,1,19.1
+brotli-11,1,covtype.csv,UCI covertype,table,holdout2,25165824,2504093,88.805,58.272,252985344,0,0.401,0.072,19677184,0,1,26.0
+brotli-11,1,elwikibooks.xml,Greek Wikibooks,wiki-xml,holdout2,25165824,3784954,77.444,50.507,205324288,0,0.181,0.081,20185088,0,1,24.7
+brotli-11,1,guava.tar,maven com.google.guava,binary-java,holdout2,8273920,1196770,24.841,15.652,103628800,0,0.054,0.033,11403264,0,1,24.6
+brotli-11,1,hongloumeng.txt,Project Gutenberg 24264,text-zh,holdout2,2663455,897727,7.490,5.058,53952512,0,0.050,0.012,5586944,0,1,24.2
+brotli-11,1,horsehead.fits,astropy tutorials, HorseHead,image-16bit,holdout2,1650240,799839,5.431,3.754,39305216,0,0.051,0.018,4653056,0,1,23.7
+brotli-11,1,html-spec.html,WHATWG HTML standard,html,holdout2,16101186,1387228,44.212,28.911,191348736,0,0.298,0.036,19316736,0,1,22.0
+brotli-11,1,kodim05.bmp,Kodak image set,image-rgb,holdout2,1179702,805587,4.264,3.499,39043072,0,0.018,0.016,4145152,0,1,22.0
+brotli-11,1,kodim13.bmp,Kodak image set,image-rgb,holdout2,1179702,843218,2.947,2.869,40484864,0,0.019,0.014,4194304,0,1,21.0
+brotli-11,1,kodim23.bmp,Kodak image set,image-rgb,holdout2,1179702,632053,4.137,3.467,39469056,0,0.143,0.014,4194304,0,1,20.2
+brotli-11,1,nasa-http.log,Internet Traffic Archive, NASA July 1995,logs,holdout2,25165824,1564451,66.412,43.380,195969024,0,0.046,0.030,19775488,0,1,21.8
+brotli-11,1,northwind.db,jpwhite3/northwind-SQLite3,database,holdout2,24702976,6162304,118.007,85.742,400539648,0,0.124,0.105,20234240,0,1,16.8
+brotli-11,1,noto-arabic.ttf,notofonts,font,holdout2,234892,80587,0.913,0.728,18153472,0,0.011,0.007,2424832,0,1,16.8
+brotli-11,1,numpy-arm64.tar,pypi/numpy 2.3.0,binary-elf,holdout2,25165824,4125214,74.198,55.741,279396352,0,0.124,0.080,20955136,0,1,16.9
+brotli-11,1,openblas.tar,OpenMathLib/OpenBLAS,source-tree,holdout2,25165824,1069575,86.692,37.657,185499648,0,0.149,0.041,20758528,0,1,30.6
+brotli-11,1,owid-energy.csv,owid/energy-data,table,holdout2,9229369,2070389,54.697,22.525,120668160,0,0.210,0.049,18415616,0,1,30.1
+brotli-11,1,piano.wav,kozco.com test sounds,audio,holdout2,1210892,852596,8.586,4.226,41697280,0,0.140,0.017,4210688,0,1,31.7
+brotli-11,1,pywin32.tar,pypi/pywin32 311,binary-pe,holdout2,20869120,7233017,98.037,59.105,282984448,0,0.320,0.119,23543808,0,1,27.4
+brotli-11,1,quijote.txt,Project Gutenberg 2000,text-es,holdout2,2225777,632712,12.005,4.577,49479680,0,0.096,0.013,5160960,0,1,27.8
+brotli-11,1,redis.tar,redis/redis,source-tree,holdout2,18749440,2761036,70.502,35.909,248184832,0,0.175,0.052,20250624,0,1,25.4
+brotli-11,1,sql.wasm,sql.js 1.13.0,binary-wasm,holdout2,659806,278505,3.365,1.618,26542080,0,0.080,0.014,3407872,0,1,25.4
+brotli-11,1,tawikisource.xml,Tamil Wikisource,wiki-xml,holdout2,25165824,2676934,102.816,52.828,217038848,0,0.161,0.047,20037632,0,1,23.3
+brotli-11,1,typescript.js,typescript 5.8.3,source-bundle,holdout2,9066411,1117662,28.490,15.574,119160832,0,0.036,0.025,12173312,0,1,23.1
+brotli-11,1,yeast.fna,NCBI GCF_000146045.2,genome,holdout2,12310392,3380601,79.297,39.437,181026816,0,0.342,0.108,25903104,0,1,23.1
+brotli-11,1,yeast.gff,NCBI GCF_000146045.2,genome-table,holdout2,12464547,1180584,51.340,25.327,145489920,0,0.045,0.030,15433728,0,1,24.8

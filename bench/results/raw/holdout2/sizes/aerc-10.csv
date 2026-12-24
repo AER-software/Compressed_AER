@@ -1,0 +1,30 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+aerc-10,1,attention.pdf,arXiv 1706.03762,compressed-pdf,holdout2,2215244,1005084,3.208,1.594,171655168,0,2.277,1.011,65486848,0,1,17.1
+aerc-10,1,bert-tiny.bin,prajjwal1/bert-tiny,model-weights,holdout2,17756393,15509862,120.986,53.452,495075328,0,6.123,2.717,140165120,0,1,30.4
+aerc-10,1,chinook.sqlite,lerocha/chinook-database,database,holdout2,1007616,171825,2.046,1.022,73433088,0,0.948,0.568,26132480,0,1,30.8
+aerc-10,1,climate.nc,xarray-data air_temperature (NCEP reanalysis),float-grid,holdout2,7751328,2781893,16.445,8.133,321503232,0,4.020,1.962,53657600,0,1,32.7
+aerc-10,1,countries.geojson,nvkelso/natural-earth-vector,geo-json,holdout2,13287234,2293635,67.064,35.937,517718016,0,9.319,5.721,126763008,0,1,27.0
+aerc-10,1,covtype.csv,UCI covertype,table,holdout2,25165824,1686805,93.465,52.926,594182144,0,10.102,5.764,50249728,0,1,23.5
+aerc-10,1,elwikibooks.xml,Greek Wikibooks,wiki-xml,holdout2,25165824,3230927,36.495,22.026,489570304,0,2.064,1.968,117538816,0,1,26.9
+aerc-10,1,guava.tar,maven com.google.guava,binary-java,holdout2,8273920,1018038,4.915,3.696,302956544,0,3.486,2.097,88064000,0,1,26.1
+aerc-10,1,hongloumeng.txt,Project Gutenberg 24264,text-zh,holdout2,2663455,750873,4.394,2.528,176783360,0,0.565,0.354,19709952,0,1,26.1
+aerc-10,1,horsehead.fits,astropy tutorials, HorseHead,image-16bit,holdout2,1650240,706816,2.563,1.667,117145600,0,0.832,0.423,14073856,0,1,24.7
+aerc-10,1,html-spec.html,WHATWG HTML standard,html,holdout2,16101186,1022005,8.673,6.288,506822656,0,4.087,2.992,129236992,0,1,23.8
+aerc-10,1,kodim05.bmp,Kodak image set,image-rgb,holdout2,1179702,688916,1.775,1.251,105512960,0,0.672,0.375,13041664,0,1,24.2
+aerc-10,1,kodim13.bmp,Kodak image set,image-rgb,holdout2,1179702,684787,1.449,1.224,106512384,0,1.311,0.994,39337984,0,1,24.2
+aerc-10,1,kodim23.bmp,Kodak image set,image-rgb,holdout2,1179702,534074,1.923,1.352,104972288,0,1.432,0.959,39206912,0,1,23.7
+aerc-10,1,nasa-http.log,Internet Traffic Archive, NASA July 1995,logs,holdout2,25165824,725010,17.576,13.906,555352064,0,6.430,4.849,50151424,0,1,22.0
+aerc-10,1,northwind.db,jpwhite3/northwind-SQLite3,database,holdout2,24702976,3625328,115.177,80.581,721371136,0,15.757,10.547,49971200,0,1,23.7
+aerc-10,1,noto-arabic.ttf,notofonts,font,holdout2,234892,71685,0.524,0.256,41697280,0,0.302,0.207,15859712,0,1,23.7
+aerc-10,1,numpy-arm64.tar,pypi/numpy 2.3.0,binary-elf,holdout2,25165824,3975204,67.427,44.791,523927552,0,5.314,3.486,49627136,0,1,26.0
+aerc-10,1,openblas.tar,OpenMathLib/OpenBLAS,source-tree,holdout2,25165824,770108,9.540,6.068,466550784,0,3.929,2.691,138313728,0,1,25.3
+aerc-10,1,owid-energy.csv,owid/energy-data,table,holdout2,9229369,1663798,27.684,18.009,434831360,0,5.307,3.412,122716160,0,1,25.2
+aerc-10,1,piano.wav,kozco.com test sounds,audio,holdout2,1210892,776986,2.350,1.412,109838336,0,1.485,0.931,39469056,0,1,25.0
+aerc-10,1,pywin32.tar,pypi/pywin32 311,binary-pe,holdout2,20869120,7335654,69.944,44.852,435372032,0,2.762,2.575,54575104,0,1,21.0
+aerc-10,1,quijote.txt,Project Gutenberg 2000,text-es,holdout2,2225777,522908,1.665,1.578,165396480,0,0.355,0.280,16793600,0,1,20.2
+aerc-10,1,redis.tar,redis/redis,source-tree,holdout2,18749440,2249134,60.773,41.657,562577408,0,8.565,6.097,44056576,0,1,21.3
+aerc-10,1,sql.wasm,sql.js 1.13.0,binary-wasm,holdout2,659806,248227,0.749,0.584,70254592,0,0.521,0.373,25886720,0,1,21.3
+aerc-10,1,tawikisource.xml,Tamil Wikisource,wiki-xml,holdout2,25165824,2112972,21.715,16.013,564281344,0,2.357,1.698,116768768,0,1,19.5
+aerc-10,1,typescript.js,typescript 5.8.3,source-bundle,holdout2,9066411,793641,5.940,4.406,387481600,0,3.012,2.354,122224640,0,1,18.7
+aerc-10,1,yeast.fna,NCBI GCF_000146045.2,genome,holdout2,12310392,3161500,15.841,11.721,450134016,0,2.292,2.114,82395136,0,1,18.5
+aerc-10,1,yeast.gff,NCBI GCF_000146045.2,genome-table,holdout2,12464547,626722,7.294,5.005,445497344,0,3.979,2.649,125566976,0,1,19.8

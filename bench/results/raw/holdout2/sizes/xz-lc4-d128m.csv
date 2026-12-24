@@ -1,0 +1,30 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+xz-lc4-d128m,1,attention.pdf,arXiv 1706.03762,compressed-pdf,holdout2,2215244,1031580,1.618,0.887,156614656,0,0.160,0.052,4046848,0,1,23.3
+xz-lc4-d128m,1,bert-tiny.bin,prajjwal1/bert-tiny,model-weights,holdout2,17756393,16285860,8.749,5.040,296484864,0,1.446,0.871,19595264,0,1,22.9
+xz-lc4-d128m,1,chinook.sqlite,lerocha/chinook-database,database,holdout2,1007616,228252,0.314,0.245,145702912,0,0.056,0.027,2834432,0,1,22.9
+xz-lc4-d128m,1,climate.nc,xarray-data air_temperature (NCEP reanalysis),float-grid,holdout2,7751328,3729688,7.174,5.084,206438400,0,0.334,0.212,9584640,0,1,21.3
+xz-lc4-d128m,1,countries.geojson,nvkelso/natural-earth-vector,geo-json,holdout2,13287234,2982212,13.248,9.998,231243776,0,0.545,0.278,15138816,0,1,20.8
+xz-lc4-d128m,1,covtype.csv,UCI covertype,table,holdout2,25165824,2413224,28.341,20.198,233947136,0,0.378,0.230,27000832,0,1,18.3
+xz-lc4-d128m,1,elwikibooks.xml,Greek Wikibooks,wiki-xml,holdout2,25165824,3730260,20.585,15.002,363151360,0,0.327,0.246,27017216,0,1,19.8
+xz-lc4-d128m,1,guava.tar,maven com.google.guava,binary-java,holdout2,8273920,1157000,7.187,4.235,211140608,0,0.117,0.087,10125312,0,1,18.8
+xz-lc4-d128m,1,hongloumeng.txt,Project Gutenberg 24264,text-zh,holdout2,2663455,892244,2.492,1.622,160645120,0,0.085,0.064,4489216,0,1,18.8
+xz-lc4-d128m,1,horsehead.fits,astropy tutorials, HorseHead,image-16bit,holdout2,1650240,781476,0.932,0.537,151519232,0,0.064,0.048,3489792,0,1,18.3
+xz-lc4-d128m,1,html-spec.html,WHATWG HTML standard,html,holdout2,16101186,1385492,13.811,6.388,279035904,0,0.260,0.142,17940480,0,1,17.5
+xz-lc4-d128m,1,kodim05.bmp,Kodak image set,image-rgb,holdout2,1179702,762996,0.668,0.431,147177472,0,0.057,0.048,3031040,0,1,17.5
+xz-lc4-d128m,1,kodim13.bmp,Kodak image set,image-rgb,holdout2,1179702,789712,0.477,0.347,147177472,0,0.078,0.049,3031040,0,1,18.3
+xz-lc4-d128m,1,kodim23.bmp,Kodak image set,image-rgb,holdout2,1179702,624328,0.844,0.333,147144704,0,0.060,0.048,3014656,0,1,18.3
+xz-lc4-d128m,1,nasa-http.log,Internet Traffic Archive, NASA July 1995,logs,holdout2,25165824,1528688,24.361,20.503,324419584,0,0.191,0.154,27000832,0,1,16.8
+xz-lc4-d128m,1,northwind.db,jpwhite3/northwind-SQLite3,database,holdout2,24702976,5489280,19.169,16.349,358957056,0,0.517,0.435,26525696,0,1,18.0
+xz-lc4-d128m,1,noto-arabic.ttf,notofonts,font,holdout2,234892,78748,0.093,0.074,138412032,0,0.023,0.012,2064384,0,1,18.0
+xz-lc4-d128m,1,numpy-arm64.tar,pypi/numpy 2.3.0,binary-elf,holdout2,25165824,4079016,15.753,10.833,349798400,0,0.612,0.344,27000832,0,1,18.2
+xz-lc4-d128m,1,openblas.tar,OpenMathLib/OpenBLAS,source-tree,holdout2,25165824,1060664,11.564,8.805,355450880,0,0.183,0.127,27017216,0,1,18.1
+xz-lc4-d128m,1,owid-energy.csv,owid/energy-data,table,holdout2,9229369,2081952,14.108,10.484,135495680,0,0.390,0.151,11075584,0,1,17.9
+xz-lc4-d128m,1,piano.wav,kozco.com test sounds,audio,holdout2,1210892,839536,0.999,0.328,147570688,0,0.197,0.047,3047424,0,1,17.9
+xz-lc4-d128m,1,pywin32.tar,pypi/pywin32 311,binary-pe,holdout2,20869120,7204028,14.292,9.671,321798144,0,0.558,0.357,22708224,0,1,16.9
+xz-lc4-d128m,1,quijote.txt,Project Gutenberg 2000,text-es,holdout2,2225777,632368,2.060,1.468,119963648,0,0.072,0.040,4063232,0,1,17.1
+xz-lc4-d128m,1,redis.tar,redis/redis,source-tree,holdout2,18749440,2752300,20.850,10.599,295403520,0,0.580,0.242,20594688,0,1,20.3
+xz-lc4-d128m,1,sql.wasm,sql.js 1.13.0,binary-wasm,holdout2,659806,273520,0.689,0.327,142426112,0,0.031,0.024,2490368,0,1,20.3
+xz-lc4-d128m,1,tawikisource.xml,Tamil Wikisource,wiki-xml,holdout2,25165824,2594552,56.030,21.066,339492864,0,0.827,0.223,27033600,0,1,30.6
+xz-lc4-d128m,1,typescript.js,typescript 5.8.3,source-bundle,holdout2,9066411,1107760,9.584,4.745,213975040,0,0.788,0.092,10895360,0,1,32.4
+xz-lc4-d128m,1,yeast.fna,NCBI GCF_000146045.2,genome,holdout2,12310392,3344012,42.096,16.285,119652352,0,0.667,0.221,14155776,0,1,30.0
+xz-lc4-d128m,1,yeast.gff,NCBI GCF_000146045.2,genome-table,holdout2,12464547,1145480,20.690,9.540,231243776,0,0.529,0.113,14303232,0,1,32.7

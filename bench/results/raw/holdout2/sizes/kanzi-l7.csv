@@ -1,0 +1,30 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+kanzi-l7,1,attention.pdf,arXiv 1706.03762,compressed-pdf,holdout2,2215244,1087545,0.595,0.192,14811136,0,0.547,0.215,15106048,0,1,23.0
+kanzi-l7,1,bert-tiny.bin,prajjwal1/bert-tiny,model-weights,holdout2,17756393,15372527,3.863,2.556,125272064,0,4.906,3.085,125665280,0,1,23.7
+kanzi-l7,1,chinook.sqlite,lerocha/chinook-database,database,holdout2,1007616,275193,0.195,0.060,8634368,0,0.110,0.071,8667136,0,1,23.7
+kanzi-l7,1,climate.nc,xarray-data air_temperature (NCEP reanalysis),float-grid,holdout2,7751328,2786466,1.176,0.816,53051392,0,0.980,0.673,53084160,0,1,23.7
+kanzi-l7,1,countries.geojson,nvkelso/natural-earth-vector,geo-json,holdout2,13287234,3647342,2.445,1.673,86261760,0,1.885,1.221,85983232,0,1,23.6
+kanzi-l7,1,covtype.csv,UCI covertype,table,holdout2,25165824,2204674,2.273,1.407,101924864,0,1.340,0.935,102842368,0,1,23.5
+kanzi-l7,1,elwikibooks.xml,Greek Wikibooks,wiki-xml,holdout2,25165824,3051398,4.208,2.694,144195584,0,1.976,1.424,144211968,0,1,23.4
+kanzi-l7,1,guava.tar,maven com.google.guava,binary-java,holdout2,8273920,1137261,1.444,0.626,42467328,0,0.780,0.449,42811392,0,1,24.0
+kanzi-l7,1,hongloumeng.txt,Project Gutenberg 24264,text-zh,holdout2,2663455,745705,0.289,0.164,31981568,0,0.243,0.171,13287424,0,1,24.0
+kanzi-l7,1,horsehead.fits,astropy tutorials, HorseHead,image-16bit,holdout2,1650240,714261,0.396,0.210,14204928,0,0.371,0.210,14041088,0,1,24.0
+kanzi-l7,1,html-spec.html,WHATWG HTML standard,html,holdout2,16101186,1218933,1.314,0.782,97697792,0,0.834,0.575,104529920,0,1,24.0
+kanzi-l7,1,kodim05.bmp,Kodak image set,image-rgb,holdout2,1179702,680741,0.234,0.136,11223040,0,0.169,0.145,10682368,0,1,24.0
+kanzi-l7,1,kodim13.bmp,Kodak image set,image-rgb,holdout2,1179702,682029,0.211,0.133,10895360,0,0.243,0.147,10977280,0,1,24.0
+kanzi-l7,1,kodim23.bmp,Kodak image set,image-rgb,holdout2,1179702,545885,0.245,0.154,10747904,0,0.234,0.143,10534912,0,1,24.5
+kanzi-l7,1,nasa-http.log,Internet Traffic Archive, NASA July 1995,logs,holdout2,25165824,1210917,2.476,1.673,170885120,0,1.351,0.826,172965888,0,1,24.5
+kanzi-l7,1,northwind.db,jpwhite3/northwind-SQLite3,database,holdout2,24702976,6685490,3.161,1.913,146718720,0,3.235,2.070,147308544,0,1,25.9
+kanzi-l7,1,noto-arabic.ttf,notofonts,font,holdout2,234892,97417,0.089,0.025,5013504,0,0.038,0.027,4472832,0,1,25.9
+kanzi-l7,1,numpy-arm64.tar,pypi/numpy 2.3.0,binary-elf,holdout2,25165824,4704694,2.889,1.902,124207104,0,2.373,1.539,124485632,0,1,25.3
+kanzi-l7,1,openblas.tar,OpenMathLib/OpenBLAS,source-tree,holdout2,25165824,1328081,1.355,0.868,115195904,0,1.202,0.710,131039232,0,1,25.3
+kanzi-l7,1,owid-energy.csv,owid/energy-data,table,holdout2,9229369,1927709,1.740,0.977,56098816,0,1.456,0.659,55754752,0,1,26.1
+kanzi-l7,1,piano.wav,kozco.com test sounds,audio,holdout2,1210892,815941,0.330,0.181,11780096,0,0.237,0.167,10944512,0,1,26.1
+kanzi-l7,1,pywin32.tar,pypi/pywin32 311,binary-pe,holdout2,20869120,8037950,4.028,2.213,124895232,0,3.896,2.212,120307712,0,1,25.9
+kanzi-l7,1,quijote.txt,Project Gutenberg 2000,text-es,holdout2,2225777,520413,0.346,0.197,48775168,0,0.320,0.166,51609600,0,1,25.9
+kanzi-l7,1,redis.tar,redis/redis,source-tree,holdout2,18749440,2661882,1.928,1.270,117276672,0,1.897,1.018,125009920,0,1,25.9
+kanzi-l7,1,sql.wasm,sql.js 1.13.0,binary-wasm,holdout2,659806,260709,0.178,0.078,7569408,0,0.313,0.079,7700480,0,1,25.6
+kanzi-l7,1,tawikisource.xml,Tamil Wikisource,wiki-xml,holdout2,25165824,2044701,2.756,2.138,149258240,0,1.468,1.305,150011904,0,1,25.6
+kanzi-l7,1,typescript.js,typescript 5.8.3,source-bundle,holdout2,9066411,983037,0.694,0.631,76775424,0,0.441,0.425,81739776,0,1,24.8
+kanzi-l7,1,yeast.fna,NCBI GCF_000146045.2,genome,holdout2,12310392,3152902,1.853,1.644,80642048,0,1.031,1.009,80445440,0,1,24.8
+kanzi-l7,1,yeast.gff,NCBI GCF_000146045.2,genome-table,holdout2,12464547,1066197,0.638,0.615,90324992,0,0.441,0.417,96616448,0,1,24.8

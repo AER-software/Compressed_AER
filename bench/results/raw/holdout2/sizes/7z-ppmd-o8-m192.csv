@@ -1,0 +1,30 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+7z-ppmd-o8-m192,1,attention.pdf,arXiv 1706.03762,compressed-pdf,holdout2,2215244,1080040,0.882,0.413,24788992,0,0.472,0.449,24903680,0,1,23.5
+7z-ppmd-o8-m192,1,bert-tiny.bin,prajjwal1/bert-tiny,model-weights,holdout2,17756393,16295353,18.773,11.941,199704576,0,19.845,12.625,198672384,0,1,24.7
+7z-ppmd-o8-m192,1,chinook.sqlite,lerocha/chinook-database,database,holdout2,1007616,314899,0.478,0.149,16465920,0,0.225,0.165,15482880,0,1,26.2
+7z-ppmd-o8-m192,1,climate.nc,xarray-data air_temperature (NCEP reanalysis),float-grid,holdout2,7751328,2901377,3.988,2.356,122994688,0,3.399,2.359,122028032,0,1,25.1
+7z-ppmd-o8-m192,1,countries.geojson,nvkelso/natural-earth-vector,geo-json,holdout2,13287234,3545643,4.507,2.938,136118272,0,5.488,3.266,136282112,0,1,25.0
+7z-ppmd-o8-m192,1,covtype.csv,UCI covertype,table,holdout2,25165824,2558306,3.512,2.218,65650688,0,4.374,2.545,64684032,0,1,24.4
+7z-ppmd-o8-m192,1,elwikibooks.xml,Greek Wikibooks,wiki-xml,holdout2,25165824,3408399,3.942,2.451,72941568,0,4.487,2.779,71958528,0,1,24.2
+7z-ppmd-o8-m192,1,guava.tar,maven com.google.guava,binary-java,holdout2,8273920,1203313,0.884,0.752,48087040,0,1.293,0.869,47038464,0,1,23.7
+7z-ppmd-o8-m192,1,hongloumeng.txt,Project Gutenberg 24264,text-zh,holdout2,2663455,733381,1.338,0.591,36372480,0,0.954,0.576,35979264,0,1,23.7
+7z-ppmd-o8-m192,1,horsehead.fits,astropy tutorials, HorseHead,image-16bit,holdout2,1650240,742672,0.812,0.340,34668544,0,0.766,0.429,34127872,0,1,23.3
+7z-ppmd-o8-m192,1,html-spec.html,WHATWG HTML standard,html,holdout2,16101186,1369149,1.243,0.840,39682048,0,1.551,0.996,38682624,0,1,23.3
+7z-ppmd-o8-m192,1,kodim05.bmp,Kodak image set,image-rgb,holdout2,1179702,747965,1.007,0.428,23396352,0,0.886,0.440,22380544,0,1,23.3
+7z-ppmd-o8-m192,1,kodim13.bmp,Kodak image set,image-rgb,holdout2,1179702,743349,0.597,0.382,22593536,0,0.584,0.386,21626880,0,1,23.9
+7z-ppmd-o8-m192,1,kodim23.bmp,Kodak image set,image-rgb,holdout2,1179702,655317,0.449,0.287,25165824,0,0.360,0.289,24182784,0,1,23.9
+7z-ppmd-o8-m192,1,nasa-http.log,Internet Traffic Archive, NASA July 1995,logs,holdout2,25165824,1236046,0.798,0.658,31014912,0,1.292,0.830,30064640,0,1,23.9
+7z-ppmd-o8-m192,1,northwind.db,jpwhite3/northwind-SQLite3,database,holdout2,24702976,7838251,7.299,4.208,201080832,0,7.872,5.082,200081408,0,1,22.5
+7z-ppmd-o8-m192,1,noto-arabic.ttf,notofonts,font,holdout2,234892,91773,0.061,0.029,7634944,0,0.048,0.037,7520256,0,1,22.5
+7z-ppmd-o8-m192,1,numpy-arm64.tar,pypi/numpy 2.3.0,binary-elf,holdout2,25165824,4699499,4.120,2.817,180551680,0,4.950,3.092,179126272,0,1,21.6
+7z-ppmd-o8-m192,1,openblas.tar,OpenMathLib/OpenBLAS,source-tree,holdout2,25165824,1752120,1.124,0.685,53297152,0,1.096,0.763,52297728,0,1,22.2
+7z-ppmd-o8-m192,1,owid-energy.csv,owid/energy-data,table,holdout2,9229369,2047781,2.716,1.744,77070336,0,3.157,1.885,76578816,0,1,22.0
+7z-ppmd-o8-m192,1,piano.wav,kozco.com test sounds,audio,holdout2,1210892,838192,0.396,0.304,22888448,0,0.324,0.313,21889024,0,1,22.0
+7z-ppmd-o8-m192,1,pywin32.tar,pypi/pywin32 311,binary-pe,holdout2,20869120,7907916,5.039,4.616,204587008,0,6.210,4.998,203636736,0,1,20.2
+7z-ppmd-o8-m192,1,quijote.txt,Project Gutenberg 2000,text-es,holdout2,2225777,511140,0.637,0.413,25608192,0,0.462,0.340,24608768,0,1,20.2
+7z-ppmd-o8-m192,1,redis.tar,redis/redis,source-tree,holdout2,18749440,2686577,2.829,1.791,98861056,0,2.938,2.031,98959360,0,1,23.6
+7z-ppmd-o8-m192,1,sql.wasm,sql.js 1.13.0,binary-wasm,holdout2,659806,260783,0.383,0.118,14925824,0,0.138,0.086,14303232,0,1,23.6
+7z-ppmd-o8-m192,1,tawikisource.xml,Tamil Wikisource,wiki-xml,holdout2,25165824,2760696,0.867,0.660,17465344,0,1.099,0.789,16531456,0,1,23.6
+7z-ppmd-o8-m192,1,typescript.js,typescript 5.8.3,source-bundle,holdout2,9066411,1073526,0.931,0.549,36012032,0,1.256,0.630,35045376,0,1,23.6
+7z-ppmd-o8-m192,1,yeast.fna,NCBI GCF_000146045.2,genome,holdout2,12310392,3272431,2.490,1.710,29114368,0,2.348,1.778,28082176,0,1,23.3
+7z-ppmd-o8-m192,1,yeast.gff,NCBI GCF_000146045.2,genome-table,holdout2,12464547,1078139,0.817,0.690,47792128,0,0.934,0.801,46809088,0,1,22.9
