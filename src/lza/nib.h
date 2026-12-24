@@ -12,7 +12,12 @@
 #define NIB_NEON 1
 #endif
 
-enum { NIB_FLOOR = 12, NIB_BITS = 15, NIB_LOW = 1 << 16, NIB_RATE_A = 5, NIB_RATE_B = 7 };
+/* A file that codes defines the two rates first. */
+#ifndef NIB_RATE_A
+#define NIB_RATE_A 5
+#define NIB_RATE_B 7
+#endif
+enum { NIB_FLOOR = 12, NIB_BITS = 15, NIB_LOW = 1 << 16 };
 typedef struct { uint16_t c[16]; } nib;
 
 /* Four rANS states share one stream. Which state codes a symbol is part of the format. */
@@ -92,6 +97,17 @@ static inline __attribute__((always_inline)) void nib_row(nib_coder *k, const in
     _Pragma("clang loop unroll(full)") for (unsigned j = 0; j < NIB_LANES; j++) if (j < n) s[j] = nib_code(k, mode, j, &va[j], &vb[j], s[j]);
     _Pragma("clang loop unroll(full)") for (unsigned j = 0; j < NIB_LANES; j++) if (j < n) *a[j] = va[j], *b[j] = vb[j];
 }
+/* For lists coded by all lanes in lock-step. */
+/* A list of n items is cut in NIB_LANES equal parts, the last one shorter. All lanes take one step in turn. */
+static inline uint32_t lane_size(uint32_t n) { return (n + NIB_LANES - 1) / NIB_LANES; }
+#define LANES(j) _Pragma("clang loop unroll(full)") for (unsigned j = 0; j < NIB_LANES; j++) if (j < n)
+/* The list has w rows; lane j holds items j * w and up. Lanes that have an item in row i: those with j * w + i < n. */
+static inline unsigned lanes_in(uint32_t n, uint32_t w, uint32_t i) {
+    unsigned j = 0;
+    while (j < NIB_LANES && (uint64_t)j * w + i < n) j++;
+    return j;
+}
+
 static inline int nib_plenty(const nib_coder *k, ptrdiff_t symbols) { return k->end - k->p >= 2 * symbols; }
 
 /* Writes the recorded symbols backwards so that the stream ends at `end`; returns its start, or NULL if it would pass `limit`. */

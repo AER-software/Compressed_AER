@@ -45,13 +45,9 @@ static uint32_t len_rest(nib_coder *k, const int mode, nib x[4][6][2], unsigned 
 /* Offset class: 0..2 a recent distance, 3 and 15 ends of the range of log2(distance), 4..14 log2 = 8..18. */
 static inline unsigned off_class(unsigned lb) { return lb < 8 ? 3 : lb < 19 ? lb - 4 : 15; }
 
-/* A list of n items is cut in NIB_LANES equal parts, the last one shorter. All lanes take one step in turn. */
-static inline uint32_t lane_size(uint32_t n) { return (n + NIB_LANES - 1) / NIB_LANES; }
-
 /* One step of all lanes. Every lane codes its first symbol before any lane codes its second one: addresses of the second symbols depend on
    the first ones, and a processor holds back later loads until the addresses of earlier stores are known. `n`: lanes that have an item. */
 typedef struct { unsigned pm[NIB_LANES], pk[NIB_LANES]; } seq_ctx;
-#define LANES(j) _Pragma("clang loop unroll(full)") for (unsigned j = 0; j < NIB_LANES; j++) if (j < n)
 static inline __attribute__((always_inline)) void seq_step(const int mode, const unsigned n, models *m, nib_coder *k, seq_ctx *c, uint8_t *cls, uint32_t w) {
     uint8_t *q[NIB_LANES];
     unsigned lc[NIB_LANES], o[NIB_LANES], mc[NIB_LANES];
@@ -69,12 +65,6 @@ static inline __attribute__((always_inline)) void seq_step(const int mode, const
         c->pm[j] = mc[j];
         c->pk[j] = o[j] < 3 ? o[j] : 3;
     }
-}
-/* The list has w rows; lane j holds items j * w and up. Lanes that have an item in row i: those with j * w + i < n. */
-static inline unsigned lanes_in(uint32_t n, uint32_t w, uint32_t i) {
-    unsigned j = 0;
-    while (j < NIB_LANES && (uint64_t)j * w + i < n) j++;
-    return j;
 }
 /* cls: length class, offset class and match class of every sequence. */
 static inline __attribute__((always_inline)) void walk_classes(const int mode, models *m, nib_coder *shared, uint8_t *cls, uint32_t n) {
