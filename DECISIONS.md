@@ -28,3 +28,8 @@
 | 24 | 2026-12-23 | Frozen: tag `rc1`, contract C-0.9. Primary candidate level 10, baseline xz-lc4-d64m carried from val. No change of codec, format or planner after this. | All suites green on this revision; plateau reached (entry 21). |
 | 25 | 2026-12-24 | The archive claim of level 10 is limited to developer data. | On general files it needs 257% of the decode limit; kanzi level 7 is the best eligible codec there (bench/results/general.md). |
 | 26 | 2026-12-24 | The first "COMPLETE" was withdrawn, missing parts of sections 1, 3, 4, 6 and 8 were measured. | The gate review found them undeclared (audit/GATES.md). The codec did not change. |
+| 27 | 2026-12-24 | RC2 adds block types 4 (LZA) and 5 (BWT), level 12 and threads; level 10 may use the new types. Contract C-0.10. | R05 to R18 in research/rc2/ledger.csv. rc1 stays as it is; rc1 decoders refuse the new types with UNSUPPORTED. |
+| 28 | 2026-12-24 | Level 12 keeps regions of 16 MiB. | R20: smaller ones cost 1.5 to 1.8 MB on general, more than the margin over LZMA2. |
+| 29 | 2026-12-24 | No reversible transforms in the format. | R22: 0.11% on general; a table codec would gain far more there (R19). |
+| 30 | 2026-12-24 | C3 is given up for this design, not redefined. | R18, R23: any choice of blocks that passes C1 costs more time than gzip has. |
+| 31 | 2026-12-24 | The first candidate was withdrawn before the sealed set was opened. | Audit finding D1: idle work space made `unpack` refuse valid files on many cores. Fixed, with a test that fails on the old code. |
