@@ -7,6 +7,7 @@ typedef struct {
     const uint8_t *x;
     uint32_t n, *order, *rank;  /* positions sorted by content, and where each of them is */
     uint8_t *shared;            /* bytes that order[r] has in common with order[r - 1], at most 255 */
+    int history;                /* set by the user if the decoder will know bytes before x[0] */
 } lza_index;
 /* 0: no memory; lza_index_free then still has to be called. The index does not depend on the threads. */
 int lza_index_new(lza_index *z, const aer_allocator *a, int threads, const uint8_t *x, uint32_t n);

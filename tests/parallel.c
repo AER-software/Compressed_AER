@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "aer.h"
+#include "pack.h"
 
 #define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); exit(1); } } while (0)
 enum { N = 3500001 };
@@ -77,6 +78,36 @@ static void mixed(void) {
     x = keep;
 }
 
+static void *get(void *o, size_t k) { (void)o; return malloc(k); }
+static void put(void *o, void *p) { (void)o; free(p); }
+/* A run of LZA blocks that continues a frame, as at level 10 above 64 MiB: its first block has bytes before it that its encoder does not see. */
+static void border(void) {
+    static const aer_allocator heap = {get, put, NULL};
+    enum { HEAD = 1 << 20, ALL = 3 << 20 };
+    for (int kind = 0; kind < 4; kind++) {
+        aer_frame_info f;
+        aer_params p;
+        aer_limits l;
+        size_t len, m, at;
+        uint8_t *a, *b;
+        fill(kind == 3 ? 1 : kind, ALL);
+        if (kind == 3) for (uint32_t i = 0, v = 0; i < ALL; i += 2) v += rnd() >> 28, x[i] = (uint8_t)v, x[i + 1] = (uint8_t)(v >> 8);   /* coded as differences */
+        aer_params_init(&p);
+        p.content_size = ALL;
+        CHECK(!aer_encode(y, aer_compress_bound(N), &len, x, ALL, &p) && !aer_read_frame_info(y, len, &f));
+        size_t na = aer_pack(&heap, 3, PACK_LZA, 1, 0, x, HEAD, &a), nb = aer_pack(&heap, 3, PACK_LZA, 0, 1, x + HEAD, ALL - HEAD, &b);
+        CHECK(na && nb && na != SIZE_MAX && nb != SIZE_MAX);
+        memcpy(z, y, at = f.header_size);
+        memcpy(z + at, a, na);
+        memcpy(z + (at += na), b, nb);
+        memcpy(z + (at += nb), y + len - 4, 4);         /* the checksum of the same content */
+        free(a); free(b);
+        aer_limits_init(&l);
+        CHECK(!aer_decode(w, ALL, &m, z, at + 4, NULL, &l) && m == ALL && !memcmp(w, x, ALL));
+        checks++;
+    }
+}
+
 int main(void) {
     static const size_t len[] = {4095, 4096, 70001, 1048577, N};
     size_t cap = aer_compress_bound(N), a, b, m;
@@ -126,6 +157,7 @@ int main(void) {
             }
     CHECK((seen & 0x38) == 0x38);
     mixed();
+    border();
     free(x); free(y); free(z); free(w);
     printf("parallel: %lu checks passed\n", checks);
     return 0;

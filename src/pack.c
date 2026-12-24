@@ -158,6 +158,7 @@ size_t aer_pack(const aer_allocator *a, int threads, int how, int first, int las
         if (!p.c) goto done;
         memset(p.c, 0, workers * sizeof *p.c);
         int ok = lza_index_new(&p.z, a, threads, x, n);
+        p.z.history = !first;
         for (unsigned w = 0; w < workers && ok; w++) ok = coder_new(&p.c[w], a);
         if (ok) par_for((int)workers, blocks, lza_job, &p);
         for (unsigned w = 0; w < workers; w++) coder_free(&p.c[w], a);

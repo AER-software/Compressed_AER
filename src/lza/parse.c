@@ -400,7 +400,8 @@ void lza_parse(struct lza_parser *p, const lza_index *z, uint32_t start, uint32_
     emit(t, z->x, start, raw, t->seq, n, 1);
     double b1 = lit_bits(t->lit, t->nlit);
     emit(t, z->x, start, raw, t->seq, n, 0);
-    int sub = b1 < lit_bits(t->lit, t->nlit) * 0.98;
+    /* The first literal takes its difference to the byte before the block, which is out of sight here if there is one before x. */
+    int sub = (start || !z->history) && b1 < lit_bits(t->lit, t->nlit) * 0.98;
     t->sub = sub;
     tally(&p->cnt, z->x, start, t, raw);
     make_prices(&p->pr, &p->cnt);
