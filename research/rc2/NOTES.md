@@ -84,4 +84,4 @@ Can the cores be used better? Measured later at load 9 to 13 (not registered bef
 | best single run at any count | 0.500 | 0.220 | 0.112 |
 
 From four threads on there is little gain. The work is mostly random reads in a table of 64 MB per block, so I take memory, not idle cores, to be the limit; that was not isolated by an experiment.
-Without the savings of any one of these three files C1 fails. Their best runs add up to 0.83 s; gzip -6 decodes all 24 files in 0.555 s. The figure of 0.64 s above is therefore optimistic for this machine.
+Without the savings of any one of these three files C1 fails. Their best runs add up to 0.83 s (0.74 s with a later run of enwik8 in 0.407 s at load 8); gzip -6 decodes all 24 files in 0.555 s. The figure of 0.64 s above is therefore optimistic for this machine.
