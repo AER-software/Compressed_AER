@@ -1,5 +1,6 @@
 /* aerc command line. POSIX for atomic publication and binary streams. */
 #define _POSIX_C_SOURCE 200809L
+#define _DARWIN_C_SOURCE         /* the number of processors */
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
@@ -14,6 +15,7 @@
 
 enum { IO = 1 << 16 };
 static const char *cmd = "aerc";
+static int threads = 1;
 static char tmp_name[PATH_MAX];   /* pending output, removed on every failure path */
 
 static int fail(const char *what, const char *why) {
@@ -29,11 +31,12 @@ static void on_signal(int sig) {
 }
 
 static int usage(void) {
-    fputs("usage: aerc pack   [-L LEVEL] [-w WLOG] [-b BLOCK] [-r BLOCKS] [-o OUT] [FILE]\n"
-          "       aerc unpack [-m MAX_OUTPUT] [-M MAX_MEMORY] [-o OUT] [FILE]\n"
-          "       aerc test   [-m MAX_OUTPUT] [-M MAX_MEMORY] [FILE]\n"
+    fputs("usage: aerc pack   [-T THREADS] [-L LEVEL] [-w WLOG] [-b BLOCK] [-r BLOCKS] [-o OUT] [FILE]\n"
+          "       aerc unpack [-T THREADS] [-m MAX_OUTPUT] [-M MAX_MEMORY] [-o OUT] [FILE]\n"
+          "       aerc test   [-T THREADS] [-m MAX_OUTPUT] [-M MAX_MEMORY] [FILE]\n"
           "       aerc list   [FILE]\n"
-          "       aerc bench  [-L LEVEL] [-w WLOG] [-b BLOCK] FILE\n"
+          "       aerc bench  [-T THREADS] [-L LEVEL] [-w WLOG] [-b BLOCK] FILE\n"
+          "THREADS defaults to the number of processors; it does not change the output.\n"
           "FILE and OUT default to standard streams; '-' also selects them.\n"
           "Existing outputs are never overwritten. Output streamed to stdout is\n"
           "unverified until aerc exits with status 0.\n", stderr);
@@ -162,6 +165,7 @@ static int verify(FILE *out, const char *path) {
     aer_limits_init(&l);
     l.max_output = UINT64_MAX;
     l.max_memory = SIZE_MAX;
+    l.threads = threads;
     FILE *f = fflush(out) ? NULL : fopen(tmp_name, "rb");
     if (!f) return fail(path, "cannot reopen for verification");
     int rc = do_unpack(f, NULL, path, &l);
@@ -181,7 +185,7 @@ static int skip(FILE *in, uint32_t n) {
 
 /* Walks headers without decoding payloads. */
 static int do_list(FILE *in, const char *name) {
-    static const char *const types[] = {"raw", "run", "lz", "cm"};
+    static const char *const types[] = {"raw", "run", "lz", "cm", "lza", "bwt"};
     uint8_t h[24];
     size_t have = 0;
     int c;
@@ -235,6 +239,7 @@ static int do_bench(FILE *in, const char *name, const aer_params *p) {
         aer_limits l;
         aer_limits_init(&l);
         l.max_memory = SIZE_MAX;
+        l.threads = p->threads;
         double t0 = cpu_now();
         aer_status s = aer_encode(y, cap, &z, x, n, p);
         double t1 = cpu_now();
@@ -258,12 +263,14 @@ int main(int argc, char **argv) {
     int pack = !strcmp(cmd, "pack"), unpack = !strcmp(cmd, "unpack"), test = !strcmp(cmd, "test");
     int list = !strcmp(cmd, "list"), bench = !strcmp(cmd, "bench");
     if (!(pack || unpack || test || list || bench)) return usage();
-    const char *allowed = pack ? "o:L:w:b:r:" : unpack ? "o:m:M:" : test ? "m:M:" : bench ? "L:w:b:" : "";
+    const char *allowed = pack ? "o:L:w:b:r:T:" : unpack ? "o:m:M:T:" : test ? "m:M:T:" : bench ? "L:w:b:T:" : "";
     const char *out_path = NULL;
     aer_params p;
     aer_limits l;
     aer_params_init(&p);
     aer_limits_init(&l);
+    long cpus = sysconf(_SC_NPROCESSORS_ONLN);
+    threads = cpus > 0 && cpus < 64 ? (int)cpus : 1;
     int opt;
     uint64_t v = 0;
     optind = 2;
@@ -271,6 +278,7 @@ int main(int argc, char **argv) {
         if (opt == '?') return usage();
         if (opt == 'o') { out_path = optarg; continue; }
         if (!parse(optarg, opt == 'm' ? UINT64_MAX : opt == 'M' ? SIZE_MAX : INT32_MAX, &v)) return usage();
+        if (opt == 'T') threads = (int)v;
         if (opt == 'L') p.level = (int)v;
         if (opt == 'w') p.window_log = (unsigned)v;
         if (opt == 'b') p.block_size = (uint32_t)v;
@@ -278,6 +286,7 @@ int main(int argc, char **argv) {
         if (opt == 'm') l.max_output = v;
         if (opt == 'M') l.max_memory = (size_t)v;
     }
+    p.threads = l.threads = threads;
     if (argc - optind > 1 || (bench && optind == argc)) return usage();
     const char *in_path = optind < argc ? argv[optind] : NULL;
     const char *name = is_std(in_path) ? "stdin" : in_path;

@@ -1,16 +1,19 @@
 /* Frame layer: header, blocks, checksum, streaming. Format: FORMAT.md sections 1, 2, 5. */
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "internal.h"
+#include "bwt/bwt.h"
 #include "entropy/cm.h"
+#include "lza/lza.h"
+#include "pack.h"
 #define XXH_INLINE_ALL
 #include "xxhash.h"
 
 #define BLOCK_LIMIT (1u << 24)
 #define UNKNOWN UINT64_MAX
 #define CM_RESTART 65536         /* least content between two starts of the CM state */
-enum { T_RAW, T_RUN, T_LZ, T_CM };
-enum { F_SIZE = 1, F_SUM = 2, TAG_RESET = 8, TAG_LAST = 128 };
+enum { F_SIZE = 1, F_SUM = 2 };
 
 const char *aer_version(void) { return AER_VERSION; }
 
@@ -43,7 +46,7 @@ static int allocator_ok(const aer_allocator *a) { return !a->alloc == !a->free; 
 static size_t min_sz(size_t a, size_t b) { return a < b ? a : b; }
 
 /* ---- varint ---- */
-static size_t put_varint(uint8_t *p, uint64_t v) {
+size_t aer_put_varint(uint8_t *p, uint64_t v) {
     size_t n = 0;
     while (v >= 128) { p[n++] = (uint8_t)(v | 128); v >>= 7; }
     p[n++] = (uint8_t)v;
@@ -92,7 +95,7 @@ aer_status aer_read_block_info(const void *src, size_t n, aer_block_info *out) {
     const uint8_t *p = src;
     if (!n) return AER_E_TRUNCATED;
     unsigned type = p[0] & 7;
-    if (type > T_CM) return AER_E_UNSUPPORTED;
+    if (type > T_BWT) return AER_E_UNSUPPORTED;
     if (p[0] & 0x70) return AER_E_CORRUPT;
     int last = (p[0] & TAG_LAST) != 0;
     size_t pos = 1;
@@ -106,6 +109,7 @@ aer_status aer_read_block_info(const void *src, size_t n, aer_block_info *out) {
         if (st) return st;
         if (!comp || comp >= raw) return AER_E_CORRUPT;
     }
+    if ((type == T_LZA && raw > LZA_MAX_RAW) || (type == T_BWT && raw < BWT_MIN_RAW)) return AER_E_CORRUPT;
     *out = (aer_block_info){type, (p[0] & TAG_RESET) != 0, last, (uint32_t)raw, (uint32_t)comp, pos};
     return AER_OK;
 }
@@ -144,6 +148,7 @@ struct aer_enc {
     hist h;
     size_t fill;         /* end of buffered input */
     uint8_t *obuf;
+    uint8_t *side;       /* finished blocks of a whole content or chunk, instead of obuf */
     size_t olen, opos;
     uint64_t total;
     uint32_t since_reset;
@@ -165,7 +170,7 @@ struct aer_enc {
 
 /* Archive decode budget: 10 s per 100 MiB plus 0.25 s per file is 305 and 800 M cycles at 3.2 GHz. Planning for less
    leaves room for a loaded machine. */
-enum { BUDGET_PER_BYTE = 270, BUDGET_START = 540000000, THR_MIN = 120, L_CM = 10, L_MAX = 11,
+enum { BUDGET_PER_BYTE = 270, BUDGET_START = 540000000, THR_MIN = 120, L_CM = 10, L_MAX = 11, L_PACK = 12,
        SAMPLE = 32768 };           /* bytes that cm_hopeless codes on trial */
 /* Decoder heap that level 10 and 11 frames stay under, so that the process fits in 256 MiB. */
 #define DEC_HEAP ((size_t)244 << 20)
@@ -176,9 +181,9 @@ void aer_params_init(aer_params *p) {
 
 static aer_status resolve(aer_params *p) {
     if (p->content_size != UNKNOWN && p->content_size >> 63) return AER_E_PARAM;
-    if (p->level < 0 || p->level > L_MAX || !allocator_ok(&p->allocator)) return AER_E_PARAM;
+    if (p->level < 0 || p->level > L_PACK || p->threads < 0 || !allocator_ok(&p->allocator)) return AER_E_PARAM;
     if (!p->window_log) {
-        unsigned w = p->level < 4 ? 20 : p->level < 9 ? 24 : 27;
+        unsigned w = p->level < 4 ? 20 : p->level < 9 ? 24 : p->level < L_PACK ? 27 : 26;
         while (w > 10 && p->content_size <= (uint64_t)1 << (w - 1)) w--;
         p->window_log = w;
     }
@@ -189,6 +194,7 @@ static aer_status resolve(aer_params *p) {
     if (p->block_size > bmax) return AER_E_PARAM;
     /* The model may not start again within CM_RESTART bytes; an earlier RESET would leave only RAW blocks. */
     uint32_t least = (CM_RESTART + p->block_size - 1) / p->block_size;
+    if (p->level == L_PACK) p->block_size = 1u << (p->window_log < 26 ? p->window_log : 26), p->reset_blocks = 0;
     if (p->level >= L_CM && p->reset_blocks && p->reset_blocks < least) p->reset_blocks = least;
     return AER_OK;
 }
@@ -199,7 +205,12 @@ size_t aer_compress_bound(size_t n) {
     return n > SIZE_MAX - extra ? SIZE_MAX : n + extra;
 }
 
-static size_t enc_obuf_size(size_t block) { return block + 32; }
+/* Level 12 codes chunks that share nothing. */
+static size_t enc_obuf_size(const aer_params *p) { return p->level == L_PACK ? 32 : p->block_size + 32; }
+static size_t enc_hist_size(const aer_params *p) {
+    if (p->level == L_PACK) return min_sz(p->block_size, p->content_size);
+    return hist_capacity((size_t)1 << p->window_log, p->block_size, p->content_size);
+}
 
 /* Largest table size useful for n bytes that keeps the decoder within DEC_HEAP. A window that cannot fit
    anyway does not shrink the tables below 16 MiB. */
@@ -212,11 +223,14 @@ static unsigned cm_size_code(uint64_t n, size_t hist_cap, size_t block) {
 size_t aer_encoder_memory(const aer_params *in) {
     aer_params p = *in;
     if (resolve(&p)) return 0;
-    size_t cap = hist_capacity((size_t)1 << p.window_log, p.block_size, p.content_size);
-    return sizeof(aer_enc) + (cap ? cap : 1) + enc_obuf_size(p.block_size) +
-           (p.level == L_CM ? aer_cm_memory(0) + SAMPLE : 0) +    /* cm_hopeless */
-           (p.level >= L_CM ? aer_cm_memory(cm_size_code(p.content_size, cap, p.block_size)) * (p.level == L_MAX ? 2 : 3) :
-            p.level ? aer_lz_memory(p.level, p.window_log) : 0);
+    size_t cap = enc_hist_size(&p);
+    size_t base = sizeof(aer_enc) + (cap ? cap : 1) + enc_obuf_size(&p);
+    if (p.level == L_PACK) return base + aer_pack_memory((uint32_t)cap, p.threads) + cap + 4;
+    if (p.level < L_CM) return base + (p.level ? aer_lz_memory(p.level, p.window_log) : 0);
+    base += aer_cm_memory(cm_size_code(p.content_size, cap, p.block_size)) * (p.level == L_MAX ? 2 : 3);
+    if (p.level == L_MAX) return base;
+    return base + aer_cm_memory(0) + SAMPLE +             /* cm_hopeless */
+           2 * (cap + cap / 1024 * 5 + 64) + aer_pack_memory((uint32_t)min_sz(cap, PACK_MAX), p.threads) + min_sz(cap, PACK_MAX);
 }
 
 void aer_enc_free(aer_enc *e) {
@@ -228,6 +242,7 @@ void aer_enc_free(aer_enc *e) {
     aer_cm_free(e->saved);
     aer_dealloc(&a, e->h.p);
     aer_dealloc(&a, e->obuf);
+    aer_dealloc(&a, e->side);
     aer_dealloc(&a, e);
 }
 
@@ -242,9 +257,9 @@ aer_status aer_enc_new(aer_enc **out, const aer_params *in) {
     e->p = p;
     e->block = p.block_size;
     e->h.window = (size_t)1 << p.window_log;
-    e->h.cap = hist_capacity(e->h.window, e->block, p.content_size);
+    e->h.cap = enc_hist_size(&p);
     e->h.p = aer_alloc(&p.allocator, e->h.cap);
-    e->obuf = aer_alloc(&p.allocator, enc_obuf_size(e->block));
+    e->obuf = aer_alloc(&p.allocator, enc_obuf_size(&p));
     int lz = p.level && p.level < L_CM;
     if (lz) e->lz = aer_lz_new(&p.allocator, p.level, p.window_log);
     if (!e->h.p || !e->obuf || (lz && !e->lz)) { aer_enc_free(e); return AER_E_NOMEM; }
@@ -257,7 +272,7 @@ aer_status aer_enc_new(aer_enc **out, const aer_params *in) {
     o[4] = (uint8_t)((with_size ? F_SIZE : 0) | (p.checksum ? F_SUM : 0));
     o[5] = (uint8_t)p.window_log;
     e->olen = 6;
-    if (with_size) e->olen += put_varint(o + 6, p.content_size);
+    if (with_size) e->olen += aer_put_varint(o + 6, p.content_size);
     o[e->olen] = (uint8_t)XXH64(o, e->olen, 0);
     e->olen++;
     *out = e;
@@ -391,7 +406,7 @@ static aer_status enc_block(aer_enc *e, int last) {
     unsigned type = T_RAW;
     uint64_t spent = e->spent;
     int saved = 0, started = 0;
-    size_t comp = 0, pos = 1 + put_varint(o + 1, n);
+    size_t comp = 0, pos = 1 + aer_put_varint(o + 1, n);
     if (n > 1 && !memcmp(x, x + 1, n - 1)) {
         type = T_RUN;
         o[pos++] = x[0];
@@ -414,7 +429,7 @@ static aer_status enc_block(aer_enc *e, int last) {
             e->spent += aer_cm_cycles(e->cm) - before;
             e->cm_live = 1;
         }
-        size_t k = comp ? put_varint(o + pos, comp) : 0;
+        size_t k = comp ? aer_put_varint(o + pos, comp) : 0;
         if (comp && comp + k < n) {
             type = e->lz ? T_LZ : T_CM;
             pos += k;
@@ -443,9 +458,89 @@ static aer_status enc_block(aer_enc *e, int last) {
 
 static size_t drain(aer_enc *e, uint8_t *out, size_t cap) {
     size_t n = min_sz(e->olen - e->opos, cap);
-    if (n) memcpy(out, e->obuf + e->opos, n);
+    if (n) memcpy(out, (e->side ? e->side : e->obuf) + e->opos, n);
     e->opos += n;
+    if (e->side && e->opos == e->olen) { aer_dealloc(&e->p.allocator, e->side); e->side = NULL; }
     return n;
+}
+
+static size_t put_sum(const aer_enc *e, uint8_t *o) {
+    uint32_t s = (uint32_t)XXH64_digest(&e->sum);
+    for (int i = 0; i < 4; i++) o[i] = (uint8_t)(s >> (8 * i));
+    return 4;
+}
+/* Codes x[0..n) as LZA or BWT blocks into a new buffer, checksum included if `last`. Returns the size; 0: no memory, or not possible that way. */
+static size_t enc_pack(const aer_enc *e, int how, int last, const uint8_t *x, size_t n, uint8_t **out) {
+    const aer_allocator *a = &e->p.allocator;
+    size_t z = 0;
+    *out = NULL;
+    for (size_t at = 0; at < n; at += PACK_MAX) {
+        uint32_t k = (uint32_t)min_sz(n - at, PACK_MAX);
+        uint8_t *part = NULL;
+        size_t m = aer_pack(a, e->p.threads, how, last && at + k == n, x + at, k, &part);
+        uint8_t *all = m ? aer_alloc(a, z + m + 4) : NULL;
+        if (all) {
+            if (z) memcpy(all, *out, z);
+            memcpy(all + z, part, m);
+        }
+        aer_dealloc(a, part);
+        aer_dealloc(a, *out);
+        *out = all;
+        if (!all) return 0;
+        z += m;
+    }
+    return z + (last && e->p.checksum ? put_sum(e, *out + z) : 0);
+}
+static aer_status enc_chunk(aer_enc *e, int last) {
+    size_t n = e->fill - e->h.start;
+    if (!n) return enc_block(e, last);
+    e->opos = 0;
+    e->olen = enc_pack(e, PACK_FAST, last, e->h.p, n, &e->side);
+    if (!e->olen) return AER_E_NOMEM;
+    if (last) e->finishing = 2;
+    e->fill = 0;
+    return AER_OK;
+}
+
+/* Level 10 with the whole content at hand: mixer blocks, dense BWT blocks or LZA blocks, whichever costs least when every
+   50000 decode cycles above the budget count as one byte (about 60 KB per second). */
+static uint64_t cost(uint64_t bytes, uint64_t cycles, uint64_t n) {
+    uint64_t limit = n * 305 + 800000000;
+    return bytes + (cycles > limit ? (cycles - limit) / 50000 : 0);
+}
+static aer_status enc_choose(aer_enc *e) {
+    const aer_allocator *a = &e->p.allocator;
+    const uint8_t *x = e->h.p + e->h.start;
+    size_t n = e->total, z = 0, cap = n + n / 1024 * 5 + 64;
+    uint8_t *best = aer_alloc(a, cap), *other = NULL;
+    if (!best) return AER_E_NOMEM;
+    while (e->finishing != 2) {
+        aer_status st = enc_block(e, 1);
+        if (st) { aer_dealloc(a, best); return st; }
+        memcpy(best + z, e->obuf, e->olen);
+        z += e->olen;
+    }
+    uint64_t c = cost(z, e->spent / 3 * 4, n);           /* measured on general: the plan's estimate is about a third low */
+    if (getenv("AER_TRACE")) fprintf(stderr, "cm %zu %.1f cyc/byte\n", z, (double)e->spent / (double)n);
+    for (int how = PACK_BWT; how <= PACK_LZA; how++) {
+        if (how == PACK_LZA && c <= z) break;            /* within the budget: LZA would not be smaller */
+        size_t k = enc_pack(e, how, 1, x, n, &other);
+        if (!k) continue;
+        uint64_t d = cost(k, how == PACK_BWT ? 80 * (uint64_t)n + 750 * (uint64_t)k : 12 * (uint64_t)n, n);
+    if (getenv("AER_TRACE")) fprintf(stderr, "how %d %zu cost %llu vs %llu\n", how, k, d, c);
+        if (d < c) {
+            uint8_t *t = best;
+            best = other;
+            other = t;
+            c = d;
+            z = k;
+        }
+        aer_dealloc(a, other);
+    }
+    e->side = best;
+    e->olen = z;
+    e->opos = 0;
+    return AER_OK;
 }
 
 aer_status aer_enc_update(aer_enc *e, const void *in, size_t in_len, size_t *consumed,
@@ -462,9 +557,9 @@ aer_status aer_enc_update(aer_enc *e, const void *in, size_t in_len, size_t *con
         size_t left = in_len - *consumed;
         if (!left) return AER_OK;
         /* A full block waits for one more byte, so that the final block can carry LAST. */
-        size_t want = e->p.level == L_CM && e->total == e->fill - e->h.start ? cm_ahead(e) : e->block;
+        size_t want = e->p.level == L_PACK ? e->h.cap : e->p.level == L_CM && e->total == e->fill - e->h.start ? cm_ahead(e) : e->block;
         if (e->splitting || e->fill - e->h.start >= want) {
-            if ((e->err = enc_block(e, 0)) != AER_OK) return e->err;
+            if ((e->err = e->p.level == L_PACK ? enc_chunk(e, 0) : enc_block(e, 0)) != AER_OK) return e->err;
             continue;
         }
         size_t n = min_sz(left, want - (e->fill - e->h.start));
@@ -492,8 +587,9 @@ aer_status aer_enc_finish(aer_enc *e, void *out, size_t out_cap, size_t *produce
         *produced += drain(e, out ? (uint8_t *)out + *produced : NULL, out_cap - *produced);
         if (e->opos < e->olen) return AER_MORE;
         if (e->finishing == 2) return AER_OK;
+        int whole = !e->finishing && e->p.level == L_CM && !e->p.reset_blocks && e->total >= BWT_MIN_RAW && e->total == e->fill - e->h.start;
         e->finishing = 1;
-        if ((e->err = enc_block(e, 1)) != AER_OK) return e->err;
+        if ((e->err = whole ? enc_choose(e) : e->p.level == L_PACK ? enc_chunk(e, 1) : enc_block(e, 1)) != AER_OK) return e->err;
     }
 }
 
@@ -515,7 +611,7 @@ aer_status aer_encode(void *dst, size_t dst_cap, size_t *dst_len, const void *sr
 }
 
 /* ---- decoder ---- */
-enum { S_FRAME, S_BLOCK, S_PAYLOAD, S_FLUSH, S_SUM, S_DONE };
+enum { S_FRAME, S_BLOCK, S_PAYLOAD, S_FLUSH, S_SUM, S_DONE, BATCH = BLOCK_LIMIT / LZA_MAX_RAW };
 struct aer_dec {
     aer_limits lim;
     int state;
@@ -533,6 +629,11 @@ struct aer_dec {
     int cm_live;             /* model state exists since the last RESET */
     uint64_t cm_next;        /* earliest content offset where it may start again */
     size_t got;              /* payload bytes received */
+    aer_unpack *u;           /* for LZA blocks */
+    size_t ucap;             /* its memory */
+    aer_lza_job job[BATCH];  /* LZA blocks received and not yet decoded: they decode side by side */
+    unsigned jobs;
+    size_t jraw, jlen;       /* their content and payloads */
     uint64_t total;
     XXH64_state_t sum;
 };
@@ -560,6 +661,7 @@ void aer_dec_free(aer_dec *d) {
     aer_dealloc(&a, d->h.p);
     aer_dealloc(&a, d->ibuf);
     aer_cm_free(d->cm);
+    aer_unpack_free(d->u);
     aer_dealloc(&a, d);
 }
 
@@ -579,7 +681,7 @@ static aer_status dec_frame(aer_dec *d) {
 }
 
 static size_t dec_room(const aer_dec *d) {
-    size_t used = sizeof *d + d->h.cap + d->icap + (d->cm ? aer_cm_memory(d->cfg) : 0);
+    size_t used = sizeof *d + d->h.cap + d->icap + d->ucap + (d->cm ? aer_cm_memory(d->cfg) : 0);
     return used < d->lim.max_memory ? d->lim.max_memory - used : 0;
 }
 
@@ -587,23 +689,38 @@ static aer_status dec_block_header(aer_dec *d) {
     aer_status st = aer_read_block_info(d->head, d->have, &d->b);
     if (st) return st;
     const aer_block_info *b = &d->b;
-    if (b->raw_len > d->h.window || (!d->total && !b->reset)) return AER_E_CORRUPT;
-    uint64_t size = d->info.content_size, sum = d->total + b->raw_len;
+    if (b->raw_len > d->h.window || (!d->total && !d->jobs && !b->reset)) return AER_E_CORRUPT;
+    uint64_t size = d->info.content_size, sum = d->total + d->jraw + b->raw_len;
     if (size != UNKNOWN && (sum > size || (b->last && sum != size))) return AER_E_CORRUPT;
     if (sum > d->lim.max_output) return AER_E_OUTPUT_LIMIT;
-    if (b->type >= T_LZ && b->payload_len > d->icap) {
+    size_t need = d->jlen + b->payload_len;
+    if (b->type >= T_LZ && need > d->icap) {
+        uint64_t rest = size == UNKNOWN ? UNKNOWN : size - (d->total + d->jraw);
+        /* Room for a whole batch at once, if there is some. */
+        size_t want = b->type == T_LZA && need < BLOCK_LIMIT ? (size_t)(rest < BLOCK_LIMIT ? d->jlen + rest : BLOCK_LIMIT) : need;
+        if (want < need) want = need;
+        if (want - d->icap > dec_room(d) / 4) want = need;
+        if (want > dec_room(d) + (d->jlen ? 0 : d->icap)) return AER_E_MEMORY_LIMIT;
+        if (!d->jlen) {
+            aer_dealloc(&d->lim.allocator, d->ibuf);
+            d->ibuf = NULL;
+            d->icap = 0;
+        }
+        uint8_t *q = aer_alloc(&d->lim.allocator, want);
+        if (!q) return AER_E_NOMEM;
+        if (d->jlen) memcpy(q, d->ibuf, d->jlen);
         aer_dealloc(&d->lim.allocator, d->ibuf);
-        d->ibuf = NULL;
-        d->icap = 0;
-        if (b->payload_len > dec_room(d)) return AER_E_MEMORY_LIMIT;
-        d->ibuf = aer_alloc(&d->lim.allocator, b->payload_len);
-        if (!d->ibuf) return AER_E_NOMEM;
-        d->icap = b->payload_len;
+        d->ibuf = q;
+        d->icap = want;
     }
-    size_t moved = hist_reserve(&d->h, b->raw_len, d->h.start);
-    if (d->cm) aer_cm_slide(d->cm, (uint32_t)moved);
+    if (!d->jobs) {                                     /* a batch must not move while it is collected */
+        size_t room = b->type != T_LZA ? b->raw_len : min_sz(d->h.window, BLOCK_LIMIT);
+        if (size != UNKNOWN && room > size - d->total) room = (size_t)(size - d->total);
+        size_t moved = hist_reserve(&d->h, room, d->h.start);
+        if (d->cm) aer_cm_slide(d->cm, (uint32_t)moved);
+    }
     if (b->reset) {
-        d->h.origin = d->h.start;
+        if (b->type != T_LZA) d->h.origin = d->h.start;
         d->cm_live = 0;
     }
     d->got = 0;
@@ -629,12 +746,39 @@ static aer_status dec_cm_start(aer_dec *d) {
     return AER_OK;
 }
 
+/* Decodes the collected LZA blocks. */
+static aer_status dec_batch(aer_dec *d) {
+    hist *h = &d->h;
+    if (!d->u) {
+        size_t room = dec_room(d);
+        d->u = aer_unpack_new(&d->lim.allocator, d->lim.threads, room, &d->ucap);
+        if (!d->u) return d->ucap ? AER_E_NOMEM : AER_E_MEMORY_LIMIT;
+    }
+    aer_status st = aer_unpack_run(d->u, d->job, d->jobs, d->ibuf, h->p, h->origin, h->window, h->start, d->total);
+    if (st) return st;
+    size_t at = h->start;
+    for (unsigned j = 0; j < d->jobs; at += d->job[j++].raw) if (d->job[j].reset) h->origin = at;
+    XXH64_update(&d->sum, h->p + h->start, d->jraw);
+    d->total += d->jraw;
+    d->out = h->start;
+    h->start += d->jraw;
+    d->jobs = 0;
+    d->jraw = d->jlen = 0;
+    return AER_OK;
+}
+
 static aer_status dec_payload(aer_dec *d) {
     hist *h = &d->h;
     const aer_block_info *b = &d->b;
     uint8_t *x = h->p + h->start;
     if (b->type == T_RUN) memset(x, d->head[0], b->raw_len);
-    if (b->type >= T_LZ) {
+    if (b->type == T_BWT) {
+        if (aer_bwt_decode_memory(b->raw_len, 1) > dec_room(d)) return AER_E_MEMORY_LIMIT;
+        int threads = d->lim.threads;
+        while (threads > 1 && aer_bwt_decode_memory(b->raw_len, threads) > dec_room(d)) threads--;
+        aer_status st = aer_bwt_decode(&d->lim.allocator, threads, d->ibuf, b->payload_len, x, b->raw_len);
+        if (st) return st;
+    } else if (b->type >= T_LZ) {
         uint32_t lo = (uint32_t)hist_lo(h), start = (uint32_t)h->start, end = start + b->raw_len;
         aer_status st = b->type == T_CM && !d->cm_live ? dec_cm_start(d) : AER_OK;
         if (!st) st = b->type == T_LZ ? aer_lz_decode(d->ibuf, b->payload_len, h->p, lo, start, end)
@@ -657,6 +801,12 @@ aer_status aer_dec_update(aer_dec *d, const void *in, size_t in_len, size_t *con
         switch (d->state) {
         case S_FRAME:
         case S_BLOCK:
+            /* A batch ends with the input at hand, before any other block, and when it is full. */
+            if (d->jobs && !d->have && (ip == in_len || (src[ip] & 7) != T_LZA || d->jraw + LZA_MAX_RAW > min_sz(d->h.window, BLOCK_LIMIT) || d->jobs == BATCH || d->b.last)) {
+                st = dec_batch(d);
+                d->state = S_FLUSH;
+                break;
+            }
             /* Headers are at most 17 bytes, so reparsing after each byte is cheap. */
             if (ip == in_len) { st = AER_MORE; break; }
             d->head[d->have++] = src[ip++];
@@ -666,12 +816,19 @@ aer_status aer_dec_update(aer_dec *d, const void *in, size_t in_len, size_t *con
             d->state = d->state == S_FRAME ? S_BLOCK : S_PAYLOAD;
             break;
         case S_PAYLOAD: {
-            uint8_t *to = d->b.type == T_RAW ? d->h.p + d->h.start : d->b.type == T_RUN ? d->head : d->ibuf;
+            uint8_t *to = d->b.type == T_RAW ? d->h.p + d->h.start : d->b.type == T_RUN ? d->head : d->ibuf + d->jlen;
             size_t n = min_sz(d->b.payload_len - d->got, in_len - ip);
             if (n) memcpy(to + d->got, src + ip, n);
             d->got += n;
             ip += n;
             if (d->got < d->b.payload_len) { st = AER_MORE; break; }
+            if (d->b.type == T_LZA) {
+                d->job[d->jobs++] = (aer_lza_job){d->jlen, d->b.payload_len, d->b.raw_len, d->b.reset};
+                d->jlen += d->b.payload_len;
+                d->jraw += d->b.raw_len;
+                d->state = S_BLOCK;
+                break;
+            }
             st = dec_payload(d);
             d->state = S_FLUSH;
             break;

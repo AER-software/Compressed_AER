@@ -1,12 +1,13 @@
-# compressed-aer. Standalone C17 build: no dependencies beyond libc.
+# compressed-aer. Standalone C17 build: no dependencies beyond libc, libm and POSIX threads.
 CC      ?= cc
 CSTD    := -std=c17 -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wno-sign-conversion
 OPT     ?= -O2
+LIBS    := -lpthread -lm
 CPPFLAGS_ALL := -Iinclude -Isrc -isystem third_party/xxhash
 B       := build
 SAN     := -fsanitize=address,undefined -fno-sanitize-recover=all -g -O1
 
-LIB_SRC := $(wildcard src/*.c src/lz/*.c src/entropy/*.c)
+LIB_SRC := $(wildcard src/*.c src/lz/*.c src/entropy/*.c src/lza/*.c src/bwt/*.c)
 LIB_SRC := $(filter-out src/cli.c,$(LIB_SRC))
 HDRS    := $(wildcard include/*.h src/*.h src/*/*.h third_party/*/*.h)
 TESTS   := $(patsubst tests/%.c,%,$(wildcard tests/*.c tests/lz/*.c tests/entropy/*.c))
@@ -24,15 +25,15 @@ $(B)/libaer.a: $(LIB_SRC:%.c=$(B)/obj/%.o)
 	@rm -f $@
 	$(AR) rcs $@ $^
 $(B)/aerc: $(B)/obj/src/cli.o $(B)/libaer.a
-	$(CC) $(LDFLAGS) $^ -o $@
+	$(CC) $(LDFLAGS) $^ $(LIBS) -o $@
 
 $(B)/t/%: tests/%.c $(B)/libaer.a
 	@mkdir -p $(@D)
-	$(CC) $(CSTD) $(OPT) $(CPPFLAGS_ALL) $(CFLAGS) $< $(B)/libaer.a -o $@
+	$(CC) $(CSTD) $(OPT) $(CPPFLAGS_ALL) $(CFLAGS) $< $(B)/libaer.a $(LIBS) -o $@
 test: release $(TESTS:%=$(B)/t/%)
 	@set -e; for t in $(TESTS); do echo "== $$t"; $(B)/t/$$t; done
 	@sh tests/cli.sh $(B)/aerc
-	$(CC) $(CSTD) $(OPT) $(CPPFLAGS_ALL) $(CFLAGS) examples/api.c $(B)/libaer.a -o $(B)/t/api
+	$(CC) $(CSTD) $(OPT) $(CPPFLAGS_ALL) $(CFLAGS) examples/api.c $(B)/libaer.a $(LIBS) -o $(B)/t/api
 	@$(B)/t/api < FORMAT.md; $(B)/t/api < /dev/null
 
 # The reference decoder shares no code with src/.

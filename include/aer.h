@@ -22,7 +22,7 @@ typedef enum {
     AER_E_PARAM = -8
 } aer_status;
 
-/* Allocator hooks. Both NULL selects malloc/free. */
+/* Allocator hooks. Both NULL selects malloc/free. With threads > 1 they are called from several threads at a time. */
 typedef struct {
     void *(*alloc)(void *opaque, size_t size);
     void (*free)(void *opaque, void *ptr);
@@ -30,19 +30,22 @@ typedef struct {
 } aer_allocator;
 
 typedef struct {
-    int level;               /* 0 store, 1..9 LZ, 10 CM planned to the archive decode budget, 11 strongest CM */
+    int level;               /* 0 store, 1..9 LZ, 10 CM planned to the archive decode budget, 11 strongest CM,
+                                12 parallel: LZA and BWT blocks */
     unsigned window_log;     /* 10..30, 0 = chosen from level and content_size */
     uint32_t block_size;     /* 0 = default; <= min(2^window_log, 2^24) */
     uint32_t reset_blocks;   /* RESET every this many blocks, 0 = first block only; level >= 10: at least 65536 bytes */
     int checksum;            /* nonzero = store the content checksum */
     uint64_t content_size;   /* UINT64_MAX = unknown */
     aer_allocator allocator;
+    int threads;             /* at most this many, for levels 10 and 12; 0 = 1. The output does not depend on it */
 } aer_params;
 
 typedef struct {
     uint64_t max_output;     /* OUTPUT_LIMIT above this */
     size_t max_memory;       /* MEMORY_LIMIT above this; counts decoder heap */
     aer_allocator allocator;
+    int threads;             /* at most this many, for LZA and BWT blocks; 0 = 1 */
 } aer_limits;
 
 typedef struct {
@@ -53,7 +56,7 @@ typedef struct {
 } aer_frame_info;
 
 typedef struct {
-    unsigned type;           /* 0 raw, 1 run, 2 lz, 3 cm */
+    unsigned type;           /* 0 raw, 1 run, 2 lz, 3 cm, 4 lza, 5 bwt */
     int reset, last;
     uint32_t raw_len;
     uint32_t payload_len;

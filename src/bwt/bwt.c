@@ -192,6 +192,16 @@ done:
     aer_dealloc(a, sa);
     return r;
 }
+size_t aer_bwt_encode_memory(uint32_t n, int threads) {
+    size_t t = threads < 1 ? 1 : (size_t)threads, segs = seg_count(n | 1);
+    if (t > segs) t = segs;
+    size_t w = t * (sizeof(seg_work) + SEG * 4 * sizeof(nib_rec) + REST * 4), sort = aer_sort_memory(n), m = bwt_strong_memory();
+    if (w < m) w = m;
+    w += (size_t)n * 2;                                 /* after the sort */
+    sort += (size_t)n * 4;
+    if (sort < (size_t)n * 6) sort = (size_t)n * 6;
+    return w > sort ? w : sort;
+}
 
 static void dec_job(void *c, unsigned j, unsigned w) {
     block *b = c;

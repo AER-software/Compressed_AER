@@ -11,8 +11,7 @@ typedef struct {
     uint32_t n, *sa, *start;            /* start: 65537 bucket bounds */
     uint32_t (*count)[65536];
     unsigned parts, groups, *group;     /* group: bounds of runs of buckets of similar total size */
-    item *tmp;
-    uint32_t tmp_size;
+    const aer_allocator *al;
     atomic_llong budget;
     atomic_int fail;
 } sorter;
@@ -90,15 +89,20 @@ static void place_part(void *c, unsigned j, unsigned w) {
     for (uint32_t i = from; i < to; i++) s->sa[k[pair(s, i)]++] = i;
 }
 static void sort_group(void *c, unsigned j, unsigned w) {
+    (void)w;
     sorter *s = c;
-    item *t = s->tmp + (size_t)s->tmp_size * w;
     long long work = 0;
+    uint32_t big = 1;
+    for (unsigned b = s->group[j]; b < s->group[j + 1]; b++) if (s->start[b + 1] - s->start[b] > big) big = s->start[b + 1] - s->start[b];
+    item *t = aer_alloc(s->al, big * sizeof *t);
+    if (!t) { atomic_store(&s->fail, 1); return; }
     for (unsigned b = s->group[j]; b < s->group[j + 1]; b++) {
         uint32_t *p = s->sa + s->start[b], n = s->start[b + 1] - s->start[b];
         for (uint32_t i = 0; i < n; i++) t[i].pos = p[i];
         deeper(s, t, n, 2, &work);
         for (uint32_t i = 0; i < n; i++) p[i] = t[i].pos;
     }
+    aer_dealloc(s->al, t);
     if (atomic_fetch_sub(&s->budget, work) < work) atomic_store(&s->fail, 1);
 }
 
@@ -115,25 +119,25 @@ int aer_suffix_sort(const aer_allocator *al, int threads, const uint8_t *x, uint
     atomic_init(&s.budget, (long long)n * 24);
     atomic_init(&s.fail, 0);
     par_for(threads, s.parts, count_part, &s);
-    uint32_t at = 0, big = 0;
+    uint32_t at = 0;
     for (unsigned b = 0; b < 65536; b++) {
         s.start[b] = at;
         for (unsigned j = 0; j < s.parts; j++) { uint32_t k = s.count[j][b]; s.count[j][b] = at; at += k; }
-        if (at - s.start[b] > big) big = at - s.start[b];
     }
     s.start[65536] = at;
     par_for(threads, s.parts, place_part, &s);
     s.group[0] = 0;
     for (unsigned b = 0; b < 65536; b++)
         if (b == 65535 || s.start[b + 1] - s.start[s.group[s.groups]] > n / 512 + 64) s.group[++s.groups] = b + 1;
-    s.tmp_size = big;
-    s.tmp = aer_alloc(al, (size_t)big * (unsigned)threads * sizeof(item));
-    if (!s.tmp) goto done;
+    s.al = al;
     par_for(threads, s.groups, sort_group, &s);
     ok = !atomic_load(&s.fail);
 done:
-    aer_dealloc(al, s.tmp);
     aer_dealloc(al, s.start);
     aer_dealloc(al, s.count);
     return ok;
+}
+/* Buckets sorted at the same time hold at most n positions together. */
+size_t aer_sort_memory(uint32_t n) {
+    return ((size_t)n + PAR_MAX) * sizeof(item) + (PAR_MAX < (n >> 18) + 1 ? PAR_MAX : (n >> 18) + 1) * sizeof(uint32_t[65536]) + 65537 * 2 * sizeof(uint32_t);
 }
