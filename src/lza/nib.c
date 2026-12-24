@@ -6,20 +6,26 @@ const uint16_t nib_target[16][16] = {ROW(0), ROW(1), ROW(2), ROW(3), ROW(4), ROW
                                      ROW(8), ROW(9), ROW(10), ROW(11), ROW(12), ROW(13), ROW(14), ROW(15)};
 
 uint8_t *nib_flush(const nib_coder *k, uint8_t *limit, uint8_t *end) {
-    uint32_t x = NIB_LOW;
+    uint32_t x[NIB_LANES];
     uint8_t *p = end;
+    for (int i = 0; i < NIB_LANES; i++) x[i] = NIB_LOW;
     for (size_t i = k->n; i-- > 0;) {
         uint32_t f = k->rec[i].freq, c = k->rec[i].start;
-        if (x >= (uint64_t)f << (32 - NIB_BITS)) {
+        uint32_t *y = &x[c >> 15 | f >> 15 << 1], v = *y;
+        f &= 32767;
+        c &= 32767;
+        if (v >= (uint64_t)f << (32 - NIB_BITS)) {
             if (p - limit < 2) return NULL;
-            *--p = (uint8_t)(x >> 8);
-            *--p = (uint8_t)x;
-            x >>= 16;
+            *--p = (uint8_t)(v >> 8);
+            *--p = (uint8_t)v;
+            v >>= 16;
         }
-        x = (x / f << NIB_BITS) + x % f + c;
+        *y = (v / f << NIB_BITS) + v % f + c;
     }
-    if (p - limit < 4) return NULL;
-    p -= 4;
-    for (int i = 0; i < 4; i++) p[i] = (uint8_t)(x >> 8 * i);
+    if (p - limit < 4 * NIB_LANES) return NULL;
+    for (int l = NIB_LANES; l-- > 0;) {
+        p -= 4;
+        for (int i = 0; i < 4; i++) p[i] = (uint8_t)(x[l] >> 8 * i);
+    }
     return p;
 }
