@@ -1,0 +1,357 @@
+/* Match index and optimal parser for LZA blocks. The index is built once and then only read, so blocks can be parsed at the same time.
+   The result does not depend on the number of threads. */
+#include "parse.h"
+#include <math.h>
+
+enum { NICE = 160, LIMIT = 1 << 16, CAND = 12, REACH = 1 << 27 };
+
+static inline uint32_t rd32(const uint8_t *p) { uint32_t v; memcpy(&v, p, 4); return v; }
+static inline uint64_t rd64(const uint8_t *p) { uint64_t v; memcpy(&v, p, 8); return v; }
+static inline uint32_t h4(const uint8_t *p, unsigned log) { return rd32(p) * 2654435761u >> (32 - log); }
+static inline uint32_t h7(const uint8_t *p, unsigned log) { return (uint32_t)((rd64(p) << 8) * UINT64_C(0x9E3779B97F4A7C15) >> (64 - log)); }
+
+/* ---- index: for every position the previous one with the same hash, NONE if there is none ---- */
+#define NONE UINT32_MAX
+void lza_index_range(lza_index *z, uint32_t from, uint32_t to, uint32_t *first, uint32_t *last) {
+    /* first and last: 2 << z->log entries each, for the 4-byte and the 7-byte hash */
+    size_t half = (size_t)1 << z->log;
+    memset(first, 255, 2 * half * sizeof *first);
+    memset(last, 255, 2 * half * sizeof *last);
+    uint32_t stop = z->n < 8 ? 0 : z->n - 8;
+    if (to > stop) to = stop;
+    for (uint32_t i = from; i < to; i++) {
+        uint32_t a = h4(z->x + i, z->log), b = h7(z->x + i, z->log) + (uint32_t)half;
+        z->near[i] = last[a];
+        z->far[i] = last[b];
+        if (last[a] == NONE) first[a] = i;
+        if (last[b] == NONE) first[b] = i;
+        last[a] = last[b] = i;
+    }
+}
+/* Joins ranges in order. head: 2 << log entries, all NONE before the first range. */
+void lza_index_join(lza_index *z, uint32_t *head, const uint32_t *first, const uint32_t *last) {
+    size_t half = (size_t)1 << z->log;
+    for (size_t h = 0; h < 2 * half; h++)
+        if (last[h] != NONE) {
+            (h < half ? z->near : z->far)[first[h]] = head[h];
+            head[h] = last[h];
+        }
+}
+
+static inline uint32_t match_len(const uint8_t *a, const uint8_t *b, const uint8_t *end) {
+    const uint8_t *s = a;
+    while (end - a >= 8) {
+        uint64_t d = rd64(a) ^ rd64(b);
+        if (d) return (uint32_t)(a - s) + ((uint32_t)__builtin_ctzll(d) >> 3);
+        a += 8;
+        b += 8;
+    }
+    while (a < end && *a == *b) a++, b++;
+    return (uint32_t)(a - s);
+}
+
+typedef struct { uint32_t len, dist; } cand;
+
+/* Candidates at i with growing length and distance. */
+static unsigned search(const lza_index *z, uint32_t i, uint32_t end, unsigned depth, cand *c) {
+    const uint8_t *x = z->x, *e = x + end;
+    if (i + 8 >= z->n || end - i < 4) return 0;
+    uint32_t best = 3, p = z->near[i];
+    unsigned k = 0;
+    for (unsigned d = depth; d && p != NONE && i - p < REACH; d--, p = z->near[p]) {
+        __builtin_prefetch(&z->near[p]);
+        if (x[p + best] != x[i + best] || rd32(x + p) != rd32(x + i)) continue;
+        uint32_t l = match_len(x + i, x + p, e);
+        if (l > best) {
+            best = l;
+            if (k == CAND) memmove(c, c + 1, (CAND - 1) * sizeof *c), k--;
+            c[k++] = (cand){l, i - p};
+            if (l >= NICE || i + l >= end) return k;
+        }
+    }
+    /* The near chain ended at p or ran out of steps there; the far chain holds longer matches further back. */
+    uint32_t seen = p;
+    if (seen == NONE) return k;
+    p = z->far[i];
+    for (unsigned d = depth; d && p != NONE && i - p < REACH; d--, p = z->far[p]) {
+        __builtin_prefetch(&z->far[p]);
+        if (p > seen || x[p + best] != x[i + best] || rd32(x + p) != rd32(x + i)) continue;
+        uint32_t l = match_len(x + i, x + p, e);
+        if (l > best) {
+            best = l;
+            if (k == CAND) memmove(c, c + 1, (CAND - 1) * sizeof *c), k--;
+            c[k++] = (cand){l, i - p};
+            if (l >= NICE || i + l >= end) break;
+        }
+    }
+    return k;
+}
+
+/* ---- prices, in 1/256 bit ---- */
+static unsigned cls(uint32_t v) { return v < 12 ? v : v < 28 ? 12 : v < 284 ? 13 : v < 65820 ? 14 : 15; }
+static const uint16_t cls_extra[16] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 900, 1800, 3400, 5000};
+static const uint8_t len_ctx[16] = {0, 1, 2, 3, 4, 4, 4, 4, 5, 5, 5, 5, 6, 6, 6, 7};
+typedef struct {
+    uint32_t hi[260][16], lo[16][16][16], len[4][16][16], off[2][4][16], ml[8][16][16], top[31][16], low[31][16];
+} counts;
+struct prices { uint16_t lit_hi[260][16], lit_lo[16][16][16], len[4][16][16], off[2][4][16], ml[8][16][16], top[31][16], low[31][16]; };
+
+static uint16_t log_table[4097];        /* -log2(i / 4096) */
+void lza_parse_init(void) {             /* call once before any thread starts */
+    for (int i = 1; i <= 4096; i++) log_table[i] = (uint16_t)lrint((12 - log2(i)) * 256);
+    log_table[0] = log_table[1];
+}
+static void price16(uint16_t *p, const uint32_t *c, size_t groups, const uint32_t (*prior)[16]) {
+    for (size_t g = 0; g < groups; g++, p += 16, c += 16) {
+        uint64_t t = 0;
+        for (int i = 0; i < 16; i++) t += (uint64_t)c[i] * 16 + (prior ? (*prior)[i] : 8);
+        for (int i = 0; i < 16; i++) p[i] = log_table[((uint64_t)c[i] * 16 + (prior ? (*prior)[i] : 8)) * 4096 / t];
+    }
+}
+static void make_prices(struct prices *p, const counts *c) {
+    price16(p->lit_hi[0], c->hi[0], 260, NULL);
+    price16(p->lit_lo[0][0], c->lo[0][0], 256, NULL);
+    price16(p->len[0][0], c->len[0][0], 64, NULL);
+    price16(p->off[0][0], c->off[0][0], 8, NULL);
+    price16(p->ml[0][0], c->ml[0][0], 128, NULL);
+    price16(p->top[0], c->top[0], 31, NULL);
+    price16(p->low[0], c->low[0], 31, NULL);
+}
+
+typedef struct {
+    uint32_t price, rep[3], ll;         /* ll: literals since the last match */
+    uint32_t ml, dist;                  /* how this position was reached: ml = 0 by a literal */
+    uint8_t pm, pk;                     /* contexts left by the last match */
+} node;
+
+struct lza_parser {
+    node *t;                            /* raw + 1 */
+    cand *c;                            /* cached candidates */
+    uint32_t *at;                       /* raw + 1: first candidate of every position */
+    size_t cap;
+    counts cnt;
+    struct prices pr;
+};
+size_t lza_parser_memory(uint32_t raw) { return sizeof(struct lza_parser) + ((size_t)raw + 1) * (sizeof(node) + sizeof(uint32_t)) + ((size_t)raw * 6 + CAND) * sizeof(cand); }
+struct lza_parser *lza_parser_init(void *mem, uint32_t raw) {
+    struct lza_parser *p = mem;
+    p->t = (node *)(p + 1);
+    p->at = (uint32_t *)(p->t + raw + 1);
+    p->c = (cand *)(void *)(p->at + raw + 1 + (raw + 1) % 2);
+    p->cap = (size_t)raw * 6;
+    return p;
+}
+
+static inline unsigned off_cls(uint32_t d, unsigned *lb) { *lb = 31u - (unsigned)__builtin_clz(d); return *lb < 8 ? 3 : *lb < 19 ? *lb - 4 : 15; }
+static inline uint32_t dist_price(const struct prices *p, uint32_t d) {      /* without the class symbol */
+    unsigned lb;
+    unsigned o = off_cls(d, &lb);
+    uint32_t r = d - (1u << lb), c = o == 3 || o == 15 ? 600 : 0;
+    if (lb <= 4) return c + (lb ? p->top[lb][r] : 0);
+    if (lb < 8) return c + p->top[lb][r >> (lb - 4)] + (lb - 4) * 256;
+    return c + p->top[lb][r >> (lb - 4)] + (lb - 8) * 256 + p->low[lb][r & 15];
+}
+
+/* Literal at i after a node: the value and context the coder will see. */
+static inline uint32_t lit_price(const struct prices *p, const uint8_t *x, uint32_t i, const node *a, int sub) {
+    unsigned c = x[i], prev;
+    uint32_t d = a->rep[0];
+    if (sub && i >= d) c = (uint8_t)(c - x[i - d]);
+    if (!a->ll) {
+        prev = 256 + (unsigned)(a->pm > 5) + 2u * (unsigned)(a->pk > 2);
+        return p->lit_hi[prev][c >> 4] + (uint32_t)p->lit_lo[0][c >> 4][c & 15];
+    }
+    prev = x[i - 1];
+    if (sub && i - 1 >= d) prev = (uint8_t)(prev - x[i - 1 - d]);
+    return p->lit_hi[prev][c >> 4] + (uint32_t)p->lit_lo[prev >> 4][c >> 4][c & 15];
+}
+
+/* Counts of the parse in s, to price the next pass with. */
+static void tally(counts *n, const uint8_t *x, uint32_t start, const lza_tokens *t, uint32_t raw) {
+    memset(n, 0, sizeof *n);
+    uint32_t rep[3] = {1, 4, 8}, i = start;
+    unsigned pm = 0, pk = 3;
+    for (uint32_t k = 0; k <= t->nseq; k++) {
+        lza_seq q = k < t->nseq ? t->seq[k] : (lza_seq){start + raw - i, 0, 0};
+        unsigned prev = 256 + (unsigned)(pm > 5) + 2u * (unsigned)(pk > 2);
+        for (uint32_t j = 0; j < q.ll; j++, i++) {
+            unsigned c = x[i];
+            if (t->sub && i >= rep[0]) c = (uint8_t)(c - x[i - rep[0]]);
+            n->hi[prev][c >> 4]++;
+            n->lo[prev > 255 ? 0 : prev >> 4][c >> 4][c & 15]++;
+            prev = c;
+        }
+        if (k == t->nseq) break;
+        unsigned lc = cls(q.ll), o = 0, lb = 0, mc = cls(q.ml - LZA_MIN);
+        while (o < 3 && rep[o] != q.d) o++;
+        if (o > 1) rep[2] = rep[1];
+        if (o > 0) rep[1] = rep[0];
+        rep[0] = q.d;
+        if (o == 3) {
+            o = off_cls(q.d, &lb);
+            uint32_t r = q.d - (1u << lb);
+            if (lb <= 4) n->top[lb][r]++;
+            else n->top[lb][r >> (lb - 4)]++;
+            if (lb >= 8) n->low[lb][r & 15]++;
+        }
+        n->len[pk][pm][lc]++;
+        n->off[lc > 0][pk][o]++;
+        n->ml[len_ctx[o]][lc][mc]++;
+        pm = mc;
+        pk = o < 3 ? o : 3;
+        i += q.ml;
+    }
+}
+
+static void emit(lza_tokens *t, const uint8_t *x, uint32_t start, uint32_t raw, const lza_seq *seq, uint32_t n, int sub) {
+    uint32_t i = start, d = 1, k = 0;
+    t->sub = sub;
+    t->nseq = n;
+    for (uint32_t s = 0; s <= n; s++) {
+        uint32_t ll = s < n ? seq[s].ll : start + raw - i;
+        for (uint32_t j = 0; j < ll; j++, i++) t->lit[k++] = (uint8_t)(x[i] - (sub && i >= d ? x[i - d] : 0));
+        if (s < n) i += seq[s].ml, d = seq[s].d;
+    }
+    t->nlit = k;
+}
+
+/* First parse: longest match unless the next position offers more, recent distance preferred. Fills the counts for the optimal one. */
+static uint32_t greedy(const struct lza_parser *p, const uint8_t *x, uint32_t start, uint32_t end, lza_seq *seq) {
+    uint32_t rep = 1, from = start, n = 0;
+    for (uint32_t i = start; i < end;) {
+        uint32_t r = i >= rep ? match_len(x + i, x + i - rep, x + end) : 0, l = 0, d = 0;
+        uint32_t a = p->at[i - start], b = p->at[i - start + 1];
+        if (b > a) l = p->c[b - 1].len, d = p->c[b - 1].dist;
+        if (r >= 3 && r + 3 >= l) l = r, d = rep;
+        else if (l >= 4 && i + 1 < end) {
+            uint32_t b2 = p->at[i - start + 2];
+            if (l < 32 && b2 > b && p->c[b2 - 1].len > l + 1) { i++; continue; }
+        }
+        if (l < 3 || (l == 4 && d > 1 << 14) || (l == 5 && d > 1 << 19)) { i++; continue; }
+        seq[n++] = (lza_seq){i - from, l, d};
+        i += l;
+        from = i;
+        rep = d;
+    }
+    return n;
+}
+
+static uint32_t optimal(struct lza_parser *p, const uint8_t *x, uint32_t start, uint32_t end, lza_seq *seq, int sub) {
+    const struct prices *pr = &p->pr;
+    uint32_t raw = end - start;
+    node *t = p->t;
+    for (uint32_t i = 1; i <= raw; i++) t[i].price = UINT32_MAX;
+    t[0] = (node){.rep = {1, 4, 8}, .pk = 3};
+    for (uint32_t i = 0; i < raw; i++) {
+        node *a = &t[i];
+        if (a->price == UINT32_MAX) continue;           /* inside a long match */
+        if (i) {                                        /* complete the state from the predecessor */
+            const node *b = &t[i - (a->ml ? a->ml : 1)];
+            memcpy(a->rep, b->rep, sizeof a->rep);
+            if (!a->ml) a->ll = b->ll + 1, a->pm = b->pm, a->pk = b->pk;
+            else {
+                unsigned o = 0;
+                while (o < 3 && a->rep[o] != a->dist) o++;
+                if (o > 1) a->rep[2] = a->rep[1];
+                if (o > 0) a->rep[1] = a->rep[0];
+                a->rep[0] = a->dist;
+                a->ll = 0;
+                a->pm = (uint8_t)cls(a->ml - LZA_MIN);
+                a->pk = (uint8_t)o;
+            }
+        }
+        uint32_t pos = start + i, left = raw - i;
+        /* literal: pay the change of the run length class as the run grows */
+        unsigned lc = cls(a->ll), ln = cls(a->ll + 1);
+        const uint16_t *lp = pr->len[a->pk][a->pm];
+        uint32_t here = lp[lc] + cls_extra[lc], next = lp[ln] + cls_extra[ln];
+        uint32_t c = a->price + lit_price(pr, x, pos, a, sub) + next - here;
+        if ((int32_t)c < 0) c = 0;
+        if (c < t[i + 1].price) t[i + 1].price = c, t[i + 1].ml = 0;
+        if (left < 2) continue;
+
+        uint32_t base = a->price + (a->ll ? 0 : here);
+        unsigned any = lc > 0;
+        uint32_t skip = 0;
+        /* recent distances */
+        for (unsigned o = 0; o < 3; o++) {
+            uint32_t d = a->rep[o];
+            if (d > pos || (o == 0 && !a->ll && i) || rd32(x + pos - d) << 16 != rd32(x + pos) << 16) continue;
+            uint32_t l = match_len(x + pos, x + pos - d, x + end);
+            const uint16_t *m = pr->ml[o][lc];
+            uint32_t q = base + pr->off[any][a->pk][o];
+            for (uint32_t k = l >= NICE ? l : 2; k <= l; k++) {
+                unsigned mc = cls(k - LZA_MIN);
+                uint32_t v = q + m[mc] + cls_extra[mc];
+                if (v < t[i + k].price) t[i + k].price = v, t[i + k].ml = k, t[i + k].dist = d;
+            }
+            if (l > skip) skip = l;
+        }
+        /* new distances */
+        uint32_t k = 3;
+        for (uint32_t j = p->at[i]; j < p->at[i + 1]; j++) {
+            uint32_t l = p->c[j].len, d = p->c[j].dist;
+            unsigned lb, o = off_cls(d, &lb);
+            uint32_t q = base + pr->off[any][a->pk][o] + dist_price(pr, d);
+            const uint16_t *m = pr->ml[len_ctx[o]][lc];
+            if (l >= NICE) k = l;
+            for (; k <= l; k++) {
+                unsigned mc = cls(k - LZA_MIN);
+                uint32_t v = q + m[mc] + cls_extra[mc];
+                if (v < t[i + k].price) t[i + k].price = v, t[i + k].ml = k, t[i + k].dist = d;
+            }
+            if (l > skip) skip = l;
+        }
+        if (skip >= NICE) {                             /* take it: only its end stays reachable */
+            for (uint32_t j = 1; j < skip; j++) t[i + j].price = UINT32_MAX;
+            i += skip - 1;
+        }
+    }
+    /* walk back, then reverse */
+    uint32_t n = 0, lits = 0;
+    for (uint32_t i = raw; i;) {
+        if (!t[i].ml) { lits++; i--; continue; }
+        if (n) seq[n - 1].ll = lits;
+        lits = 0;
+        seq[n++] = (lza_seq){0, t[i].ml, t[i].dist};
+        i -= t[i].ml;
+    }
+    if (n) seq[n - 1].ll = lits;
+    for (uint32_t i = 0; i < n / 2; i++) { lza_seq q = seq[i]; seq[i] = seq[n - 1 - i]; seq[n - 1 - i] = q; }
+    return n;
+}
+
+static double lit_bits(const uint8_t *lit, uint32_t n) {
+    uint32_t c[256] = {0};
+    double b = 0;
+    for (uint32_t i = 0; i < n; i++) c[lit[i]]++;
+    for (int i = 0; i < 256; i++) if (c[i]) b += c[i] * log2((double)n / c[i]);
+    return b;
+}
+
+void lza_parse(struct lza_parser *p, const lza_index *z, uint32_t start, uint32_t raw, unsigned depth, unsigned passes, lza_tokens *t) {
+    uint32_t end = start + raw, k = 0;
+    for (uint32_t i = 0; i < raw; i++) {
+        p->at[i] = k;
+        if (k + CAND > p->cap) continue;
+        unsigned n = search(z, start + i, end, depth, p->c + k);
+        k += n;
+        if (n && p->c[k - 1].len >= NICE * 4) {         /* deep inside a long match its tail is enough */
+            uint32_t l = p->c[k - 1].len, d = p->c[k - 1].dist;
+            for (uint32_t j = 1; j + NICE < l; j++) { p->at[++i] = k; if (j % 32 == 0 && k + CAND <= p->cap) p->c[k++] = (cand){l - j, d}; }
+        }
+    }
+    p->at[raw] = k;
+    uint32_t n = greedy(p, z->x, start, end, t->seq);
+    emit(t, z->x, start, raw, t->seq, n, 1);
+    double b1 = lit_bits(t->lit, t->nlit);
+    emit(t, z->x, start, raw, t->seq, n, 0);
+    int sub = b1 < lit_bits(t->lit, t->nlit) * 0.98;
+    t->sub = sub;
+    for (unsigned r = 0; r < passes; r++) {
+        tally(&p->cnt, z->x, start, t, raw);
+        make_prices(&p->pr, &p->cnt);
+        t->nseq = n = optimal(p, z->x, start, end, t->seq, sub);
+    }
+    emit(t, z->x, start, raw, t->seq, n, sub);
+}
