@@ -1,6 +1,6 @@
-# .aer format, draft 0.9 (contract C-0.9)
+# .aer format, draft 0.10 (contract C-0.10)
 
-Experimental. Any change bumps the draft number here.
+Experimental. Any change bumps the draft number here. Draft 0.10 adds the block types 4 and 5; every frame of draft 0.9 is unchanged.
 
 All multi-byte integers are little-endian. `varint` is unsigned LEB128, at most 10 bytes, value < 2^64,
 and must be minimal (a final byte of 0x00 is invalid unless the varint is the single byte 0x00).
@@ -26,7 +26,7 @@ There are no external dictionaries in v1. A future one needs a new flag bit, whi
 
     tag          1 byte   bits 0..2 type, bit 3 RESET, bits 4..6 MUST be 0, bit 7 LAST
     raw_len      varint   decoded bytes, <= Bmax = min(W, 2^24)
-    comp_len     varint   payload bytes, present only for types 2 and 3,
+    comp_len     varint   payload bytes, present only for types 2 to 5,
                           MUST satisfy 1 <= comp_len < raw_len
     payload
 
@@ -36,7 +36,9 @@ There are no external dictionaries in v1. A future one needs a new flag bit, whi
 | 1 | RUN | 1 byte, repeated raw_len times |
 | 2 | LZ  | section 4 |
 | 3 | CM  | section 6 |
-| 4..7 | - | MUST be rejected |
+| 4 | LZA | section 8 |
+| 5 | BWT | section 9 |
+| 6, 7 | - | MUST be rejected |
 
 raw_len = 0 is valid only for a RAW block with LAST set. Empty content is exactly that one block.
 
@@ -109,7 +111,7 @@ i.e. the bytes from `lo` (section 2) up to the current position.
 TRUNCATED, CORRUPT, CHECKSUM, UNSUPPORTED (magic, version, flag or type), OUTPUT_LIMIT, MEMORY_LIMIT, NOMEM,
 PARAM.
 
-Wrong magic or version, reserved flag bits and block types 4..7 are UNSUPPORTED. A wrong checksum is
+Wrong magic or version, reserved flag bits and block types 6 and 7 are UNSUPPORTED. A wrong checksum is
 CHECKSUM. Every other violation in this document is CORRUPT, including a wrong hcheck, a symbol-stream mode
 above 2, a payload that ends too early inside its block, and bytes after the frame where none are allowed. When input has several faults, including being
 truncated, a decoder may report any one of them; a proper prefix of a valid frame is always TRUNCATED.
@@ -203,7 +205,7 @@ cfg, thr and preceding state.)
 
 ### 6.5 History
 
-All registers are 0 initially. Only bytes of CM blocks pass through this section: RAW, RUN and LZ blocks advance the position
+All registers are 0 initially. Only bytes of CM blocks pass through this section: blocks of other types advance the position
 and can be read with at(), but change no register and no table. Let G = 0x2F0B4C47. A byte is a *word byte* if it is an ASCII letter or digit,
 `_`, or >= 128. After the byte c at position A has been decoded, in this order:
 
@@ -466,7 +468,179 @@ Memory of our decoder: 10.1 MiB + 2^H + 2^(K+3) bytes, that is 10.3 MiB for S = 
 S = 10 and 170.1 for S = 11, besides the history window. An encoder should not use S = 11 with W = 2^27 if the total is to
 stay below 256 MiB: it needs 298.1 MiB.
 
-## 7. Test-vector convention
+## 7. Nibble coder (used by types 4 and 5)
+
+**Model.** A model c[0..15] holds cumulative counts out of 32768; c[0] = 0. Initially c[i] = 2048 i. A symbol 0..15 is always coded with a
+pair of models (a, b). Let m[i] = (a[i] + b[i]) >> 1 and m[16] = 32768; m is strictly increasing (each symbol keeps at least 12, see
+research/rc2/NOTES.md).
+
+**Stream.** Four states x[0..3], 4 bytes each, then 16-bit words. To decode a symbol in *lane* j:
+
+    v = x[j] & 32767;  s = the largest i <= 15 with m[i] <= v
+    x[j] = (m[s+1] - m[s]) * (x[j] >> 15) + v - m[s]
+    if x[j] < 65536: x[j] = x[j] << 16 | next word
+
+Then both models move towards s, with t = 12 i for i <= s and t = 32768 - 12 (16 - i) for i > s:
+
+    a[i] = a[i] + ((t - a[i]) >> ra);   b[i] = b[i] + ((t - b[i]) >> rb)        (signed)
+
+A stream shorter than 16 bytes, one that lacks a word, one that is not used up, and one after which not all four states are 65536
+are CORRUPT.
+
+**Row.** `row(n; a_j, b_j)` decodes one symbol in each of the lanes 0..n-1, in this order. All lanes read their models before any lane changes
+one; the changed models are then stored in the order of the lanes. So if lanes share a model, the last one's change counts and the others' are lost.
+
+**List.** A list of n items has w = ceil(n / 4) rows. Row i holds the items i, w + i, 2w + i, 3w + i that are below n; item jw + i belongs to lane j. The rows are
+decoded in order, for every item of a row its first symbol, then for every item its second one, and so on, each time with `row`. "Previous" below refers to the row before, in the same lane.
+
+## 8. LZA payload (type 4)
+
+raw_len MUST be <= 2^20. All models start in their initial condition in every block; ra = 5, rb = 7. Except for the copies at the end, decoding needs no other block.
+
+    sub      1 byte   0 or 1
+    nseq     varint   \
+    nlit     varint    | at most 4 bytes each
+    zl       varint    |
+    zs       varint   /
+    extra             the bytes up to the two streams: a bit string as in section 3
+    lits     zl bytes nibble stream
+    seqs     zs bytes nibble stream
+
+nlit <= raw_len, nseq <= (raw_len - nlit) / 2, zl = 0 if and only if nlit = 0, and zs = 0 if and only if nseq = 0, are all MUST.
+
+**seqs, first part.** A list of nseq items with three symbols each: length class L, distance class O, match class M. Previous M (initially 0)
+is p, previous min(O, 3) (initially 3) is k:
+
+| symbol | a | b |
+|---|---|---|
+| L | LEN[k][p] | LEN2[p] |
+| O | OFF[L > 0][k][L > 0 ? L > 2 : p > 5] | OFF2[p] |
+| M | ML[mc[O]][L] | ML2[L > 0][p] |
+
+mc = 0,1,2,3,4,4,4,4,5,5,5,5,6,6,6,7.
+
+**seqs, second part.** For each sequence in order: literal run ll, match length ml, distance d.
+
+*Length* from a class c: c if c < 12. Otherwise base 12, 28, 284, 65820 plus a number of 1, 2, 4, 6 nibbles for c = 12, 13, 14, 15, highest nibble first.
+Nibble i (0 = lowest) is decoded in lane i mod 4 with the pair LX[c-12][i][0], LX[c-12][i][1]. ll uses the class L; ml is 2 plus the
+length from class M, with tables MX instead of LX.
+
+*Distance.* Recent distances R0, R1, R2 start as 1, 4, 8. O = 0, 1, 2 selects one and moves it to the front as in section 4. Otherwise let
+
+    e = nibble in lane 0 with SMALL[0][0], SMALL[0][1]            if O = 3;    e > 7 is CORRUPT
+        19 + nibble in lane 0 with SMALL[1][0], SMALL[1][1]       if O = 15;   e > 30 is CORRUPT
+        O + 4                                                     otherwise
+    e = 0:       r = 0
+    e = 1..4:    r = nibble in lane 0 with TOP[e][0], TOP[e][1];  r >= 2^e is CORRUPT
+    e = 5..7:    h = nibble as before;  r = h << (e-4) | next e-4 bits of extra
+    e >= 8:      h = nibble with TOP[e] in lane 2t, g = nibble with LOW[e][0], LOW[e][1] in lane 2t+1; t is 0 for the first distance
+                 of this kind in the block, 1 for the second, 0 for the third, and so on;  r = h << (e-4) | (next e-8 bits of extra) << 4 | g
+    d = 2^e + r, pushed to the front, dropping R2
+
+The literal runs together MUST NOT exceed nlit nor the output raw_len, and raw_len minus the length of all runs and matches MUST be the number of literals left, which end the block.
+extra MUST be used up with less than 8 padding bits, all 0.
+
+**lits.** A list of nlit bytes, high nibble H first, then the low one. Let q be the content offset of the literal, counted from the start of the frame, mod 4. If the
+literal is the first of the run before sequence 0, let f = 0; if it is the first of a later run (or of the rest), f = (M > 5) + 2 (O > 2) with the classes of the sequence before the run.
+For a first literal P = 256 + f, Q = 16; otherwise P = previous literal in the lane (0 in the first row), Q = P >> 4.
+
+| symbol | a | b |
+|---|---|---|
+| H | HI[P] | HI2[q][Q] |
+| low | LO[P][H] | LO2[H][Q][q] |
+
+**Output.** For each sequence ll literals, then ml bytes from distance d, byte by byte as in section 4; then the remaining literals. d MUST be <= the available
+history. If sub = 1, a literal is the coded byte plus, modulo 256, the byte D back, where D is the distance of the latest sequence of the block, 1 before the first;
+a byte before `lo` counts as 0.
+
+## 9. BWT payload (type 5)
+
+raw_len MUST be in 4096..2^24. The block uses no history, but later blocks can refer to it.
+
+Let N be raw_len without its lowest bit, and y the first N bytes. Sort the N non-empty suffixes of y, a suffix that is a prefix of another one first. They are the rows
+1..N; row 0 is the empty suffix. Let row(i) be the row of the suffix that starts at y[i]. The transform l[0..N-1] lists for the rows 0, 1, ..., N the byte before the suffix, leaving out row(0), which has none.
+
+    prim     4 bytes  row(0)
+    odd      1 byte   the last content byte if raw_len is odd, else MUST be 0
+    mode     1 byte   0 or 1
+    rows     4 bytes each: row(i 2^g) for i = 1, 2, ... while i 2^g < N; g is the smallest number >= 12 with (N-1) >> g < 512
+    l        by mode
+
+All rows MUST be in 1..N. They let a decoder rebuild 2^g bytes at a time, independently. prim and the rows MUST fit l; a decoder need not check that they do, but must stay within its
+buffers whatever they are. (It then delivers wrong content, which the checksum reveals. So for such a payload both CORRUPT and CHECKSUM are correct reports.)
+
+**Inversion.** Let B(p) = l[p] for p < prim and l[p-1] for p > prim, C(c) = 1 + the number of bytes of l below c, and F(p) = C(B(p)) + the number of
+rows q < p, q != prim, with B(q) = B(p). Then y[N-1] = B(0), and if p is the row of the suffix at i, y[i-1] = B(p) and F(p) is the row of the suffix at i-1; F(0) = row(N-1).
+
+### 9.1 Mode 0
+
+l is cut in segments of 2^20 bytes, the last one shorter. First the coded size of every segment, 4 bytes each, then the segments. They MUST fill the payload exactly.
+A segment whose coded size is its length n is stored. Otherwise the size MUST be below n and at least 20:
+
+    runs     4 bytes  number r of runs, 1 <= r <= n
+    stream   nibble stream, ra = 4, rb = 5
+
+*First part.* A list of r items with three symbols: high nibble H and low nibble of the run's byte v, then the length class Y. **Every lane has models of its own**, all in their initial condition at
+the start of the segment. Per lane: v1, v2 the previous two bytes, k1, k2 the previous two levels, S[256] the level of the latest run of every byte; all 0 at first.
+
+| symbol | a | b |
+|---|---|---|
+| H | HI2[k1][k2] | HI[v1] |
+| low | LO2[H][k1] | LO[v1][H] |
+| Y | LEN2[k1][S[v]][v2 = v] | LEN[v][S[v]] |
+
+Then k2 = k1, v2 = v1, v1 = v, k1 = S[v] = (0,1,2,2,3,3,3,3,4,4,4,5,6,7,7,7)[Y].
+
+*Second part.* For every run in list order with Y > 10: c = Y - 11 (Y = 15 is c = 4 and CORRUPT), a number of 1, 2, 3, 5 nibbles for c = 0..3, highest first, nibble i in lane i mod 4 with the pair
+EXT[c][i][0], EXT[c][i][1] of the models of lane 0. The run has 1 + Y bytes if Y <= 10, else 1 + (11, 27, 283, 4379)[c] plus this number. All runs together MUST have exactly n bytes.
+
+### 9.2 Mode 1
+
+l is one sequence of maximal or shorter runs, coded with binary decisions.
+
+**Decoder.** x1 = 0, x2 = 2^32 - 1, x = the first four bytes, most significant first. `decode(p)`:
+
+    mid = x1 + (((x2 - x1) * p) >> 16)
+    if x <= mid: y = 1, x2 = mid;  else: y = 0, x1 = mid + 1
+    k = the number of leading bytes in which x1 and x2 agree, but at most 3
+    k times:  x1 = x1 << 8;  x2 = x2 << 8 | 255;  x = x << 8 | next byte
+
+(Section 6.3 has no limit on k.) Reading past the end of the payload and bytes left over after the last run are CORRUPT.
+
+**Tables.** e(0) = 2^30, e(i+1) = (e(i) * 1069555701 + 2^29) >> 30. For i = 0..4095 and z = i - 2048:
+SQ[i] = (e(-z) * 2^16) / (2^30 + e(-z)) if z < 0, else 2^46 / (2^30 + e(z)); then limited to 32..65503.
+ST[i] = (the smallest j with SQ[j] >= 16 i + 8, or 4095 if there is none) - 2048.
+
+**Decision** of kind t (0 byte, 1 length) with six counters q[0..5], weight set W and map row A (signed arithmetic):
+
+    s[i] = ST[q[i] >> 4];   z = min(max((sum of s[i] * w[t][W][i]) >> 14, -2047), 2047) + 2048
+    p = SQ[z];  j = z >> 7;  f = z & 127
+    o = (p + ((map[t][A][j] * (128 - f) + map[t][A][j+1] * f) >> 7)) >> 1,  limited to 16..65520
+    y = decode(o);  T = 65535 if y = 1, else 0
+    map[t][A][j + (f > 63)] += (T - itself) >> 6
+    w[t][W][i] += (2 s[i] * ((T - p) >> 1) + 2^15) >> 16,  limited to -32768..32767
+    q[i] += (T - q[i]) >> r[t][i],   r[0] = 4,7,5,5,4,5   r[1] = 6,5,5,5,5,6
+
+Initially every counter is 32768, every weight 4915, and map[t][A][j] = SQ[min(128 j, 4095)] for j = 0..32.
+
+**Run.** v1, v2, v3 are the bytes of the latest runs, k1, k2 the levels of the latest two, S[v] and S2[v] the levels of the latest two runs of byte v; all 0 at first.
+
+*Byte v*, bits b = 0..7 from the highest; n is 1 followed by the bits so far. Kind 0, W = 8 k1 + 64 (v1 = v3) + b, A = n, counters
+
+    a0[n], a1[n], a2[v1][n], a3[v2][n], a4[h][g], a5[k1][k2][n]
+    b < 4:   h = H(1), g = n;     b >= 4:  h = H(16 + high nibble of v),  g = 2^(b-4) + n mod 2^(b-4)
+    H(u) = (((v1 << 13 | v2 << 5 | u) * 0x9E3779B1) mod 2^32) >> 16
+
+*Length.* Let u = 0. Decide with length(u); while the outcome is 1, add 1 to u and decide again; u = 24 is CORRUPT. Then R = 1, and u more bits, each appended to R (R = 2R + bit): the
+first with length(24 + 4 min(u, 7)), the second with length(24 + 4 min(u, 7) + 1 + R mod 2), the others with decode(32768). The run has R bytes; it MUST NOT pass N.
+
+length(i) is a decision of kind 1 with W = 1024 + 64 S[v] + i, A = 64 S[v] + i, i' = min(i, 15), and the counters
+
+    b0[v][i], b1[k1][4 (v2 = v) + (v3 = v)][i], b2[v][S[v]][i], b3[v][v1][i'], b4[S[v]][S2[v]][k1][i], b5[v2][v][i']
+
+Then S2[v] = S[v]; k2 = k1; k1 = S[v] = level(R); v3 = v2; v2 = v1; v1 = v. level(R) is 0, 1, 2, 3, 4, 5, 6, 7 for R up to 1, 2, 4, 8, 16, 64, 1024 and beyond.
+
+## 10. Test-vector convention
 
 `tests/conformance/vectors/NAME.hex` holds a whole frame in hex (whitespace ignored, `#` starts a comment).
 `NAME.out` holds the expected content in the same notation, or `NAME.err` holds one error name from

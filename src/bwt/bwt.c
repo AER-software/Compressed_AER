@@ -101,6 +101,7 @@ static int seg_decode(seg_work *t, const uint8_t *in, size_t z, uint8_t *l, uint
             at += v + 1;
             continue;
         }
+        if (v > 14) return 0;
         if (v > 10) v = run_rest(&k, NIB_SAFE, t->m, (unsigned)v, 0);
         if (v >= n - at) return 0;
         memset(l + at, t->sym[i], v + 1);
@@ -142,10 +143,11 @@ size_t aer_bwt_encode(const aer_allocator *a, int threads, int strong, const uin
     if (threads > PAR_MAX) threads = PAR_MAX;
     if (threads < 1) threads = 1;
     unsigned t = (unsigned)threads < segs ? (unsigned)threads : segs;
-    size_t head = HEAD + 4 * (size_t)(chains - 1) + 4 * (size_t)segs, at = head, r = 0;
+    size_t head = HEAD + 4 * (size_t)(chains - 1) + 4 * (size_t)segs, at = head, r = SIZE_MAX;
     uint32_t *sa = aer_alloc(a, (size_t)n * 4);
     uint8_t *l = NULL;
-    if (cap < head || !sa || !(threads > 5 ? aer_suffix_sort(a, threads, x, n, sa) || aer_induced_sort(a, x, n, sa) : aer_induced_sort(a, x, n, sa))) goto done;
+    if (cap < head) { r = 0; goto done; }
+    if (!sa || !(threads > 5 ? aer_suffix_sort(a, threads, x, n, sa) || aer_induced_sort(a, x, n, sa) : aer_induced_sort(a, x, n, sa))) goto done;
     if (!(l = aer_alloc(a, (size_t)n * 2))) goto done;
     l[k++] = x[n - 1];
     wr32(out, 0);
@@ -162,7 +164,11 @@ size_t aer_bwt_encode(const aer_allocator *a, int threads, int strong, const uin
     if (strong) {                                       /* one stream instead of segments, and no size table */
         void *m = aer_alloc(a, bwt_strong_memory());
         head -= 4 * (size_t)segs;
-        if (m && (at = bwt_strong_encode(m, l, n, l + n, n))  && head + at <= cap) memcpy(out + head, l + n, at), r = head + at;
+        if (m) {
+            at = bwt_strong_encode(m, l, n, l + n, n);
+            r = at && head + at <= cap ? head + at : 0;
+            if (r) memcpy(out + head, l + n, at);
+        }
         aer_dealloc(a, m);
         goto done;
     }
@@ -174,6 +180,7 @@ size_t aer_bwt_encode(const aer_allocator *a, int threads, int strong, const uin
     if (b.w && b.rec && b.rest) {
         par_for((int)t, segs, enc_job, &b);
         for (uint32_t j = 0; j < segs; j++) at += b.z[j];
+        r = 0;
         if (at <= cap) {
             uint8_t *p = out + head;
             for (uint32_t j = 0; j < segs; j++) {

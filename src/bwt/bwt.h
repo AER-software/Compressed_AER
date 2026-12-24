@@ -4,7 +4,7 @@
 #include "internal.h"
 
 enum { BWT_MAX_RAW = 1 << 24, BWT_MIN_RAW = 1 << 12 };
-/* strong: dense entropy stage, one thread, about 40 ns per byte. Returns the payload size, or 0 if it does not fit in cap, memory is short, or the block is too repetitive for the sorter. */
+/* strong: dense entropy stage, one thread, about 75 ns per byte. Returns the payload size, 0 if it does not fit in cap, SIZE_MAX if there is no memory. */
 size_t aer_bwt_encode(const aer_allocator *a, int threads, int strong, const uint8_t *x, uint32_t n, uint8_t *out, size_t cap);
 size_t aer_bwt_encode_memory(uint32_t n, int threads);
 /* mem: aer_bwt_decode_memory(n, threads) bytes, aligned like malloc's. */

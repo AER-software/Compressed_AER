@@ -5,6 +5,7 @@
 
 enum { NICE = 160, LIMIT = 1 << 16, CAND = 12, REACH = 1 << 27 };
 
+static inline uint16_t rd16(const uint8_t *p) { uint16_t v; memcpy(&v, p, 2); return v; }
 static inline uint32_t rd32(const uint8_t *p) { uint32_t v; memcpy(&v, p, 4); return v; }
 static inline uint64_t rd64(const uint8_t *p) { uint64_t v; memcpy(&v, p, 8); return v; }
 static inline uint32_t h4(const uint8_t *p, unsigned log) { return rd32(p) * 2654435761u >> (32 - log); }
@@ -282,7 +283,7 @@ static uint32_t optimal(struct lza_parser *p, const uint8_t *x, uint32_t start, 
         /* recent distances */
         for (unsigned o = 0; o < 3; o++) {
             uint32_t d = a->rep[o];
-            if (d > pos || (o == 0 && !a->ll && i) || rd32(x + pos - d) << 16 != rd32(x + pos) << 16) continue;
+            if (d > pos || (o == 0 && !a->ll && i) || rd16(x + pos - d) != rd16(x + pos)) continue;
             uint32_t l = match_len(x + pos, x + pos - d, x + end);
             const uint16_t *m = pr->ml[o][lc];
             uint32_t q = base + pr->off[any][a->pk][o];

@@ -15,7 +15,7 @@ head -c 200000 /dev/urandom > random
 cp "$SRC/src/aer.c" source
 i=0; while [ $i -lt 3000 ]; do echo "2026-12-22T10:00:$((i % 60)) INFO worker=$((i % 7)) step=$i ok"; i=$((i + 1)); done > log
 for f in empty bin rep random source log; do
-    for L in 0 1 9 10 11; do
+    for L in 0 1 9 10 11 12; do
         "$A" pack -L $L -o $f.$L.aer $f
         "$A" test $f.$L.aer
         "$A" list $f.$L.aer > /dev/null

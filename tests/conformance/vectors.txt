@@ -2258,10 +2258,38 @@ frame 0 16
 block L raw 1
 hex 00
 
-vec bad-type-4
+vec bad-type-6
 err UNSUPPORTED
 frame 0 16
-block RL 4 1
+block RL 6 1
+hex 00
+
+vec bad-lza-length          # more than 2^20 bytes
+err CORRUPT
+frame 0 24
+block RL 4 1048577
+varint 1
+hex 00
+
+vec bad-lza-short
+err CORRUPT
+frame 0 16
+block RL 4 100
+varint 1
+hex 00
+
+vec bad-bwt-length          # below 4096 bytes
+err CORRUPT
+frame 0 16
+block RL 5 4095
+varint 1
+hex 00
+
+vec bad-bwt-short
+err CORRUPT
+frame 0 16
+block RL 5 4096
+varint 1
 hex 00
 
 vec bad-type-7

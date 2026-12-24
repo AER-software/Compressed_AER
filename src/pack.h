@@ -11,7 +11,8 @@ enum { PACK_BWT,        /* dense BWT blocks; fails if one of them does not shrin
 enum { PACK_MAX = 1 << 26, PACK_REGION = 1 << 24 };
 
 size_t aer_put_varint(uint8_t *p, uint64_t v);
-/* Blocks for x[0..n), 0 < n <= PACK_MAX. The first carries RESET if `first`, the last LAST if `last`. *out is allocated with a. Returns their size, 0 on failure. */
+/* Blocks for x[0..n), 0 < n <= PACK_MAX. The first carries RESET if `first`, the last LAST if `last`. *out is allocated with a. Returns their size, 0 if a BWT block does not
+   shrink, SIZE_MAX if there is no memory. */
 size_t aer_pack(const aer_allocator *a, int threads, int how, int first, int last, const uint8_t *x, uint32_t n, uint8_t **out);
 
 size_t aer_pack_memory(uint32_t n, int threads);         /* at most, without *out */

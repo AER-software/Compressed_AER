@@ -3,6 +3,7 @@ CC      ?= cc
 CSTD    := -std=c17 -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wno-sign-conversion
 OPT     ?= -O2
 LIBS    := -lpthread -lm
+FUZZ    ?= 4000
 CPPFLAGS_ALL := -Iinclude -Isrc -isystem third_party/xxhash
 B       := build
 SAN     := -fsanitize=address,undefined -fno-sanitize-recover=all -g -O1
@@ -35,6 +36,8 @@ test: release $(TESTS:%=$(B)/t/%)
 	@sh tests/cli.sh $(B)/aerc
 	$(CC) $(CSTD) $(OPT) $(CPPFLAGS_ALL) $(CFLAGS) examples/api.c $(B)/libaer.a $(LIBS) -o $(B)/t/api
 	@$(B)/t/api < FORMAT.md; $(B)/t/api < /dev/null
+	@$(MAKE) --no-print-directory B=$(B)/scalar CFLAGS="$(CFLAGS) -DAER_SCALAR" $(B)/scalar/aerc > /dev/null
+	@sh tests/scalar.sh $(B)/aerc $(B)/scalar/aerc
 
 # The reference decoder shares no code with src/.
 $(B)/aer-ref: $(REF)
@@ -42,6 +45,11 @@ $(B)/aer-ref: $(REF)
 	$(CC) $(CSTD) $(OPT) $(CFLAGS) $^ -o $@
 test-reference: release $(B)/aer-ref
 	@sh tests/conformance/run.sh $(B)/aerc $(B)/aer-ref
+	@$(MAKE) --no-print-directory $(B)/t/fuzz_diff
+	@sh tests/conformance/fuzz_diff.sh $(B)/aerc $(B)/t/fuzz_diff $(FUZZ)
+$(B)/t/fuzz_diff: tests/conformance/fuzz_diff.c $(REF) $(B)/libaer.a
+	@mkdir -p $(@D)
+	$(CC) $(CSTD) $(OPT) $(CPPFLAGS_ALL) $(CFLAGS) $< $(filter-out reference/aer_ref.c,$(REF)) $(B)/libaer.a $(LIBS) -o $@
 
 $(B)/m/%: tests/math/%.c
 	@mkdir -p $(@D)

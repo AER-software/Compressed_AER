@@ -976,6 +976,505 @@ static err decode_cm(input *payload, uint32_t raw_len, size_t lo, bytes *out, cm
     return OK;
 }
 
+/* ---------- section 7: nibble coder ---------- */
+
+typedef struct { uint16_t c[16]; } nibmodel;
+typedef struct { nibmodel *a, *b; } nibpair;
+typedef struct { const uint8_t *p; size_t n, pos; uint32_t x[4]; int ra, rb, bad; } nibstream;
+
+static void nib_reset(void *models, size_t size)
+{
+    nibmodel *m = models;
+    for (size_t k = 0; k < size / sizeof *m; k++)
+        for (unsigned i = 0; i < 16; i++) m[k].c[i] = (uint16_t)(2048 * i);
+}
+static err nib_start(nibstream *s, const uint8_t *p, size_t n, int ra, int rb)
+{
+    REQUIRE(n >= 16, CORRUPT);
+    *s = (nibstream){ .p = p, .n = n, .pos = 16, .ra = ra, .rb = rb };
+    for (int j = 0; j < 4; j++) s->x[j] = (uint32_t)xxh_le(p + 4 * j, 4);
+    return OK;
+}
+static err nib_end(const nibstream *s)
+{
+    REQUIRE(!s->bad && s->pos == s->n, CORRUPT);
+    for (int j = 0; j < 4; j++) REQUIRE(s->x[j] == 65536, CORRUPT);
+    return OK;
+}
+static uint16_t nib_toward(uint16_t c, int target, int rate) { return (uint16_t)(c + ((target - c) >> rate)); }
+/* Decodes with copies of the models; the caller stores them. */
+static unsigned nib_symbol(nibstream *k, unsigned lane, nibmodel *a, nibmodel *b)
+{
+    uint32_t m[17], x = k->x[lane], v = x & 32767;
+    for (int i = 0; i < 16; i++) m[i] = (uint32_t)(a->c[i] + b->c[i]) >> 1;
+    m[16] = 32768;
+    unsigned s = 0;
+    while (s < 15 && m[s + 1] <= v) s++;
+    x = (m[s + 1] - m[s]) * (x >> 15) + v - m[s];
+    if (x < 65536) {
+        uint32_t word = 0;
+        if (k->n - k->pos < 2) k->bad = 1;
+        else { word = (uint32_t)xxh_le(k->p + k->pos, 2); k->pos += 2; }
+        x = x << 16 | word;
+    }
+    k->x[lane] = x;
+    for (unsigned i = 0; i < 16; i++) {
+        int t = i <= s ? 12 * (int)i : 32768 - 12 * (16 - (int)i);
+        a->c[i] = nib_toward(a->c[i], t, k->ra);
+        b->c[i] = nib_toward(b->c[i], t, k->rb);
+    }
+    return s;
+}
+static unsigned nib_one(nibstream *k, unsigned lane, nibmodel m[2]) { return nib_symbol(k, lane, &m[0], &m[1]); }
+static void nib_lanes(nibstream *k, unsigned n, const nibpair *m, unsigned *s)
+{
+    nibmodel a[4], b[4];
+    for (unsigned j = 0; j < n; j++) { a[j] = *m[j].a; b[j] = *m[j].b; }
+    for (unsigned j = 0; j < n; j++) s[j] = nib_symbol(k, j, &a[j], &b[j]);
+    for (unsigned j = 0; j < n; j++) { *m[j].a = a[j]; *m[j].b = b[j]; }
+}
+static uint32_t list_rows(uint32_t n) { return (n + 3) / 4; }
+static unsigned list_lanes(uint32_t n, uint32_t w, uint32_t row)
+{
+    unsigned j = 0;
+    while (j < 4 && (uint64_t)j * w + row < n) j++;
+    return j;
+}
+
+/* ---------- section 8: LZA ---------- */
+
+typedef struct {
+    nibmodel len[4][16], len2[16], off[2][4][2], off2[16], ml[8][16], ml2[2][16];
+    nibmodel lx[4][6][2], mx[4][6][2], small[2][2], top[31][2], low[31][2];
+    nibmodel hi[260], hi2[4][17], lo[260][16], lo2[16][17][4];
+} lza_models;
+typedef struct { uint8_t L, O, M; uint32_t ll, ml, d; } lza_step;
+
+static uint32_t lza_length(nibstream *k, unsigned c, nibmodel m[4][6][2])
+{
+    static const uint32_t base[4] = { 12, 28, 284, 65820 };
+    static const unsigned nibbles[4] = { 1, 2, 4, 6 };
+    if (c < 12) return c;
+    uint32_t v = 0;
+    for (unsigned i = nibbles[c - 12]; i > 0; i--) v = 16 * v + nib_one(k, (i - 1) % 4, m[c - 12][i - 1]);
+    return base[c - 12] + v;
+}
+static err lza_distance(nibstream *k, bitinput *extra, lza_models *m, unsigned O, unsigned *t, uint32_t R[3], uint32_t *d)
+{
+    uint32_t r, bits;
+    if (O < 3) {
+        *d = R[O];
+        for (unsigned i = O; i > 0; i--) R[i] = R[i - 1];
+        R[0] = *d;
+        return OK;
+    }
+    unsigned e = O == 3 ? nib_one(k, 0, m->small[0]) : O == 15 ? 19 + nib_one(k, 0, m->small[1]) : O + 4;
+    REQUIRE(O != 3 || e <= 7, CORRUPT);
+    REQUIRE(e <= 30, CORRUPT);
+    if (e == 0) r = 0;
+    else if (e <= 4) {
+        r = nib_one(k, 0, m->top[e]);
+        REQUIRE(r < 1u << e, CORRUPT);
+    } else if (e <= 7) {
+        r = nib_one(k, 0, m->top[e]);
+        TRY(get_field(extra, e - 4, &bits));
+        r = r << (e - 4) | bits;
+    } else {
+        uint32_t h = nib_one(k, 2 * *t, m->top[e]), g = nib_one(k, 2 * *t + 1, m->low[e]);
+        *t = 1 - *t;
+        TRY(get_field(extra, e - 8, &bits));
+        r = h << (e - 4) | bits << 4 | g;
+    }
+    *d = (1u << e) + r;
+    R[2] = R[1];
+    R[1] = R[0];
+    R[0] = *d;
+    return OK;
+}
+static err small_varint(input *in, uint32_t *v)
+{
+    uint64_t x;
+    size_t from = in->pos;
+    TRY(get_varint(in, &x));
+    REQUIRE(in->pos - from <= 4, CORRUPT);
+    *v = (uint32_t)x;
+    return OK;
+}
+
+static err lza_payload(input *in, uint32_t raw_len, size_t lo, bytes *out, lza_models *m, lza_step *seq, uint8_t *lit, uint8_t *first)
+{
+    static const uint8_t mc[16] = { 0, 1, 2, 3, 4, 4, 4, 4, 5, 5, 5, 5, 6, 6, 6, 7 };
+    uint8_t sub;
+    uint32_t nseq, nlit, zl, zs;
+    nibstream k;
+    TRY(get_byte(in, &sub));
+    REQUIRE(sub <= 1, CORRUPT);
+    TRY(small_varint(in, &nseq));
+    TRY(small_varint(in, &nlit));
+    TRY(small_varint(in, &zl));
+    TRY(small_varint(in, &zs));
+    REQUIRE(nlit <= raw_len && nseq <= (raw_len - nlit) / 2, CORRUPT);
+    REQUIRE((zl == 0) == (nlit == 0) && (zs == 0) == (nseq == 0), CORRUPT);
+    size_t left = in->n - in->pos;
+    REQUIRE(zl <= left && zs <= left - zl, CORRUPT);
+    size_t nextra = left - zl - zs;
+    bitinput extra = { in->p + in->pos, 8 * (uint64_t)nextra, 0 };
+    const uint8_t *lits = in->p + in->pos + nextra, *seqs = lits + zl;
+    in->pos = in->n;
+    nib_reset(m, sizeof *m);
+
+    uint32_t lit_left = nlit, out_left = raw_len;
+    if (nseq) {
+        TRY(nib_start(&k, seqs, zs, 5, 7));
+        uint32_t w = list_rows(nseq);
+        unsigned p[4] = { 0 }, q[4] = { 3, 3, 3, 3 };
+        for (uint32_t i = 0; i < w; i++) {
+            unsigned n = list_lanes(nseq, w, i), L[4], O[4], M[4];
+            nibpair x[4];
+            for (unsigned j = 0; j < n; j++) x[j] = (nibpair){ &m->len[q[j]][p[j]], &m->len2[p[j]] };
+            nib_lanes(&k, n, x, L);
+            for (unsigned j = 0; j < n; j++) x[j] = (nibpair){ &m->off[L[j] > 0][q[j]][L[j] > 0 ? L[j] > 2 : p[j] > 5], &m->off2[p[j]] };
+            nib_lanes(&k, n, x, O);
+            for (unsigned j = 0; j < n; j++) x[j] = (nibpair){ &m->ml[mc[O[j]]][L[j]], &m->ml2[L[j] > 0][p[j]] };
+            nib_lanes(&k, n, x, M);
+            for (unsigned j = 0; j < n; j++) {
+                seq[(size_t)j * w + i] = (lza_step){ .L = (uint8_t)L[j], .O = (uint8_t)O[j], .M = (uint8_t)M[j] };
+                p[j] = M[j];
+                q[j] = O[j] < 3 ? O[j] : 3;
+            }
+        }
+        uint32_t R[3] = { 1, 4, 8 };
+        unsigned turn = 0;
+        for (uint32_t i = 0; i < nseq; i++) {
+            lza_step *s = &seq[i];
+            s->ll = lza_length(&k, s->L, m->lx);
+            s->ml = 2 + lza_length(&k, s->M, m->mx);
+            TRY(lza_distance(&k, &extra, m, s->O, &turn, R, &s->d));
+            REQUIRE(s->ll <= lit_left && s->ll <= out_left && s->ml <= out_left - s->ll, CORRUPT);
+            lit_left -= s->ll;
+            out_left -= s->ll + s->ml;
+        }
+        TRY(nib_end(&k));
+    }
+    REQUIRE(out_left == lit_left, CORRUPT);
+    REQUIRE(bits_finished(&extra) == OK, CORRUPT);
+
+    if (nlit) {
+        /* first[i]: 0 inside a run, else 1 + f; at[i]: content offset mod 4, kept in the bits above */
+        uint32_t i = 0;
+        size_t at = out->n;
+        unsigned f = 0;
+        for (uint32_t s = 0; s <= nseq; s++) {
+            uint32_t ll = s < nseq ? seq[s].ll : nlit - i;
+            for (uint32_t j = 0; j < ll; j++, at++) first[i++] = (uint8_t)((j ? 0 : 1 + f) | (at % 4) << 3);
+            if (s == nseq) break;
+            at += seq[s].ml;
+            f = (seq[s].M > 5) + 2u * (seq[s].O > 2);
+        }
+        TRY(nib_start(&k, lits, zl, 5, 7));
+        uint32_t w = list_rows(nlit);
+        for (uint32_t row = 0; row < w; row++) {
+            unsigned n = list_lanes(nlit, w, row), H[4], G[4], P[4], Q[4], pos[4];
+            nibpair x[4];
+            for (unsigned j = 0; j < n; j++) {
+                size_t item = (size_t)j * w + row;
+                unsigned start = first[item] & 7, before = row ? lit[item - 1] : 0;
+                pos[j] = first[item] >> 3;
+                P[j] = start ? 255 + start : before;
+                Q[j] = start ? 16 : before >> 4;
+                x[j] = (nibpair){ &m->hi[P[j]], &m->hi2[pos[j]][Q[j]] };
+            }
+            nib_lanes(&k, n, x, H);
+            for (unsigned j = 0; j < n; j++) x[j] = (nibpair){ &m->lo[P[j]][H[j]], &m->lo2[H[j]][Q[j]][pos[j]] };
+            nib_lanes(&k, n, x, G);
+            for (unsigned j = 0; j < n; j++) lit[(size_t)j * w + row] = (uint8_t)(H[j] << 4 | G[j]);
+        }
+        TRY(nib_end(&k));
+    }
+
+    uint32_t D = 1, next = 0;
+    for (uint32_t s = 0; s <= nseq; s++) {
+        uint32_t ll = s < nseq ? seq[s].ll : nlit - next;
+        for (uint32_t j = 0; j < ll; j++) {
+            uint8_t c = lit[next++];
+            if (sub && out->n - lo >= D) c = (uint8_t)(c + out->p[out->n - D]);
+            out->p[out->n++] = c;
+        }
+        if (s == nseq) break;
+        D = seq[s].d;
+        REQUIRE(D <= out->n - lo, CORRUPT);
+        for (uint32_t j = 0; j < seq[s].ml; j++, out->n++) out->p[out->n] = out->p[out->n - D];
+    }
+    return OK;
+}
+static err decode_lza(input *payload, uint32_t raw_len, size_t lo, bytes *out)
+{
+    REQUIRE(raw_len <= 1u << 20, CORRUPT);
+    lza_models *m = malloc(sizeof *m);
+    lza_step *seq = malloc((raw_len / 2 + 1) * sizeof *seq);
+    uint8_t *lit = malloc(raw_len + 1), *first = malloc(raw_len + 1);
+    err e = m && seq && lit && first ? lza_payload(payload, raw_len, lo, out, m, seq, lit, first) : NOMEM;
+    free(first);
+    free(lit);
+    free(seq);
+    free(m);
+    return e;
+}
+
+/* ---------- section 9: BWT ---------- */
+
+static uint32_t le32(const uint8_t *p) { return (uint32_t)xxh_le(p, 4); }
+
+/* 9.1 */
+typedef struct {
+    nibmodel hi[256], hi2[8][8], lo[256][16], lo2[16][8], len[256][8], len2[8][8][2], ext[4][5][2];
+} run_models;
+typedef struct { run_models lane[4]; uint8_t v[1 << 20], y[1 << 20]; } run_space;
+
+static err bwt_segment(const uint8_t *in, uint32_t size, uint8_t *l, uint32_t n, run_space *t)
+{
+    static const uint8_t level[16] = { 0, 1, 2, 2, 3, 3, 3, 3, 4, 4, 4, 5, 6, 7, 7, 7 };
+    static const uint32_t base[4] = { 11, 27, 283, 4379 };
+    static const unsigned nibbles[4] = { 1, 2, 3, 5 };
+    if (size == n) { memcpy(l, in, n); return OK; }
+    REQUIRE(size < n && size >= 20, CORRUPT);
+    uint32_t r = le32(in);
+    REQUIRE(r >= 1 && r <= n, CORRUPT);
+    nibstream k;
+    TRY(nib_start(&k, in + 4, size - 4, 4, 5));
+    nib_reset(t->lane, sizeof t->lane);
+    struct { unsigned v1, v2, k1, k2; uint8_t S[256]; } c[4];
+    memset(c, 0, sizeof c);
+    uint32_t w = list_rows(r);
+    for (uint32_t row = 0; row < w; row++) {
+        unsigned lanes = list_lanes(r, w, row), H[4], G[4], Y[4];
+        nibpair x[4];
+        for (unsigned j = 0; j < lanes; j++) x[j] = (nibpair){ &t->lane[j].hi2[c[j].k1][c[j].k2], &t->lane[j].hi[c[j].v1] };
+        nib_lanes(&k, lanes, x, H);
+        for (unsigned j = 0; j < lanes; j++) x[j] = (nibpair){ &t->lane[j].lo2[H[j]][c[j].k1], &t->lane[j].lo[c[j].v1][H[j]] };
+        nib_lanes(&k, lanes, x, G);
+        for (unsigned j = 0; j < lanes; j++) {
+            unsigned v = H[j] << 4 | G[j], S = c[j].S[v];
+            x[j] = (nibpair){ &t->lane[j].len2[c[j].k1][S][c[j].v2 == v], &t->lane[j].len[v][S] };
+        }
+        nib_lanes(&k, lanes, x, Y);
+        for (unsigned j = 0; j < lanes; j++) {
+            unsigned v = H[j] << 4 | G[j];
+            t->v[(size_t)j * w + row] = (uint8_t)v;
+            t->y[(size_t)j * w + row] = (uint8_t)Y[j];
+            c[j].k2 = c[j].k1;
+            c[j].v2 = c[j].v1;
+            c[j].v1 = v;
+            c[j].k1 = c[j].S[v] = level[Y[j]];
+        }
+    }
+    uint32_t at = 0;
+    for (uint32_t i = 0; i < r; i++) {
+        uint32_t len = 1u + t->y[i];
+        if (t->y[i] > 10) {
+            unsigned q = t->y[i] - 11u;
+            REQUIRE(q < 4, CORRUPT);
+            uint32_t rest = 0;
+            for (unsigned b = nibbles[q]; b > 0; b--) rest = 16 * rest + nib_one(&k, (b - 1) % 4, t->lane[0].ext[q][b - 1]);
+            len = 1 + base[q] + rest;
+        }
+        REQUIRE(len <= n - at, CORRUPT);
+        memset(l + at, t->v[i], len);
+        at += len;
+    }
+    REQUIRE(at == n, CORRUPT);
+    return nib_end(&k);
+}
+
+/* 9.2 */
+typedef struct {
+    uint32_t e[2049];
+    int32_t SQ[4096], ST[4096];
+    int32_t w[2][8192][6], map[2][512][33];
+    uint16_t a0[256], a1[256], a2[256][256], a3[256][256], a4[65536][16], a5[8][8][256];
+    uint16_t b0[256][64], b1[8][8][64], b2[256][8][64], b3[256][256][16], b4[8][8][8][64], b5[256][256][16];
+    uint32_t x1, x2, x;
+    const uint8_t *in;
+    size_t n, pos;
+    int bad;
+} dense;
+
+static uint32_t dense_byte(dense *m)
+{
+    if (m->pos < m->n) return m->in[m->pos++];
+    m->bad = 1;
+    return 0;
+}
+static unsigned dense_decode(dense *m, uint32_t p)
+{
+    uint32_t mid = m->x1 + (uint32_t)(((uint64_t)(m->x2 - m->x1) * p) >> 16);
+    unsigned y = m->x <= mid;
+    if (y) m->x2 = mid; else m->x1 = mid + 1;
+    for (int k = 0; k < 3 && m->x1 >> 24 == m->x2 >> 24; k++) {
+        m->x1 <<= 8;
+        m->x2 = m->x2 << 8 | 255;
+        m->x = m->x << 8 | dense_byte(m);
+    }
+    return y;
+}
+static int32_t limit(int32_t v, int32_t least, int32_t most) { return v < least ? least : v > most ? most : v; }
+static void dense_start(dense *m, const uint8_t *in, size_t n)
+{
+    uint64_t e = 1u << 30;
+    for (int i = 0; i <= 2048; i++) { m->e[i] = (uint32_t)e; e = (e * 1069555701u + (1u << 29)) >> 30; }
+    for (int i = 0; i < 4096; i++) {
+        int z = i - 2048;
+        uint64_t one = 1u << 30, v = z < 0 ? ((uint64_t)m->e[-z] << 16) / (one + m->e[-z]) : ((uint64_t)1 << 46) / (one + m->e[z]);
+        m->SQ[i] = limit((int32_t)v, 32, 65503);
+    }
+    for (int i = 0; i < 4096; i++) {
+        int j = 0;
+        while (j < 4095 && m->SQ[j] < 16 * i + 8) j++;
+        m->ST[i] = j - 2048;
+    }
+    for (int t = 0; t < 2; t++) {
+        for (int i = 0; i < 8192; i++) for (int j = 0; j < 6; j++) m->w[t][i][j] = 4915;
+        for (int i = 0; i < 512; i++) for (int j = 0; j <= 32; j++) m->map[t][i][j] = m->SQ[j == 32 ? 4095 : 128 * j];
+    }
+    uint16_t *const table[] = { m->a0, m->a1, m->a2[0], m->a3[0], m->a4[0], m->a5[0][0], m->b0[0], m->b1[0][0], m->b2[0][0], m->b3[0][0], m->b4[0][0][0], m->b5[0][0] };
+    const size_t size[] = { sizeof m->a0, sizeof m->a1, sizeof m->a2, sizeof m->a3, sizeof m->a4, sizeof m->a5, sizeof m->b0, sizeof m->b1, sizeof m->b2, sizeof m->b3, sizeof m->b4, sizeof m->b5 };
+    for (int i = 0; i < 12; i++) for (size_t j = 0; j < size[i] / 2; j++) table[i][j] = 32768;
+    m->in = in;
+    m->n = n;
+    m->pos = 0;
+    m->bad = 0;
+    m->x1 = 0;
+    m->x2 = 0xFFFFFFFFu;
+    for (int i = 0; i < 4; i++) m->x = m->x << 8 | dense_byte(m);
+}
+static unsigned dense_decision(dense *m, int t, uint16_t *const q[6], unsigned W, unsigned A)
+{
+    static const int r[2][6] = { { 4, 7, 5, 5, 4, 5 }, { 6, 5, 5, 5, 5, 6 } };
+    int32_t s[6], sum = 0, *w = m->w[t][W], *map = m->map[t][A];
+    for (int i = 0; i < 6; i++) {
+        s[i] = m->ST[*q[i] >> 4];
+        sum += s[i] * w[i];
+    }
+    int32_t z = limit(sum >> 14, -2047, 2047) + 2048, p = m->SQ[z], j = z >> 7, f = z & 127;
+    int32_t o = limit((p + ((map[j] * (128 - f) + map[j + 1] * f) >> 7)) >> 1, 16, 65520);
+    unsigned y = dense_decode(m, (uint32_t)o);
+    int32_t T = y ? 65535 : 0, *cell = &map[j + (f > 63)];
+    *cell += (T - *cell) >> 6;
+    for (int i = 0; i < 6; i++) {
+        w[i] = limit(w[i] + ((2 * s[i] * ((T - p) >> 1) + 32768) >> 16), -32768, 32767);
+        *q[i] = (uint16_t)(*q[i] + ((T - *q[i]) >> r[t][i]));
+    }
+    return y;
+}
+typedef struct { unsigned v1, v2, v3, k1, k2; uint8_t S[256], S2[256]; } dense_past;
+static unsigned dense_length(dense *m, const dense_past *h, unsigned v, unsigned i)
+{
+    unsigned j = i < 15 ? i : 15, S = h->S[v];
+    uint16_t *q[6] = { &m->b0[v][i], &m->b1[h->k1][4 * (h->v2 == v) + (h->v3 == v)][i], &m->b2[v][S][i],
+                       &m->b3[v][h->v1][j], &m->b4[S][h->S2[v]][h->k1][i], &m->b5[h->v2][v][j] };
+    return dense_decision(m, 1, q, 1024 + 64 * S + i, 64 * S + i);
+}
+static uint32_t dense_row(const dense_past *h, uint32_t u) { return ((h->v1 << 13 | h->v2 << 5 | u) * 0x9E3779B1u) >> 16; }
+static err bwt_dense(const uint8_t *in, size_t size, uint8_t *l, uint32_t N, dense *m)
+{
+    static const uint32_t up_to[7] = { 1, 2, 4, 8, 16, 64, 1024 };
+    dense_past h;
+    memset(&h, 0, sizeof h);
+    dense_start(m, in, size);
+    for (uint32_t at = 0; at < N;) {
+        unsigned n = 1;
+        for (unsigned b = 0; b < 8; b++) {
+            uint32_t row = b < 4 ? dense_row(&h, 1) : dense_row(&h, n >> (b - 4)), g = b < 4 ? n : (1u << (b - 4)) + n % (1u << (b - 4));
+            uint16_t *q[6] = { &m->a0[n], &m->a1[n], &m->a2[h.v1][n], &m->a3[h.v2][n], &m->a4[row][g], &m->a5[h.k1][h.k2][n] };
+            n = 2 * n + dense_decision(m, 0, q, 8 * h.k1 + 64 * (h.v1 == h.v3) + b, n);
+        }
+        unsigned v = n - 256, u = 0;
+        while (dense_length(m, &h, v, u)) REQUIRE(++u < 24, CORRUPT);
+        uint32_t R = 1;
+        unsigned start = 24 + 4 * (u < 7 ? u : 7);
+        for (unsigned i = 0; i < u; i++)
+            R = 2 * R + (i == 0 ? dense_length(m, &h, v, start) : i == 1 ? dense_length(m, &h, v, start + 1 + R % 2) : dense_decode(m, 32768));
+        REQUIRE(R <= N - at && !m->bad, CORRUPT);
+        memset(l + at, (int)v, R);
+        at += R;
+        h.S2[v] = h.S[v];
+        h.k2 = h.k1;
+        h.k1 = 0;
+        while (h.k1 < 7 && R > up_to[h.k1]) h.k1++;
+        h.S[v] = (uint8_t)h.k1;
+        h.v3 = h.v2;
+        h.v2 = h.v1;
+        h.v1 = v;
+    }
+    REQUIRE(!m->bad && m->pos == m->n, CORRUPT);
+    return OK;
+}
+
+/* Rebuilds y from the end, and checks the rows, which a decoder may leave out. */
+static err bwt_invert(const uint8_t *l, uint32_t N, uint32_t prim, const uint8_t *rows, unsigned g, uint32_t *F, uint8_t *y)
+{
+    uint32_t C[256], sum = 1;
+    memset(C, 0, sizeof C);
+    for (uint32_t i = 0; i < N; i++) C[l[i]]++;
+    for (int c = 0; c < 256; c++) { uint32_t k = C[c]; C[c] = sum; sum += k; }
+    for (uint32_t p = 0; p <= N; p++) if (p != prim) F[p] = C[l[p - (p > prim)]]++;
+    uint32_t p = 0;
+    for (uint32_t i = N; i > 0; i--) {
+        REQUIRE(p != prim, CORRUPT);
+        y[i - 1] = l[p - (p > prim)];
+        p = F[p];
+        uint32_t k = (i - 1) >> g;
+        if (k && (i - 1) == k << g) REQUIRE(p == le32(rows + 4 * (k - 1)), CORRUPT);
+    }
+    REQUIRE(p == prim, CORRUPT);
+    return OK;
+}
+static err bwt_payload(input *in, uint32_t raw_len, bytes *out, uint8_t *l, uint32_t *F, run_space *t, dense *m)
+{
+    uint32_t N = raw_len & ~1u, stored, segments = (N + (1u << 20) - 1) >> 20;
+    unsigned g = 12;
+    input head, sizes;
+    while ((N - 1) >> g >= 512) g++;
+    stored = (N - 1) >> g;
+    REQUIRE(in->n >= 6 + 4 * (size_t)stored, CORRUPT);
+    TRY(get_span(in, 6 + 4 * (uint64_t)stored, &head));
+    uint32_t prim = le32(head.p);
+    REQUIRE(prim >= 1 && prim <= N, CORRUPT);
+    REQUIRE((raw_len & 1) || head.p[4] == 0, CORRUPT);
+    REQUIRE(head.p[5] <= 1, CORRUPT);
+    for (uint32_t i = 0; i < stored; i++) REQUIRE(le32(head.p + 6 + 4 * i) >= 1 && le32(head.p + 6 + 4 * i) <= N, CORRUPT);
+    if (head.p[5] == 0) {
+        REQUIRE(in->n - in->pos >= 4 * (size_t)segments, CORRUPT);
+        TRY(get_span(in, 4 * (uint64_t)segments, &sizes));
+        for (uint32_t i = 0; i < segments; i++) {
+            input part;
+            uint32_t from = i << 20, n = N - from < 1u << 20 ? N - from : 1u << 20;
+            REQUIRE(le32(sizes.p + 4 * i) <= in->n - in->pos, CORRUPT);
+            TRY(get_span(in, le32(sizes.p + 4 * i), &part));
+            TRY(bwt_segment(part.p, (uint32_t)part.n, l + from, n, t));
+        }
+        REQUIRE(in->pos == in->n, CORRUPT);
+    } else TRY(bwt_dense(in->p + in->pos, in->n - in->pos, l, N, m));
+    TRY(bwt_invert(l, N, prim, head.p + 6, g, F, out->p + out->n));
+    out->n += N;
+    if (raw_len & 1) out->p[out->n++] = head.p[4];
+    return OK;
+}
+static err decode_bwt(input *payload, uint32_t raw_len, bytes *out)
+{
+    REQUIRE(raw_len >= 4096, CORRUPT);
+    uint8_t *l = malloc(raw_len);
+    uint32_t *F = malloc(((size_t)raw_len + 1) * sizeof *F);
+    run_space *t = malloc(sizeof *t);
+    dense *m = calloc(1, sizeof *m);
+    err e = l && F && t && m ? bwt_payload(payload, raw_len, out, l, F, t, m) : NOMEM;
+    free(m);
+    free(t);
+    free(F);
+    free(l);
+    return e;
+}
+
 /* ---------- sections 1 and 2: frame and blocks ---------- */
 
 typedef struct {
@@ -1030,7 +1529,7 @@ static err decode_blocks(input *in, uint64_t max_output, bytes *out, cm **model)
         unsigned type = tag & 7;
         int reset = (tag >> 3) & 1;
         last = tag >> 7;
-        REQUIRE(type <= 3, UNSUPPORTED);
+        REQUIRE(type <= 5, UNSUPPORTED);
         REQUIRE(reset || !first, CORRUPT);
         REQUIRE((tag & 0x70) == 0, CORRUPT);
 
@@ -1064,12 +1563,14 @@ static err decode_blocks(input *in, uint64_t max_output, bytes *out, cm **model)
             memset(out->p + out->n, value, (size_t)raw_len);
             out->n += (size_t)raw_len;
             break;
-        default:                             /* 2 or 3 */
+        default:                             /* 2 to 5 */
             TRY(get_varint(in, &comp_len));
             REQUIRE(comp_len >= 1 && comp_len < raw_len, CORRUPT);
             TRY(get_span(in, comp_len, &payload));
             TRY(reserve(out, raw_len));
             if (type == 2) TRY(decode_lz(&payload, (uint32_t)raw_len, lo, out));
+            else if (type == 4) TRY(decode_lza(&payload, (uint32_t)raw_len, lo, out));
+            else if (type == 5) TRY(decode_bwt(&payload, (uint32_t)raw_len, out));
             else TRY(decode_cm(&payload, (uint32_t)raw_len, lo, out, model, &cm_earliest));
             break;
         }
@@ -1098,8 +1599,7 @@ static int self_check(void) { return ref_xxh64_ok() && cm_tables(); }
 
 /* ---------- command line ---------- */
 
-#ifndef AER_REF_NO_MAIN
-static err read_all(FILE *f, bytes *b)
+static err read_file(FILE *f, bytes *b)
 {
     size_t got;
     do {
@@ -1110,6 +1610,7 @@ static err read_all(FILE *f, bytes *b)
     return ferror(f) ? IOERR : OK;
 }
 
+#ifndef AER_REF_NO_MAIN
 static err run(int argc, char **argv, bytes *file, bytes *out)
 {
     const char *path = NULL;
@@ -1131,7 +1632,7 @@ static err run(int argc, char **argv, bytes *file, bytes *out)
 #endif
     FILE *f = path && strcmp(path, "-") != 0 ? fopen(path, "rb") : stdin;
     REQUIRE(f, IOERR);
-    err e = read_all(f, file);
+    err e = read_file(f, file);
     if (f != stdin) fclose(f);
     TRY(e);
 

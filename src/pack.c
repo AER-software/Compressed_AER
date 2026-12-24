@@ -106,13 +106,14 @@ static void lza_job(void *v, unsigned j, unsigned w) {
     p->size[j] = finish(p, o, T_LZA, at, raw, z);
 }
 
-static int bwt_region(packer *p, uint32_t at, uint32_t raw, int strong, int threads) {
+/* 0: done, 1: does not shrink, 2: no memory. */
+static uint8_t bwt_region(packer *p, uint32_t at, uint32_t raw, int strong, int threads) {
     uint8_t *o = p->stage + (size_t)(at / R) * (R + GAP);
     size_t z = aer_bwt_encode(p->a, threads, strong, p->x + at, raw, o + GAP, raw - 1);
-    if (!z) return 0;
+    if (!z || z == SIZE_MAX) return z ? 2 : 1;
     for (uint32_t j = at / R; j < (at + raw + R - 1) / R; j++) p->size[j] = 0;
     p->size[at / R] = finish(p, o, T_BWT, at, raw, z);
-    return 1;
+    return 0;
 }
 
 typedef struct { packer *p; uint8_t *use, *failed; int strong, threads; } region_ctx;
@@ -120,7 +121,7 @@ static void region_job(void *v, unsigned j, unsigned w) {
     region_ctx *c = v;
     uint32_t at = j * (uint32_t)PACK_REGION, n = c->p->n;
     (void)w;
-    if (c->use[j]) c->failed[j] = !bwt_region(c->p, at, n - at < PACK_REGION ? n - at : PACK_REGION, c->strong, c->threads);
+    if (c->use[j]) c->failed[j] = bwt_region(c->p, at, n - at < PACK_REGION ? n - at : PACK_REGION, c->strong, c->threads);
 }
 
 /* A sample of the region, coded both ways. */
@@ -129,14 +130,15 @@ static void sample_job(void *v, unsigned j, unsigned w) {
     sampler *s = v;
     (void)w;
     uint32_t at = j * (uint32_t)PACK_REGION, raw = s->n - at < PACK_REGION ? s->n - at : PACK_REGION, k = raw < SAMPLE ? raw : SAMPLE;
-    s->use[j] = 0;
-    if (raw < BWT_MIN_RAW) return;
+    s->use[j] = 2;                                      /* no memory */
+    if (raw < BWT_MIN_RAW) { s->use[j] = 0; return; }
     const uint8_t *x = s->x + at + (raw - k) / 2;
     uint8_t *o = aer_alloc(s->a, k);
-    size_t b = o ? aer_bwt_encode(s->a, 1, 0, x, k, o, k - 1) : 0;
+    size_t b = o ? aer_bwt_encode(s->a, 1, 0, x, k, o, k - 1) : SIZE_MAX;
     packer p = {.a = s->a, .threads = 1, .x = x, .n = k, .near = 2, .far = 1, .passes = 1};
     coder c = {0};
-    if (b && make_index(&p) && coder_new(&c, s->a)) {
+    if (!b) s->use[j] = 0;
+    else if (b != SIZE_MAX && make_index(&p) && coder_new(&c, s->a)) {
         lza_parse(c.parser, &p.z, 0, k, 2, 1, 1, &c.t);
         size_t z = lza_write(&c.t, 0, k, c.model, c.rec, o, k - 1);
         s->use[j] = !z || b < z - z / 32;
@@ -149,7 +151,7 @@ static void sample_job(void *v, unsigned j, unsigned w) {
 static pthread_once_t once = PTHREAD_ONCE_INIT;
 size_t aer_pack(const aer_allocator *a, int threads, int how, int first, int last, const uint8_t *x, uint32_t n, uint8_t **out) {
     uint32_t blocks = (n + R - 1) / R, regions = (n + PACK_REGION - 1) / PACK_REGION;
-    size_t r = 0;
+    size_t r = SIZE_MAX, at = 0;
     pthread_once(&once, lza_parse_init);
     threads = threads < 1 ? 1 : threads > PAR_MAX ? PAR_MAX : threads;
     packer p = {.a = a, .threads = threads, .fresh = first, .last = last, .x = x, .n = n};
@@ -165,14 +167,18 @@ size_t aer_pack(const aer_allocator *a, int threads, int how, int first, int las
     if (how == PACK_FAST) {
         sampler s = {a, x, n, regions, use};
         par_for(threads, regions, sample_job, &s);
+        for (uint32_t j = 0; j < regions; j++) if (use[j] > 1) goto done;
     }
     unsigned bwt = 0;
     for (uint32_t j = 0; j < regions; j++) bwt += use[j] |= how == PACK_BWT;
     if (bwt) {
         region_ctx c = {&p, use, failed, how == PACK_BWT, (int)(((unsigned)threads + bwt - 1) / bwt)};
         par_for(threads < (int)bwt ? threads : (int)bwt, regions, region_job, &c);
-        for (uint32_t j = 0; j < regions; j++) bwt -= failed[j];
-        if (bwt < regions && how == PACK_BWT) goto done;
+        for (uint32_t j = 0; j < regions; j++) {
+            if (failed[j] > 1) goto done;
+            bwt -= failed[j];
+        }
+        if (bwt < regions && how == PACK_BWT) { r = 0; goto done; }
     }
     lza = regions - bwt;
     if (lza) {
@@ -186,14 +192,15 @@ size_t aer_pack(const aer_allocator *a, int threads, int how, int first, int las
         if (!ok) goto done;
     }
     for (uint32_t j = 0; j < blocks; j++) {
-        memmove(p.stage + r, p.stage + (size_t)j * (R + GAP), p.size[j]);
-        r += p.size[j];
+        memmove(p.stage + at, p.stage + (size_t)j * (R + GAP), p.size[j]);
+        at += p.size[j];
     }
+    r = at;
 done:
     aer_dealloc(a, p.z.far);
     aer_dealloc(a, p.c);
     aer_dealloc(a, p.size);
-    if (r) *out = p.stage;
+    if (r && r != SIZE_MAX) *out = p.stage;
     else aer_dealloc(a, p.stage);
     return r;
 }

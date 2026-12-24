@@ -478,7 +478,8 @@ static size_t put_sum(const aer_enc *e, uint8_t *o) {
     for (int i = 0; i < 4; i++) o[i] = (uint8_t)(s >> (8 * i));
     return 4;
 }
-/* Codes x[0..n) as LZA or BWT blocks into a new buffer, checksum included if `last`. Returns the size; 0: no memory, or not possible that way. */
+/* Codes x[0..n) as LZA or BWT blocks into a new buffer, checksum included if `last`. Returns the size, 0 if it does not shrink that way,
+   SIZE_MAX if there is no memory. */
 static size_t enc_pack(const aer_enc *e, int how, int last, const uint8_t *x, size_t n, uint8_t **out) {
     const aer_allocator *a = &e->p.allocator;
     size_t z = 0;
@@ -487,7 +488,8 @@ static size_t enc_pack(const aer_enc *e, int how, int last, const uint8_t *x, si
         uint32_t k = (uint32_t)min_sz(n - at, PACK_MAX);
         uint8_t *part = NULL;
         size_t m = aer_pack(a, e->p.threads, how, !at, last && at + k == n, x + at, k, &part);
-        uint8_t *all = m ? aer_alloc(a, z + m + 4) : NULL;
+        int none = !m;
+        uint8_t *all = m && m != SIZE_MAX ? aer_alloc(a, z + m + 4) : NULL;
         if (all) {
             if (z) memcpy(all, *out, z);
             memcpy(all + z, part, m);
@@ -495,7 +497,7 @@ static size_t enc_pack(const aer_enc *e, int how, int last, const uint8_t *x, si
         aer_dealloc(a, part);
         aer_dealloc(a, *out);
         *out = all;
-        if (!all) return 0;
+        if (!all) return none ? 0 : SIZE_MAX;
         z += m;
     }
     return z + (last && e->p.checksum ? put_sum(e, *out + z) : 0);
@@ -505,7 +507,7 @@ static aer_status enc_chunk(aer_enc *e, int last) {
     if (!n) return enc_block(e, last);
     e->opos = 0;
     e->olen = enc_pack(e, PACK_FAST, last, e->h.p, n, &e->side);
-    if (!e->olen) return AER_E_NOMEM;
+    if (e->olen == SIZE_MAX) { e->olen = 0; return AER_E_NOMEM; }
     if (last) e->finishing = 2;
     e->fill = 0;
     return AER_OK;
@@ -545,7 +547,7 @@ static aer_status enc_whole(aer_enc *e, price *y, packed *out) {
         uint64_t before = e->spent;
         uint32_t i = (uint32_t)(e->h.start / e->block);
         aer_status st = enc_block(e, 1);
-        if (st) { aer_dealloc(&e->p.allocator, out->p); return st; }
+        if (st) { aer_dealloc(&e->p.allocator, out->p); out->p = NULL; return st; }
         if (y) y[i] = (price){.cm = e->olen, .cycles = e->spent - before, .i = i};
         memcpy(out->p + out->n, e->obuf, e->olen);
         out->n += e->olen;
@@ -565,11 +567,12 @@ static aer_status enc_choose(aer_enc *e) {
     if (st) goto done;
     uint64_t cycles = best.cycles;
     c.n = enc_pack(e, PACK_BWT, 1, x, n, &c.p);
+    if (c.n == SIZE_MAX) { st = AER_E_NOMEM; goto done; }
     c.cycles = 80 * (uint64_t)n + 750 * (uint64_t)c.n;
     keep_better(e, &best, priced(c, n));
     if (best.cost > best.n && e->block == LZA_MAX_RAW) {
         lza.n = enc_pack(e, PACK_LZA, 1, x, n, &lza.p);
-        if (!lza.n) goto done;
+        if (lza.n == SIZE_MAX) { st = AER_E_NOMEM; goto done; }
         size_t at = 0;
         for (size_t i = 0; i < blocks; i++) {
             aer_block_info b;
@@ -647,7 +650,8 @@ aer_status aer_enc_finish(aer_enc *e, void *out, size_t out_cap, size_t *produce
         *produced += drain(e, out ? (uint8_t *)out + *produced : NULL, out_cap - *produced);
         if (e->opos < e->olen) return AER_MORE;
         if (e->finishing == 2) return AER_OK;
-        int whole = !e->finishing && e->p.level == L_CM && !e->p.reset_blocks && e->total >= BWT_MIN_RAW && e->total == e->fill - e->h.start;
+        int whole = !e->finishing && e->p.level == L_CM && !e->p.reset_blocks && e->total >= BWT_MIN_RAW && e->total == e->fill - e->h.start &&
+                    e->h.window >= min_sz((size_t)e->total, PACK_MAX);   /* blocks and distances of aer_pack stay below that */
         e->finishing = 1;
         if ((e->err = whole ? enc_choose(e) : e->p.level == L_PACK ? enc_chunk(e, 1) : enc_block(e, 1)) != AER_OK) return e->err;
     }

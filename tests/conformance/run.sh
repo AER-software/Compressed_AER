@@ -93,6 +93,8 @@ round_trips() {
 }
 if [ "$aerc" != - ] && [ "$ref" != - ]; then
     "$tmp/mkvec" -g "$tmp/gen" || exit 2
+    cat "$here"/../../src/*.c "$here"/../../src/*/*.c > "$tmp/gen/text.raw"
+    head -c 900000 "$ref" > "$tmp/gen/program.raw"
     files=$(ls "$tmp"/gen/*.raw | wc -l)
     round_trips "$tmp/r1" &
     round_trips "$tmp/r2" -L 0 &
@@ -107,7 +109,10 @@ if [ "$aerc" != - ] && [ "$ref" != - ]; then
     round_trips "$tmp/r8" -L 11 -w 12 -b 4096 -r 3 &
     round_trips "$tmp/r9" -L 11 -w 12 -b 4096 -r 16 &
     wait
-    for d in "$tmp"/r[1-9]; do
+    round_trips "$tmp/r10" -L 12 &
+    round_trips "$tmp/r11" -L 12 -w 15 -T 1 &
+    wait
+    for d in "$tmp"/r[1-9] "$tmp"/r1[01]; do
         checks=$((checks + files))
         [ -e "$d/done" ] || fail "round trips in $d did not finish"
         while read -r line; do fail "$line"; done < "$d/log"

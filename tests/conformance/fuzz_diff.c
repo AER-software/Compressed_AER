@@ -1,0 +1,80 @@
+/* Differential fuzzing: the library and the reference decoder must agree on damaged frames. Usage: fuzz_diff ITERATIONS SEED FRAME...
+   Agreement: the same content, or both refuse. One exception, stated in FORMAT.md section 9: rows of a BWT block that do not fit may be found
+   by the reference only; without a checksum the library then delivers other content. */
+#define AER_REF_NO_MAIN
+#include "../../reference/aer_ref.c"
+#include "aer.h"
+
+enum { MAX_SEEDS = 64, MAX_OUTPUT = 1 << 21 };
+static struct { uint8_t *p; size_t n; } seeds[MAX_SEEDS];
+static uint64_t state;
+static uint32_t rnd(uint32_t below)
+{
+    state ^= state << 13;
+    state ^= state >> 7;
+    state ^= state << 17;
+    return (uint32_t)((state >> 32) * below >> 32);
+}
+static int has_bwt(const uint8_t *p, size_t n)
+{
+    aer_frame_info f;
+    aer_block_info b;
+    if (aer_read_frame_info(p, n, &f)) return 0;
+    for (size_t i = f.header_size; i < n && !aer_read_block_info(p + i, n - i, &b); i += b.header_size + b.payload_len) if (b.type == 5) return 1;
+    return 0;
+}
+int main(int argc, char **argv)
+{
+    uint64_t good = 0, refused = 0, rows = 0, iterations;
+    uint32_t nseeds = 0;
+    if (argc < 4 || !self_check()) return 2;
+    iterations = strtoull(argv[1], NULL, 10);
+    state = strtoull(argv[2], NULL, 10) * 0x9E3779B97F4A7C15u + 1;
+    for (int i = 3; i < argc && nseeds < MAX_SEEDS; i++) {
+        FILE *f = fopen(argv[i], "rb");
+        bytes b = { 0 };
+        if (!f || read_file(f, &b)) return 2;
+        fclose(f);
+        seeds[nseeds].p = b.p;
+        seeds[nseeds++].n = b.n;
+    }
+    uint8_t *w = malloc(MAX_OUTPUT);
+    if (!w) return 2;
+    for (uint64_t i = 0; i < iterations; i++) {
+        uint32_t s = rnd(nseeds);
+        size_t n = seeds[s].n, m = 0, used = 0;
+        uint8_t *p = malloc(n);
+        if (!p) return 2;
+        memcpy(p, seeds[s].p, n);
+        /* half of the damage goes to the first bytes, where headers and tables are; the checksum flag is cleared to look behind it */
+        for (uint32_t k = i % 16 ? 1 + rnd(3) : 0; k > 0; k--) p[8 + rnd(rnd(2) ? (uint32_t)n - 8 : 120)] ^= (uint8_t)(1u << rnd(8));
+        size_t h = 6;
+        p[4] &= 1;
+        if (p[4] & 1) while (h < n && p[h++] & 0x80) { }
+        p[h] = (uint8_t)ref_xxh64(p, h, 0);
+        aer_limits l;
+        aer_limits_init(&l);
+        l.max_output = MAX_OUTPUT;
+        l.threads = 1 + (int)(i % 3);
+        input in = { p, n, 0 };
+        bytes out = { 0 };
+        err e = decode_frame(&in, MAX_OUTPUT, &out);
+        aer_status st = aer_decode(w, MAX_OUTPUT, &m, p, n, &used, &l);
+        int same = e == OK ? !st && m == out.n && used == in.pos && !memcmp(w, out.p, m) : st != AER_OK;
+        if (!same && e == CORRUPT && !st && has_bwt(p, n)) { rows++; same = 1; }
+        if (!same) {
+            fprintf(stderr, "decoders disagree at iteration %llu, frame %u: reference %s, library %s\n", (unsigned long long)i, s, err_name[e], aer_strerror(st));
+            FILE *f = fopen("fuzz_diff.aer", "wb");
+            if (f) { fwrite(p, 1, n, f); fclose(f); }
+            return 1;
+        }
+        if (e == OK) good++; else refused++;
+        free(out.p);
+        free(p);
+    }
+    printf("fuzz_diff: %llu frames decoded alike, %llu refused by both, %llu with rows only the reference checks\n",
+           (unsigned long long)good, (unsigned long long)(refused - rows), (unsigned long long)rows);
+    for (uint32_t k = 0; k < nseeds; k++) free(seeds[k].p);
+    free(w);
+    return 0;
+}

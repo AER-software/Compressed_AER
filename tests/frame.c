@@ -69,18 +69,19 @@ static void stream_decode(size_t z, size_t n, unsigned chunk) {
 
 static void round_trips(void) {
     static const size_t sizes[] = {0, 1, 2, 3, 255, 1023, 1024, 1025, 4096, 65537, MAXN};
-    static const int levels[] = {0, 1, 5, 9, 10, 11};
+    static const int levels[] = {0, 1, 5, 9, 10, 11, 12};
     aer_limits l;
     aer_limits_init(&l);
     for (int kind = 0; kind < 5; kind++)
         for (size_t s = 0; s < sizeof sizes / sizeof *sizes; s++)
-            for (int v = 0; v < 6; v++)
+            for (int v = 0; v < 7; v++)
                 for (int shape = 0; shape < 4; shape++) {
                     size_t n = sizes[s], z, m, used;
                     aer_params p;
                     aer_params_init(&p);
                     fill(kind, n);
                     p.level = levels[v];
+                    p.threads = l.threads = shape;
                     if (shape == 1) { p.window_log = 10; p.checksum = 0; }
                     if (shape == 2) { p.window_log = 12; p.block_size = 1000; p.reset_blocks = 3; }
                     if (shape == 3) { p.window_log = 16; p.block_size = 65536; }
@@ -328,7 +329,7 @@ static void c_free(void *o, void *q) {
 /* aer_encoder_memory is an upper bound, also with text, noise and text again, which needs every helper object. */
 static void memory(void) {
     static const size_t len[] = {0, 1, 5000, 280000};
-    for (int level = 0; level <= 11; level++)
+    for (int level = 0; level <= 12; level++)
         for (int i = 0; i < 4; i++) {
             size_t z;
             aer_params p;
@@ -349,12 +350,14 @@ int main(void) {
     round_trips();
     failures(9, 1);
     failures(10, 11);
+    failures(12, 11);
     planner();
     raw_plan();
     restarts();
     raw_between();
     allocators(9);
     allocators(10);
+    allocators(12);
     printf("frame: %lu checks passed\n", checks);
     return 0;
 }
