@@ -20,6 +20,7 @@ size_t aer_pack_memory(uint32_t n, int threads);         /* at most, without *ou
 /* Decoder for runs of LZA blocks. */
 typedef struct { size_t at, len; uint32_t raw; int reset; } aer_lza_job;     /* payload in[at..at+len) */
 typedef struct aer_unpack aer_unpack;
+size_t aer_unpack_memory(int threads);                   /* what aer_unpack_new takes if it gets it */
 /* Uses fewer threads if `room` bytes do not suffice; *used gets the size. NULL: *used is 0 if room is short even for one. */
 aer_unpack *aer_unpack_new(const aer_allocator *a, int threads, size_t room, size_t *used);
 void aer_unpack_free(aer_unpack *u);

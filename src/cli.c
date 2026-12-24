@@ -131,8 +131,8 @@ done:
     return ferror(out) ? fail(name, "write error") : 0;
 }
 
-/* out == NULL verifies only. */
-static int do_unpack(FILE *in, FILE *out, const char *name, const aer_limits *l) {
+/* out == NULL verifies only. If `ask`, a memory limit that is too low is returned as such instead of failing. */
+static int do_unpack(FILE *in, FILE *out, const char *name, const aer_limits *l, int ask) {
     static uint8_t ibuf[IO], obuf[IO];
     aer_dec *d;
     aer_status s = aer_dec_new(&d, l);
@@ -157,19 +157,28 @@ static int do_unpack(FILE *in, FILE *out, const char *name, const aer_limits *l)
     if (s == AER_MORE) s = aer_dec_finish(d);
     aer_dec_free(d);
     if (ferror(in)) return fail(name, "read error");
+    if (ask && s == AER_E_MEMORY_LIMIT) return s;
     return s ? fail(name, aer_strerror(s)) : 0;
 }
 
+/* With the memory limit of unpack, so that a file is not called good which unpack then refuses; only with a warning if it needs more. */
 static int verify(FILE *out, const char *path) {
     aer_limits l;
     aer_limits_init(&l);
     l.max_output = UINT64_MAX;
-    l.max_memory = SIZE_MAX;
     l.threads = threads;
-    FILE *f = fflush(out) ? NULL : fopen(tmp_name, "rb");
-    if (!f) return fail(path, "cannot reopen for verification");
-    int rc = do_unpack(f, NULL, path, &l);
-    fclose(f);
+    int rc = AER_E_MEMORY_LIMIT;
+    if (fflush(out)) return fail(path, "write error");
+    for (int more = 0; more < 2 && rc == AER_E_MEMORY_LIMIT; more++) {
+        if (more) {
+            l.max_memory = SIZE_MAX;
+            fprintf(stderr, "aerc %s: %s: warning: unpack needs a higher memory limit for this file (-M)\n", cmd, path);
+        }
+        FILE *f = fopen(tmp_name, "rb");
+        if (!f) return fail(path, "cannot reopen for verification");
+        rc = do_unpack(f, NULL, path, &l, !more);
+        fclose(f);
+    }
     return rc;
 }
 
@@ -298,11 +307,11 @@ int main(int argc, char **argv) {
     int rc;
     if (list) rc = do_list(in, name);
     else if (bench) rc = do_bench(in, name, &p);
-    else if (test) rc = do_unpack(in, NULL, name, &l);
+    else if (test) rc = do_unpack(in, NULL, name, &l, 0);
     else {
         FILE *out = open_out(out_path, in);
         if (!out) return 1;
-        rc = pack ? do_pack(in, out, name, &p) : do_unpack(in, out, name, &l);
+        rc = pack ? do_pack(in, out, name, &p) : do_unpack(in, out, name, &l, 0);
         /* The original may be deleted next, so an archive is decoded once before it gets its name. */
         if (pack && !rc && out != stdout) rc = verify(out, out_path);
         if (!rc) rc = close_out(out, out_path);

@@ -240,6 +240,11 @@ enum { SEQ = (R / 2 + 1) * sizeof(lza_seq), LIT = R + 16, CLS = 3 * (R / 2 + 1),
 static size_t unpack_memory(unsigned workers, unsigned slots) {
     return sizeof(aer_unpack) + slots * (sizeof(slot) + (size_t)SLOT) + workers * (lza_model_size() + 64);
 }
+static unsigned worker_count(int threads) { return threads < 1 ? 1 : threads > 16 ? 16 : (unsigned)threads; }
+size_t aer_unpack_memory(int threads) {
+    unsigned w = worker_count(threads);
+    return unpack_memory(w, w > 1 ? w + 2 : 1);
+}
 void aer_unpack_free(aer_unpack *u) {
     if (!u) return;
     aer_allocator a = u->a;
@@ -251,7 +256,7 @@ void aer_unpack_free(aer_unpack *u) {
     aer_dealloc(&a, u);
 }
 aer_unpack *aer_unpack_new(const aer_allocator *a, int threads, size_t room, size_t *used) {
-    unsigned w = threads < 1 ? 1 : threads > 16 ? 16 : (unsigned)threads, s = w > 1 ? w + 2 : 1;
+    unsigned w = worker_count(threads), s = w > 1 ? w + 2 : 1;
     while (w > 1 && unpack_memory(w, s) > room) s = --w > 1 ? w + 2 : 1;
     *used = 0;
     if (unpack_memory(w, s) > room) return NULL;

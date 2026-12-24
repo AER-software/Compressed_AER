@@ -40,6 +40,43 @@ static unsigned types(size_t len) {             /* set of the block types in y *
     }
 }
 
+/* 48 MiB in LZA blocks, then a full BWT block, in a window of 64 MiB: the work space of the first must give way to that of the second. */
+static void mixed(void) {
+    enum { REGION = 1 << 24, M = 4 * REGION };
+    uint8_t *keep = x, *c = malloc(aer_compress_bound(M)), *o = malloc(M);
+    size_t len, m;
+    aer_params p;
+    aer_limits l;
+    x = malloc(M);
+    CHECK(x && c && o);
+    fill(0, REGION);
+    memcpy(x + 3 * REGION, x, REGION);
+    fill(2, 3 * REGION);
+    aer_params_init(&p);
+    p.level = 12;
+    p.threads = 5;
+    CHECK(!aer_encode(c, aer_compress_bound(M), &len, x, M, &p));
+    uint8_t *t = y;
+    y = c;
+    CHECK((types(len) & 0x30) == 0x30);
+    y = t;
+    aer_limits_init(&l);
+    int one = 1;
+    for (size_t limit = l.max_memory; one; limit -= limit / 5)
+        for (int n = 1; n <= 16; n += 5) {
+            l.max_memory = limit;
+            l.threads = n;
+            aer_status s = aer_decode(o, M, &m, c, len, NULL, &l);
+            CHECK(!s ? m == M && !memcmp(o, x, M) : s == AER_E_MEMORY_LIMIT);
+            if (n == 1) one = !s;
+            CHECK((s == AER_OK) == one);               /* more threads never need more than is there */
+            checks++;
+        }
+    CHECK(l.max_memory < (size_t)256 << 20);
+    free(o); free(c); free(x);
+    x = keep;
+}
+
 int main(void) {
     static const size_t len[] = {4095, 4096, 70001, 1048577, N};
     size_t cap = aer_compress_bound(N), a, b, m;
@@ -88,6 +125,7 @@ int main(void) {
                 for (size_t k = 0; k < a; k += a / 97 + 1) CHECK(aer_decode(w, n, &m, y, k, NULL, &l) == AER_E_TRUNCATED);
             }
     CHECK((seen & 0x38) == 0x38);
+    mixed();
     free(x); free(y); free(z); free(w);
     printf("parallel: %lu checks passed\n", checks);
     return 0;

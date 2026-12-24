@@ -4,6 +4,7 @@
 #define AER_REF_NO_MAIN
 #include "../../reference/aer_ref.c"
 #include "aer.h"
+#include "bwt/bwt.h"
 
 enum { MAX_SEEDS = 64, MAX_OUTPUT = 1 << 21 };
 static struct { uint8_t *p; size_t n; } seeds[MAX_SEEDS];
@@ -23,6 +24,31 @@ static int has_bwt(const uint8_t *p, size_t n)
     for (size_t i = f.header_size; i < n && !aer_read_block_info(p + i, n - i, &b); i += b.header_size + b.payload_len) if (b.type == 5) return 1;
     return 0;
 }
+/* The encoder uses the dense BWT stage only for large files, so make a small frame of one such block from the content of seed k. */
+static int add_dense(uint32_t k)
+{
+    aer_allocator a = { 0 };
+    aer_frame_info f;
+    aer_limits l;
+    size_t n, z;
+    aer_limits_init(&l);
+    uint8_t *x = malloc(MAX_OUTPUT), *t = malloc(MAX_OUTPUT), *o = malloc(MAX_OUTPUT + 64);
+    if (!x || !t || !o || aer_read_frame_info(seeds[k].p, seeds[k].n, &f) || aer_decode(x, MAX_OUTPUT, &n, seeds[k].p, seeds[k].n, NULL, &l)) return 0;
+    z = aer_bwt_encode(&a, 1, 1, x, (uint32_t)n, t, n - 1);
+    if (!z || z == SIZE_MAX) return 0;
+    size_t h = f.header_size;
+    memcpy(o, seeds[k].p, h);
+    o[h++] = 5 | 8 | 128;       /* BWT, RESET, LAST */
+    for (size_t v = n; ; v >>= 7) { o[h++] = (uint8_t)(v & 127) | (v > 127 ? 128 : 0); if (v < 128) break; }
+    for (size_t v = z; ; v >>= 7) { o[h++] = (uint8_t)(v & 127) | (v > 127 ? 128 : 0); if (v < 128) break; }
+    memcpy(o + h, t, z);
+    memcpy(o + h + z, seeds[k].p + seeds[k].n - 4, 4);
+    seeds[MAX_SEEDS - 1].p = o;
+    seeds[MAX_SEEDS - 1].n = h + z + 4;
+    free(x);
+    free(t);
+    return 1;
+}
 int main(int argc, char **argv)
 {
     uint64_t good = 0, refused = 0, rows = 0, iterations;
@@ -30,7 +56,7 @@ int main(int argc, char **argv)
     if (argc < 4 || !self_check()) return 2;
     iterations = strtoull(argv[1], NULL, 10);
     state = strtoull(argv[2], NULL, 10) * 0x9E3779B97F4A7C15u + 1;
-    for (int i = 3; i < argc && nseeds < MAX_SEEDS; i++) {
+    for (int i = 3; i < argc && nseeds < MAX_SEEDS - 1; i++) {
         FILE *f = fopen(argv[i], "rb");
         bytes b = { 0 };
         if (!f || read_file(f, &b)) return 2;
@@ -38,6 +64,10 @@ int main(int argc, char **argv)
         seeds[nseeds].p = b.p;
         seeds[nseeds++].n = b.n;
     }
+    uint32_t bwt = 0;
+    for (uint32_t k = 0; k < nseeds; k++) if (has_bwt(seeds[k].p, seeds[k].n)) bwt = k + 1;
+    if (!bwt || !add_dense(bwt - 1)) { fprintf(stderr, "no BWT frame among the seeds\n"); return 2; }
+    seeds[nseeds++] = seeds[MAX_SEEDS - 1];
     uint8_t *w = malloc(MAX_OUTPUT);
     if (!w) return 2;
     for (uint64_t i = 0; i < iterations; i++) {

@@ -751,6 +751,25 @@ static size_t dec_room(const aer_dec *d) {
     return used < d->lim.max_memory ? d->lim.max_memory - used : 0;
 }
 
+/* Work space is kept from block to block. If `need` bytes do not fit, gives back what the block at hand does not use: any of it may come again. */
+static size_t dec_make_room(aer_dec *d, size_t need, int bwt, int lza) {
+    if (need > dec_room(d) && !lza) {
+        aer_unpack_free(d->u);
+        d->u = NULL;
+        d->ucap = 0;
+    }
+    if (need > dec_room(d) && !bwt) {
+        aer_dealloc(&d->lim.allocator, d->bwt);
+        d->bwt = NULL;
+        d->bcap = 0;
+    }
+    if (need > dec_room(d) && !d->cm_live) {
+        aer_cm_free(d->cm);
+        d->cm = NULL;
+    }
+    return dec_room(d);
+}
+
 static aer_status dec_block_header(aer_dec *d) {
     aer_status st = aer_read_block_info(d->head, d->have, &d->b);
     if (st) return st;
@@ -766,7 +785,8 @@ static aer_status dec_block_header(aer_dec *d) {
         size_t want = b->type == T_LZA && need < BLOCK_LIMIT ? (size_t)(rest < BLOCK_LIMIT ? d->jlen + rest : BLOCK_LIMIT) : need;
         if (want < need) want = need;
         if (want - d->icap > dec_room(d) / 4) want = need;
-        if (want > dec_room(d) + (d->jlen ? 0 : d->icap)) return AER_E_MEMORY_LIMIT;
+        size_t old = d->jlen ? 0 : d->icap;
+        if (want > old && want - old > dec_make_room(d, want - old, 0, 0)) return AER_E_MEMORY_LIMIT;
         if (!d->jlen) {
             aer_dealloc(&d->lim.allocator, d->ibuf);
             d->ibuf = NULL;
@@ -803,7 +823,7 @@ static aer_status dec_cm_start(aer_dec *d) {
     else {
         aer_cm_free(d->cm);
         d->cm = NULL;
-        if (need > dec_room(d)) return AER_E_MEMORY_LIMIT;
+        if (need > dec_make_room(d, need, 0, 0)) return AER_E_MEMORY_LIMIT;
         d->cm = aer_cm_new(&d->lim.allocator, cfg);
         if (!d->cm) return AER_E_NOMEM;
         d->cfg = cfg;
@@ -816,7 +836,7 @@ static aer_status dec_cm_start(aer_dec *d) {
 static aer_status dec_batch(aer_dec *d) {
     hist *h = &d->h;
     if (!d->u) {
-        size_t room = dec_room(d);
+        size_t room = dec_make_room(d, aer_unpack_memory(d->lim.threads), 0, 1);
         d->u = aer_unpack_new(&d->lim.allocator, d->lim.threads, room, &d->ucap);
         if (!d->u) return d->ucap ? AER_E_NOMEM : AER_E_MEMORY_LIMIT;
     }
@@ -839,7 +859,8 @@ static aer_status dec_payload(aer_dec *d) {
     uint8_t *x = h->p + h->start;
     if (b->type == T_RUN) memset(x, d->head[0], b->raw_len);
     if (b->type == T_BWT) {
-        size_t room = dec_room(d) + d->bcap, need;
+        size_t need = aer_bwt_decode_memory(b->raw_len, d->lim.threads);
+        size_t room = need > d->bcap ? dec_make_room(d, need - d->bcap, 1, 0) + d->bcap : need;
         int threads = d->lim.threads;
         while ((need = aer_bwt_decode_memory(b->raw_len, threads)) > room) if (--threads < 1) return AER_E_MEMORY_LIMIT;
         if (need > d->bcap) {

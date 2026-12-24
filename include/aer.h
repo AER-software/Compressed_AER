@@ -33,8 +33,8 @@ typedef struct {
     int level;               /* 0 store, 1..9 LZ, 10 CM planned to the archive decode budget, 11 strongest CM,
                                 12 parallel: LZA and BWT blocks */
     unsigned window_log;     /* 10..30, 0 = chosen from level and content_size */
-    uint32_t block_size;     /* 0 = default; <= min(2^window_log, 2^24) */
-    uint32_t reset_blocks;   /* RESET every this many blocks, 0 = first block only; level >= 10: at least 65536 bytes */
+    uint32_t block_size;     /* 0 = default; <= min(2^window_log, 2^24); no effect at level 12 */
+    uint32_t reset_blocks;   /* RESET every this many blocks, 0 = first block only; level 10, 11: at least 65536 bytes; no effect at level 12 */
     int checksum;            /* nonzero = store the content checksum */
     uint64_t content_size;   /* UINT64_MAX = unknown */
     aer_allocator allocator;
