@@ -1,0 +1,3 @@
+aerc-1|1|{b}/aerc pack -L 1 -o {o} {i}|{b}/aerc unpack -o {o} {i}
+lz4-1|1|lz4 -T1 -1 -f -q {i} {o}|lz4 -d -f -q {i} {o}
+zstd-1|1|zstd --single-thread -1 -f -q {i} -o {o}|zstd -d -f -q {i} -o {o}

@@ -1,6 +1,6 @@
 # Decision memo, 2026-12-24
 
-**Work: see STATUS.md. Benchmark: TARGET MET on developer data** (verdict of the independent auditor, audit/FINAL.md). Artifact: tag `rc1`, format contract C-0.9.
+**Engineering: INCOMPLETE, see STATUS.md for the one requirement that was not met. Benchmark: TARGET MET on developer data** (verdict of the independent auditor, audit/FINAL.md). Artifact: tag `rc1`, format contract C-0.9.
 
 ## Result
 
@@ -21,12 +21,12 @@ Plots: bench/plots/.
 | class | choice |
 |---|---|
 | Archive (10 s decode per 100 MiB, 256 MiB), developer data | aerc level 10 |
-| Archive, small messages of 1 KiB to 1 MiB | aerc level 10 (small-val, -13.4% against tuned xz) |
+| Archive, small messages of 1 KiB to 1 MiB | aerc level 10 (small-val, -13.4% against tuned xz). Up to 4 KiB brotli 11 is smaller: 20,895 against 21,915 bytes |
 | **Archive, general files** | **kanzi level 7**. Level 10 is 2.9% smaller but takes 257% of the decode limit, so it does not qualify |
 | Archive that is restored often, or over a link faster than about 1.2 Mbit/s | xz, brotli 11 or zstd 19; level 10 decodes about 20 times slower than xz |
 | No CPU limit | aerc level 11 on this data; paq8px is smaller on dev-smoke (635,911 against 741,558 bytes), at about 100 s of CPU per MiB |
 | Pure LZ, fast decode | not aerc: level 9 is 5.0% larger than the tuned xz on the holdout |
-| Live streams | aerc level 1 meets its own targets (160 MiB/s in, 685 out, 4 MiB RAM); not compared with lz4 for latency |
+| Live streams | aerc level 1 meets its own targets (160 MiB/s in, 685 out, 4 MiB RAM). Where CPU counts more than size: zstd -1, 7.5% larger at under a third of the encode CPU, or lz4 (research/accounting/README.md) |
 
 ## Most important weaknesses
 

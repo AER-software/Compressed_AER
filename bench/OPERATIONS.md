@@ -10,7 +10,7 @@ starts much earlier, and mixing is about 30% cheaper. Repeated at normal priorit
 | hermes.jsonl (10 MB) | 10 / 11 | 0.17 / 0.32 | 1.23 / 2.21 | 1.11 / 2.01 |
 
 With the val totals of rc1 (5,656,368 bytes, 10.8 s; xz 7,163,948 bytes, 0.6 s) one serial restore is faster than with xz below about 1.2 Mbit/s. The conclusion stays:
-level 10 is for storage, not for restore speed. Random access and the other tables were not repeated.
+level 10 is for storage, not for restore speed. The random access table was repeated with rc1 on 2026-12-24 (`ONLY=access`); the other tables below were not.
 
 aerc revision 06261d9 (contract C-0.4 era; main has moved on). Data: val split, 16 files, 107,323,298 bytes. Run everything with
 `nice -n 20 taskpolicy -b bash bench/operations.sh`. Tool: `bench/ops.c`. Raw data: `bench/results/ops/`, `bench/results/raw/ops-val/`.
@@ -115,51 +115,51 @@ All full files round-tripped, and 20 random groups per aerc file were decoded al
 
 | file | codec | B KiB | groups | compressed | read 4K | decoded 4K | read 64K | decoded 64K |
 |---|---|--:|--:|--:|--:|--:|--:|--:|
-| caddy.tar | aerc-10 | 64 | 324 | 4191894 | 3.4 | 9.0 | 0.4 | 1.5 |
+| caddy.tar | aerc-10 | 64 | 324 | 4147558 | 3.3 | 9.0 | 0.4 | 1.5 |
 | caddy.tar | aerc-9 | 64 | 396 | 4636041 | 3.4 | 8.5 | 0.4 | 1.5 |
 | caddy.tar | xz-lc4-d64m | 64 | 324 | 4530256 | 3.6 | 9.0 | 0.4 | 1.5 |
 | caddy.tar | zstd-19 | 64 | 324 | 4601955 | 3.7 | 9.0 | 0.4 | 1.5 |
-| caddy.tar | aerc-10 | 256 | 81 | 3553133 | 10.9 | 32.9 | 0.8 | 3.0 |
+| caddy.tar | aerc-10 | 256 | 81 | 3472469 | 10.6 | 32.9 | 0.8 | 3.0 |
 | caddy.tar | aerc-9 | 256 | 305 | 4463567 | 5.3 | 15.0 | 0.5 | 1.9 |
 | caddy.tar | xz-lc4-d64m | 256 | 81 | 3984844 | 12.2 | 32.9 | 0.9 | 3.0 |
 | caddy.tar | zstd-19 | 256 | 81 | 4079595 | 12.5 | 32.9 | 1.0 | 3.0 |
-| caddy.tar | aerc-10 | 1024 | 21 | 3139309 | 37.8 | 129.1 | 2.5 | 8.9 |
+| caddy.tar | aerc-10 | 1024 | 21 | 3062153 | 36.9 | 129.1 | 2.4 | 8.9 |
 | caddy.tar | aerc-9 | 1024 | 312 | 4487724 | 5.1 | 14.6 | 0.5 | 1.8 |
 | caddy.tar | xz-lc4-d64m | 1024 | 21 | 3630764 | 43.7 | 129.1 | 2.9 | 8.9 |
 | caddy.tar | zstd-19 | 1024 | 21 | 3724658 | 44.8 | 129.1 | 3.0 | 8.9 |
-| caddy.tar | aerc-10 | 4096 | 6 | 2866040 | 137.1 | 508.5 | 8.7 | 32.8 |
+| caddy.tar | aerc-10 | 4096 | 6 | 2795503 | 133.7 | 508.5 | 8.5 | 32.8 |
 | caddy.tar | aerc-9 | 4096 | 306 | 4481218 | 5.2 | 14.9 | 0.5 | 1.8 |
 | caddy.tar | xz-lc4-d64m | 4096 | 6 | 3354232 | 160.5 | 508.5 | 10.2 | 32.8 |
 | caddy.tar | zstd-19 | 4096 | 6 | 3444517 | 164.8 | 508.5 | 10.4 | 32.8 |
-| hermes.jsonl | aerc-10 | 64 | 157 | 1772712 | 2.9 | 9.0 | 0.3 | 1.5 |
+| hermes.jsonl | aerc-10 | 64 | 157 | 1716197 | 2.8 | 9.0 | 0.3 | 1.5 |
 | hermes.jsonl | aerc-9 | 64 | 262 | 2052299 | 2.6 | 7.2 | 0.4 | 1.4 |
 | hermes.jsonl | xz-lc4-d64m | 64 | 157 | 1929532 | 3.2 | 9.0 | 0.4 | 1.5 |
 | hermes.jsonl | zstd-19 | 64 | 157 | 2014952 | 3.3 | 9.0 | 0.4 | 1.5 |
-| hermes.jsonl | aerc-10 | 256 | 40 | 1310682 | 8.2 | 33.1 | 0.6 | 3.0 |
+| hermes.jsonl | aerc-10 | 256 | 40 | 1264979 | 7.9 | 33.1 | 0.6 | 3.0 |
 | hermes.jsonl | aerc-9 | 256 | 215 | 1902691 | 3.4 | 11.1 | 0.4 | 1.6 |
 | hermes.jsonl | xz-lc4-d64m | 256 | 40 | 1494048 | 9.4 | 33.1 | 0.7 | 3.0 |
 | hermes.jsonl | zstd-19 | 256 | 40 | 1583826 | 9.9 | 33.1 | 0.8 | 3.0 |
-| hermes.jsonl | aerc-10 | 1024 | 10 | 882489 | 21.6 | 126.6 | 1.4 | 8.7 |
+| hermes.jsonl | aerc-10 | 1024 | 10 | 852294 | 20.9 | 126.6 | 1.4 | 8.7 |
 | hermes.jsonl | aerc-9 | 1024 | 219 | 1916824 | 3.4 | 11.2 | 0.4 | 1.6 |
 | hermes.jsonl | xz-lc4-d64m | 1024 | 10 | 1048624 | 25.7 | 126.6 | 1.7 | 8.7 |
 | hermes.jsonl | zstd-19 | 1024 | 10 | 1118628 | 27.4 | 126.6 | 1.8 | 8.7 |
-| hermes.jsonl | aerc-10 | 4096 | 3 | 634017 | 55.2 | 461.2 | 3.5 | 29.8 |
+| hermes.jsonl | aerc-10 | 4096 | 3 | 610083 | 53.2 | 461.2 | 3.4 | 29.8 |
 | hermes.jsonl | aerc-9 | 4096 | 213 | 1908034 | 3.5 | 11.5 | 0.4 | 1.6 |
 | hermes.jsonl | xz-lc4-d64m | 4096 | 3 | 797688 | 70.0 | 461.2 | 4.4 | 29.8 |
 | hermes.jsonl | zstd-19 | 4096 | 3 | 848247 | 74.4 | 461.2 | 4.7 | 29.8 |
-| hpc.log | aerc-10 | 64 | 123 | 250103 | 0.5 | 9.0 | 0.1 | 1.5 |
+| hpc.log | aerc-10 | 64 | 123 | 214598 | 0.5 | 9.0 | 0.1 | 1.5 |
 | hpc.log | aerc-9 | 64 | 141 | 419684 | 0.8 | 8.5 | 0.1 | 1.5 |
 | hpc.log | xz-lc4-d64m | 64 | 123 | 374980 | 0.8 | 9.0 | 0.1 | 1.5 |
 | hpc.log | zstd-19 | 64 | 123 | 415046 | 0.9 | 9.0 | 0.1 | 1.5 |
-| hpc.log | aerc-10 | 256 | 31 | 207592 | 1.7 | 32.6 | 0.1 | 3.0 |
+| hpc.log | aerc-10 | 256 | 31 | 181469 | 1.5 | 32.6 | 0.1 | 3.0 |
 | hpc.log | aerc-9 | 256 | 85 | 404211 | 2.2 | 23.2 | 0.2 | 2.4 |
 | hpc.log | xz-lc4-d64m | 256 | 31 | 340580 | 2.7 | 32.6 | 0.2 | 3.0 |
 | hpc.log | zstd-19 | 256 | 31 | 399171 | 3.2 | 32.6 | 0.2 | 3.0 |
-| hpc.log | aerc-10 | 1024 | 8 | 188348 | 5.9 | 125.5 | 0.4 | 8.8 |
+| hpc.log | aerc-10 | 1024 | 8 | 168926 | 5.3 | 125.5 | 0.3 | 8.8 |
 | hpc.log | aerc-9 | 1024 | 87 | 403734 | 2.4 | 25.1 | 0.2 | 2.5 |
 | hpc.log | xz-lc4-d64m | 1024 | 8 | 330084 | 10.3 | 125.5 | 0.7 | 8.8 |
 | hpc.log | zstd-19 | 1024 | 8 | 395103 | 12.3 | 125.5 | 0.8 | 8.8 |
-| hpc.log | aerc-10 | 4096 | 2 | 179123 | 22.1 | 488.1 | 1.4 | 31.3 |
+| hpc.log | aerc-10 | 4096 | 2 | 163059 | 20.1 | 488.1 | 1.3 | 31.3 |
 | hpc.log | aerc-9 | 4096 | 84 | 403055 | 2.4 | 25.1 | 0.2 | 2.5 |
 | hpc.log | xz-lc4-d64m | 4096 | 2 | 326468 | 40.2 | 488.1 | 2.5 | 31.3 |
 | hpc.log | zstd-19 | 4096 | 2 | 393790 | 48.4 | 488.1 | 3.1 | 31.3 |
@@ -168,6 +168,6 @@ All full files round-tripped, and 20 random groups per aerc file were decoded al
 - Level 9 splits blocks by content, so above 64 KiB its groups stay small (5x read, 15x decoded on caddy) whatever B is; it pays with a larger file.
 - Level 10 at 64 KiB groups is smaller than xz and zstd at the same size on all three files, but every decoded byte costs mixer time: the same
   amplification is roughly 33–125x more decode CPU than for the others (E-core val totals).
-- Small groups cost density: level 10 on hermes grows from 634,017 at 4 MiB to 1,772,712 at 64 KiB (2.8x).
+- Small groups cost density: level 10 on hermes grows from 610,083 at 4 MiB to 1,716,197 at 64 KiB (2.8x).
 
 **Not tested:** real networks, disks or cold caches; seek with an actual index; files other than these three for first byte and access.

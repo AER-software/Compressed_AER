@@ -4,6 +4,8 @@
    ops model < rows                 rows "name bytes decode_s": serial restore time at 1/10/100/1000 Mbit/s, pairwise break-even bandwidth
    ops index FILE.aer               one line "raw compressed" per independently decodable run of blocks
    ops slice FILE.aer RAWFILE N     decode N seeded random runs alone, as frames of their own, and compare with RAWFILE
+   ops memory LEVEL ROUNDS FILE   one shot in memory, without process start and I/O. Prints CSV: frame bytes, block payload bytes, median CPU s
+                                    to encode and to decode; compares the output
    ops access READ N < index        N seeded random reads of READ bytes: mean compressed bytes read and bytes decoded per byte wanted */
 #include "aer.h"
 #define XXH_INLINE_ALL
@@ -113,11 +115,27 @@ static int access_cost(double want, int n) {
     }
     printf("%zu,%.0f,%.0f,%.1f,%.1f\n", k, total, z, rd / n / want, dec / n / want); free(g); return 0;
 }
+static double cpu(void) { struct timespec t; clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &t); return (double)t.tv_sec + (double)t.tv_nsec / 1e9; }
+static int memory(int level, int rounds, const char *path) {
+    size_t n, z = 0, got = 0, used, pay = 0; uint8_t *x = slurp(path, &n), *f = malloc(aer_compress_bound(n)), *o = malloc(n + 1); double e[99], d[99];
+    aer_params p; aer_limits l; aer_frame_info fi; aer_block_info b; aer_params_init(&p); aer_limits_init(&l); p.level = level; p.content_size = n;
+    if (!f || !o || rounds < 1 || rounds > 99) die("memory");
+    for (int r = 0; r < rounds; r++) {
+        double t = cpu(); if (aer_encode(f, aer_compress_bound(n), &z, x, n, &p)) die("encode"); e[r] = cpu() - t;
+        t = cpu(); if (aer_decode(o, n, &got, f, z, &used, &l)) die("decode"); d[r] = cpu() - t;
+        if (got != n || used != z || memcmp(o, x, n)) die("mismatch");
+    }
+    if (aer_read_frame_info(f, z, &fi)) die("frame");
+    size_t at = fi.header_size; do { if (aer_read_block_info(f + at, z - at, &b)) die("block"); pay += b.payload_len; at += b.header_size + b.payload_len; } while (!b.last);
+    qsort(e, (size_t)rounds, sizeof *e, dcmp); qsort(d, (size_t)rounds, sizeof *d, dcmp);
+    printf("%zu,%zu,%zu,%.4f,%.4f\n", n, z, pay, e[rounds / 2], d[rounds / 2]); free(x); free(f); free(o); return 0;
+}
 int main(int ac, char **av) {
     if (ac > 4 && !strcmp(av[1], "first")) return first(atoi(av[2]), av[3], av + 4);
     if (ac == 2 && !strcmp(av[1], "model")) return model();
     if (ac == 3 && !strcmp(av[1], "index")) { size_t n, k; aer_frame_info fi; uint8_t *f = slurp(av[2], &n); Run *r = runs(f, n, &k, &fi); for (size_t i = 0; i < k; i++) printf("%zu %zu\n", r[i].raw, r[i].z); return 0; }
     if (ac == 5 && !strcmp(av[1], "slice")) return slice(av[2], av[3], atoi(av[4]));
+    if (ac == 5 && !strcmp(av[1], "memory")) return memory(atoi(av[2]), atoi(av[3]), av[4]);
     if (ac == 4 && !strcmp(av[1], "access")) return access_cost(atof(av[2]), atoi(av[3]));
     fputs("usage: see ops.c\n", stderr); return 2;
 }
