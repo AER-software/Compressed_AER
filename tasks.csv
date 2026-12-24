@@ -8,5 +8,5 @@ F,entropy and CM,t-1797952295-7,f-cm,ebcb009,B: corpus,verified,src/entropy rese
 G,structure,t-1797957309-8,g-struct,2375bdf,B: corpus,verified,research/structure,
 H,performance,t-1797976763-10,h-perf,821cce7,C and F: valid codec,verified,research/perf,
 I,audit,t-1797978263-11,i-audit,bae3d84,tag rc1,verified,audit/FINAL.md,
-I2,gate review,t-1798068767-13,i-audit,6d9043e,b60f5e1,verified,audit/GATES.md,
+I2,gate review (two passes),t-1798068767-13,i-audit,762b5a4,b928470,verified,audit/GATES.md,
 L,lead framing and CLI,t-1797952012-c3f5a8,main,6d9043e,all,verified,DECISION.md STATUS.md,
