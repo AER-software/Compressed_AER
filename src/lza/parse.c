@@ -102,9 +102,9 @@ static unsigned cls(uint32_t v) { return v < 12 ? v : v < 28 ? 12 : v < 284 ? 13
 static const uint16_t cls_extra[16] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 900, 1800, 3400, 5000};
 static const uint8_t len_ctx[16] = {0, 1, 2, 3, 4, 4, 4, 4, 5, 5, 5, 5, 6, 6, 6, 7};
 typedef struct {
-    uint32_t hi[260][16], lo[16][16][16], len[4][16][16], off[2][4][16], ml[8][16][16], top[31][16], low[31][16];
+    uint32_t hi[260][16], hi2[4][17][16], lo[4][17][16][16], len[4][16][16], off[2][4][16], ml[8][16][16], top[31][16], low[31][16];
 } counts;
-struct prices { uint16_t lit_hi[260][16], lit_lo[16][16][16], len[4][16][16], off[2][4][16], ml[8][16][16], top[31][16], low[31][16]; };
+struct prices { uint16_t lit_hi[4][260][16], lit_lo[4][17][16][16], len[4][16][16], off[2][4][16], ml[8][16][16], top[31][16], low[31][16]; };
 
 static uint16_t log_table[4097];        /* -log2(i / 4096) */
 void lza_parse_init(void) {             /* call once before any thread starts */
@@ -118,9 +118,22 @@ static void price16(uint16_t *p, const uint32_t *c, size_t groups, const uint32_
         for (int i = 0; i < 16; i++) p[i] = log_table[((uint64_t)c[i] * 16 + (prior ? (*prior)[i] : 8)) * 4096 / t];
     }
 }
+static void price_mean(uint16_t *p, const uint32_t *a, const uint32_t *b) {
+    uint64_t ta = 128, tb = 128;
+    for (int i = 0; i < 16; i++) ta += (uint64_t)a[i] * 16, tb += (uint64_t)b[i] * 16;
+    for (int i = 0; i < 16; i++) p[i] = log_table[(((uint64_t)a[i] * 16 + 8) * 65536 / ta + ((uint64_t)b[i] * 16 + 8) * 65536 / tb) / 32];
+}
 static void make_prices(struct prices *p, const counts *c) {
-    price16(p->lit_hi[0], c->hi[0], 260, NULL);
-    price16(p->lit_lo[0][0], c->lo[0][0], 256, NULL);
+    /* Literals: like the coder, the mean of a model that sees the previous byte and one that sees the position modulo 4. For the low half
+       both look at the high half of the previous byte only. */
+    for (int prev = 0; prev < 260; prev++)
+        for (int at = 0; at < 4; at++) price_mean(p->lit_hi[at][prev], c->hi[prev], c->hi2[at][prev < 256 ? prev >> 4 : 16]);
+    for (int q = 0; q < 17; q++)
+        for (int h = 0; h < 16; h++) {
+            uint32_t all[16];
+            for (int l = 0; l < 16; l++) all[l] = c->lo[0][q][h][l] + c->lo[1][q][h][l] + c->lo[2][q][h][l] + c->lo[3][q][h][l];
+            for (int at = 0; at < 4; at++) price_mean(p->lit_lo[at][q][h], all, c->lo[at][q][h]);
+        }
     price16(p->len[0][0], c->len[0][0], 64, NULL);
     price16(p->off[0][0], c->off[0][0], 8, NULL);
     price16(p->ml[0][0], c->ml[0][0], 128, NULL);
@@ -171,11 +184,11 @@ static inline uint32_t lit_price(const struct prices *p, const uint8_t *x, uint3
     if (sub && i >= d) c = (uint8_t)(c - x[i - d]);
     if (!a->ll) {
         prev = 256 + (unsigned)(a->pm > 5) + 2u * (unsigned)(a->pk > 2);
-        return p->lit_hi[prev][c >> 4] + (uint32_t)p->lit_lo[0][c >> 4][c & 15];
+        return p->lit_hi[i & 3][prev][c >> 4] + (uint32_t)p->lit_lo[i & 3][16][c >> 4][c & 15];
     }
     prev = x[i - 1];
     if (sub && i - 1 >= d) prev = (uint8_t)(prev - x[i - 1 - d]);
-    return p->lit_hi[prev][c >> 4] + (uint32_t)p->lit_lo[prev >> 4][c >> 4][c & 15];
+    return p->lit_hi[i & 3][prev][c >> 4] + (uint32_t)p->lit_lo[i & 3][prev >> 4][c >> 4][c & 15];
 }
 
 /* Counts of the parse in s, to price the next pass with. */
@@ -189,8 +202,10 @@ static void tally(counts *n, const uint8_t *x, uint32_t start, const lza_tokens 
         for (uint32_t j = 0; j < q.ll; j++, i++) {
             unsigned c = x[i];
             if (t->sub && i >= rep[0]) c = (uint8_t)(c - x[i - rep[0]]);
+            unsigned q = prev > 255 ? 16 : prev >> 4;
             n->hi[prev][c >> 4]++;
-            n->lo[prev > 255 ? 0 : prev >> 4][c >> 4][c & 15]++;
+            n->hi2[i & 3][q][c >> 4]++;
+            n->lo[i & 3][q][c >> 4][c & 15]++;
             prev = c;
         }
         if (k == t->nseq) break;
