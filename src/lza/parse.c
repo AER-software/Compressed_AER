@@ -10,30 +10,27 @@ static inline uint64_t rd64(const uint8_t *p) { uint64_t v; memcpy(&v, p, 8); re
 static inline uint32_t h4(const uint8_t *p, unsigned log) { return rd32(p) * 2654435761u >> (32 - log); }
 static inline uint32_t h7(const uint8_t *p, unsigned log) { return (uint32_t)((rd64(p) << 8) * UINT64_C(0x9E3779B97F4A7C15) >> (64 - log)); }
 
-/* ---- index: for every position the previous one with the same hash, NONE if there is none ---- */
+/* ---- far index: for every position the previous one with the same 7 bytes, NONE if there is none ---- */
 #define NONE UINT32_MAX
 void lza_index_range(lza_index *z, uint32_t from, uint32_t to, uint32_t *first, uint32_t *last) {
-    /* first and last: 2 << z->log entries each, for the 4-byte and the 7-byte hash */
-    size_t half = (size_t)1 << z->log;
-    memset(first, 255, 2 * half * sizeof *first);
-    memset(last, 255, 2 * half * sizeof *last);
+    /* first and last: 1 << z->log entries each */
+    size_t size = sizeof *first << z->log;
+    memset(first, 255, size);
+    memset(last, 255, size);
     uint32_t stop = z->n < 8 ? 0 : z->n - 8;
     if (to > stop) to = stop;
     for (uint32_t i = from; i < to; i++) {
-        uint32_t a = h4(z->x + i, z->log), b = h7(z->x + i, z->log) + (uint32_t)half;
-        z->near[i] = last[a];
-        z->far[i] = last[b];
-        if (last[a] == NONE) first[a] = i;
-        if (last[b] == NONE) first[b] = i;
-        last[a] = last[b] = i;
+        uint32_t h = h7(z->x + i, z->log), p = last[h];
+        z->far[i] = p;
+        if (p == NONE) first[h] = i;
+        last[h] = i;
     }
 }
-/* Joins ranges in order. head: 2 << log entries, all NONE before the first range. */
+/* Joins ranges in order. head: 1 << log entries, all NONE before the first range. */
 void lza_index_join(lza_index *z, uint32_t *head, const uint32_t *first, const uint32_t *last) {
-    size_t half = (size_t)1 << z->log;
-    for (size_t h = 0; h < 2 * half; h++)
+    for (size_t h = 0; h < (size_t)1 << z->log; h++)
         if (last[h] != NONE) {
-            (h < half ? z->near : z->far)[first[h]] = head[h];
+            z->far[first[h]] = head[h];
             head[h] = last[h];
         }
 }
@@ -52,35 +49,43 @@ static inline uint32_t match_len(const uint8_t *a, const uint8_t *b, const uint8
 
 typedef struct { uint32_t len, dist; } cand;
 
+/* Near search: chains over 4 bytes in the last NEAR bytes, private to a parser, so that they stay in its cache. */
+enum { NEAR = 1 << 19, NEAR_LOG = 16 };
+typedef struct { uint32_t head[1 << NEAR_LOG], prev[NEAR]; } near_index;
+static inline void near_add(near_index *q, const uint8_t *x, uint32_t i) {
+    uint32_t h = h4(x + i, NEAR_LOG);
+    q->prev[i % NEAR] = q->head[h];
+    q->head[h] = i;
+}
+
+static inline unsigned add_cand(cand *c, unsigned k, uint32_t len, uint32_t dist) {
+    if (k == CAND) memmove(c, c + 1, (CAND - 1) * sizeof *c), k--;
+    c[k] = (cand){len, dist};
+    return k + 1;
+}
 /* Candidates at i with growing length and distance. */
-static unsigned search(const lza_index *z, uint32_t i, uint32_t end, unsigned depth, cand *c) {
+static unsigned search(const lza_index *z, const near_index *q, uint32_t i, uint32_t end, unsigned near, unsigned far, cand *c) {
     const uint8_t *x = z->x, *e = x + end;
     if (i + 8 >= z->n || end - i < 4) return 0;
-    uint32_t best = 3, p = z->near[i];
+    uint32_t best = 3, p = q->head[h4(x + i, NEAR_LOG)];
     unsigned k = 0;
-    for (unsigned d = depth; d && p != NONE && i - p < REACH; d--, p = z->near[p]) {
-        __builtin_prefetch(&z->near[p]);
+    for (; near && p < i && i - p < NEAR; near--, p = q->prev[p % NEAR]) {
         if (x[p + best] != x[i + best] || rd32(x + p) != rd32(x + i)) continue;
         uint32_t l = match_len(x + i, x + p, e);
         if (l > best) {
-            best = l;
-            if (k == CAND) memmove(c, c + 1, (CAND - 1) * sizeof *c), k--;
-            c[k++] = (cand){l, i - p};
+            k = add_cand(c, k, best = l, i - p);
             if (l >= NICE || i + l >= end) return k;
         }
     }
-    /* The near chain ended at p or ran out of steps there; the far chain holds longer matches further back. */
-    uint32_t seen = p;
-    if (seen == NONE) return k;
+    uint32_t seen = p < i ? p : 0;                      /* everything after this one has been tried */
     p = z->far[i];
-    for (unsigned d = depth; d && p != NONE && i - p < REACH; d--, p = z->far[p]) {
-        __builtin_prefetch(&z->far[p]);
-        if (p > seen || x[p + best] != x[i + best] || rd32(x + p) != rd32(x + i)) continue;
+    for (; far && p != NONE && i - p < REACH; p = z->far[p]) {
+        if (p > seen && i - p < NEAR) continue;         /* in the cache, so free of charge */
+        far--;
+        if (x[p + best] != x[i + best] || rd32(x + p) != rd32(x + i)) continue;
         uint32_t l = match_len(x + i, x + p, e);
         if (l > best) {
-            best = l;
-            if (k == CAND) memmove(c, c + 1, (CAND - 1) * sizeof *c), k--;
-            c[k++] = (cand){l, i - p};
+            k = add_cand(c, k, best = l, i - p);
             if (l >= NICE || i + l >= end) break;
         }
     }
@@ -129,6 +134,7 @@ struct lza_parser {
     cand *c;                            /* cached candidates */
     uint32_t *at;                       /* raw + 1: first candidate of every position */
     size_t cap;
+    near_index q;
     counts cnt;
     struct prices pr;
 };
@@ -329,16 +335,23 @@ static double lit_bits(const uint8_t *lit, uint32_t n) {
     return b;
 }
 
-void lza_parse(struct lza_parser *p, const lza_index *z, uint32_t start, uint32_t raw, unsigned depth, unsigned passes, lza_tokens *t) {
-    uint32_t end = start + raw, k = 0;
+void lza_parse(struct lza_parser *p, const lza_index *z, uint32_t start, uint32_t raw, unsigned near, unsigned far, unsigned passes, lza_tokens *t) {
+    uint32_t end = start + raw, k = 0, last = z->n < 8 ? 0 : z->n - 8;
+    memset(p->q.head, 255, sizeof p->q.head);
+    for (uint32_t i = start > NEAR ? start - NEAR : 0; i < start && i < last; i++) near_add(&p->q, z->x, i);
     for (uint32_t i = 0; i < raw; i++) {
         p->at[i] = k;
-        if (k + CAND > p->cap) continue;
-        unsigned n = search(z, start + i, end, depth, p->c + k);
+        uint32_t at = start + i;
+        if (at + 16 < last) {
+            uint32_t f = z->far[at + 16];
+            if (f != NONE) __builtin_prefetch(z->x + f), __builtin_prefetch(&z->far[f]);
+        }
+        unsigned n = k + CAND > p->cap ? 0 : search(z, &p->q, at, end, near, far, p->c + k);
+        if (at < last) near_add(&p->q, z->x, at);
         k += n;
         if (n && p->c[k - 1].len >= NICE * 4) {         /* deep inside a long match its tail is enough */
             uint32_t l = p->c[k - 1].len, d = p->c[k - 1].dist;
-            for (uint32_t j = 1; j + NICE < l; j++) { p->at[++i] = k; if (j % 32 == 0 && k + CAND <= p->cap) p->c[k++] = (cand){l - j, d}; }
+            for (uint32_t j = 1; j + NICE < l; j++) { p->at[++i] = k; if (start + i < last) near_add(&p->q, z->x, start + i); if (j % 32 == 0 && k + CAND <= p->cap) p->c[k++] = (cand){l - j, d}; }
         }
     }
     p->at[raw] = k;
