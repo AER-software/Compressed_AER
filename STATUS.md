@@ -47,7 +47,6 @@ Run on a fresh clone from GitHub at revision 696d35d, 2026-12-24. Later commits 
 - **General files**: level 10 takes 257% of the decode limit there. The archive claim holds for developer data only.
 - G4: an LZ block type for concatenated input is bounded (about 1%), not tested.
 - The spectral test set of the CCSDS report is behind the same login as the vectors; CRISM cubes were used instead.
-- **No repository licence**: the owner has to choose one.
 - libaec, a public implementation of CCSDS 121, was not built or compared. It is third-party code and needs the same approval as OpenZL.
 - Restore time and time to first byte were not fully repeated on rc1 (bench/OPERATIONS.md). Level 1 was compared with lz4 and zstd by CPU time, not in a live stream.
 - **OpenZL is unmeasured**: its build was refused by the permission check. It is listed as excluded in references.csv. RAR is excluded for its licence.

@@ -1,12 +1,12 @@
 # Licence inventory
 
-**This project has no licence file yet.** The owner has to choose one; until then nobody else has permission to reuse the code.
+Copyright 2026 Alecsandru-Benedict Cîndea. The project is licensed under the Apache License 2.0; the full text is in LICENSE. Third-party code keeps its own licence, listed below.
 
 ## Shipped in the library, CLI and reference decoder
 
 | Component | Where | Licence |
 |---|---|---|
-| Project code | src/, include/, reference/, examples/ | owner's choice, none stated |
+| Project code | src/, include/, reference/, examples/ | Apache-2.0 |
 | xxHash (header only) | third_party/xxhash | BSD-2-Clause, text included; hash in third_party/xxhash/SHA256 |
 
 The reference decoder does not use xxHash; it has its own XXH64. No other third-party code is linked or copied. Ideas taken from public papers and

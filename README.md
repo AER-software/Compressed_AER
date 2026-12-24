@@ -47,7 +47,7 @@ Experimental: the format may still change, so do not keep the only copy of anyth
 | Rules and data | bench/PROTOCOL.md, manifests/, references.csv |
 | Experiments, kept and rejected | experiments.csv, research/ |
 | Independent audit | audit/ |
-| Licences | LICENCES.md |
+| Licences | LICENSE (Apache-2.0), LICENCES.md |
 
 ### Contents
 

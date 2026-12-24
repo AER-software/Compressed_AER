@@ -62,4 +62,3 @@ Then audit/README.md for the full evaluation. Corpora are rebuilt with bench/cor
 
 - Building OpenZL and lzbench (downloads and runs third-party code; refused by the permission check). OpenZL is therefore unmeasured. Script: bench/refs_extra.sh.
 - CCSDS test vectors need a login, so no conformance statement is possible.
-- A licence for this repository.
