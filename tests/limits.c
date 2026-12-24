@@ -27,7 +27,12 @@ static void *copy(void *to, const void *from, size_t n) { return n > 64 ? to : m
 #define aer_cm_decode(...) AER_OK
 #define aer_lz_decode(in, n, x, lo, at, end) ((void)(lo), (void)(end), AER_OK)
 #define aer_bwt_decode(...) AER_OK
-#define aer_unpack_run(...) AER_OK
+/* LZA blocks pass through a queue instead; the slots are never full, which only makes more blocks wait. */
+static aer_lza_job queue[64];
+static unsigned put_n, taken_n;
+#define aer_unpack_put(u, ...) ((void)(u), queue[put_n++ % 64] = *(__VA_ARGS__))
+#define aer_unpack_next(u) (&queue[taken_n % 64])
+#define aer_unpack_take(...) (taken_n++, AER_OK)
 #undef memcpy
 #undef memmove
 #define memcpy copy
@@ -68,6 +73,7 @@ static void make(void) {
 static aer_status decode(size_t limit, int threads, size_t piece) {
     aer_limits l;
     aer_dec *d;
+    put_n = taken_n = 0;
     aer_limits_init(&l);
     l.allocator = counted;
     l.max_memory = limit;

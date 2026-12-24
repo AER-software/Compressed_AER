@@ -216,123 +216,122 @@ size_t aer_pack_memory(uint32_t n, int threads) {
 }
 
 /* ---- decoder ---- */
-typedef struct { lza_tokens t; aer_status st; int ready; } slot;
+typedef struct { lza_tokens t; uint8_t *in; aer_lza_job b; aer_status st; int done; } slot;
+typedef struct { aer_unpack *u; pthread_t id; uint8_t *model; } reader;
 struct aer_unpack {
     aer_allocator a;
-    unsigned workers, slots;
+    unsigned workers, slots, up;        /* the caller is one of the workers; up: threads started */
+    unsigned taken, claimed, put;       /* blocks so far: taken <= claimed <= put <= taken + slots */
+    int stop;
     pthread_mutex_t lock;
-    pthread_cond_t moved;
+    pthread_cond_t more, done;
     slot *s;
-    uint8_t *model;                     /* one per worker */
-    /* the current call */
-    const aer_lza_job *jobs;
-    unsigned k, copied;
-    int copying;
-    const uint8_t *in;
-    uint8_t *base;
-    size_t origin, window, start;
-    uint64_t content;
-    uint32_t *off;                      /* of job j from start, 16 entries */
-    aer_status st;
+    uint8_t *model;                     /* of the caller */
+    reader r[PAR_MAX];
 };
-enum { SEQ = (R / 2 + 1) * sizeof(lza_seq), LIT = R + 16, CLS = 3 * (R / 2 + 1), SLOT = SEQ + 2 * LIT + CLS + 64 };
+enum { SEQ = (R / 2 + 1) * sizeof(lza_seq), LIT = R + 16, CLS = 3 * (R / 2 + 1), SLOT = SEQ + 2 * LIT + CLS + R };
+_Static_assert(PAR_MAX >= 16, "worker_count");
 
 static size_t unpack_memory(unsigned workers, unsigned slots) {
     return sizeof(aer_unpack) + slots * (sizeof(slot) + (size_t)SLOT) + workers * (lza_model_size() + 64);
 }
 static unsigned worker_count(int threads) { return threads < 1 ? 1 : threads > 16 ? 16 : (unsigned)threads; }
+static unsigned slot_count(unsigned workers) { return workers > 1 ? workers + 2 : 1; }
 size_t aer_unpack_memory(int threads) {
     unsigned w = worker_count(threads);
-    return unpack_memory(w, w > 1 ? w + 2 : 1);
+    return unpack_memory(w, slot_count(w));
 }
 void aer_unpack_free(aer_unpack *u) {
     if (!u) return;
     aer_allocator a = u->a;
+    pthread_mutex_lock(&u->lock);
+    u->stop = 1;
+    pthread_cond_broadcast(&u->more);
+    pthread_mutex_unlock(&u->lock);
+    for (unsigned i = 0; i < u->up; i++) pthread_join(u->r[i].id, NULL);
     if (u->s) for (unsigned i = 0; i < u->slots; i++) aer_dealloc(&a, u->s[i].t.seq);
     aer_dealloc(&a, u->s);
     aer_dealloc(&a, u->model);
-    pthread_cond_destroy(&u->moved);
+    pthread_cond_destroy(&u->more);
+    pthread_cond_destroy(&u->done);
     pthread_mutex_destroy(&u->lock);
     aer_dealloc(&a, u);
 }
 aer_unpack *aer_unpack_new(const aer_allocator *a, int threads, size_t room, size_t *used) {
-    unsigned w = worker_count(threads), s = w > 1 ? w + 2 : 1;
-    while (w > 1 && unpack_memory(w, s) > room) s = --w > 1 ? w + 2 : 1;
+    unsigned w = worker_count(threads);
+    while (w > 1 && unpack_memory(w, slot_count(w)) > room) w--;
     *used = 0;
-    if (unpack_memory(w, s) > room) return NULL;
-    *used = unpack_memory(w, s);
+    if (unpack_memory(w, slot_count(w)) > room) return NULL;
+    *used = unpack_memory(w, slot_count(w));
     aer_unpack *u = aer_alloc(a, sizeof *u);
     if (!u) return NULL;
     memset(u, 0, sizeof *u);
     u->a = *a;
     u->workers = w;
-    u->slots = s;
+    u->slots = slot_count(w);
     pthread_mutex_init(&u->lock, NULL);
-    pthread_cond_init(&u->moved, NULL);
-    u->model = aer_alloc(a, w * ((lza_model_size() + 63) & ~(size_t)63));
-    u->s = aer_alloc(a, s * sizeof *u->s);
-    if (u->s) memset(u->s, 0, s * sizeof *u->s);
+    pthread_cond_init(&u->more, NULL);
+    pthread_cond_init(&u->done, NULL);
+    size_t model = (lza_model_size() + 63) & ~(size_t)63;
+    u->model = aer_alloc(a, w * model);
+    u->s = aer_alloc(a, u->slots * sizeof *u->s);
+    if (u->s) memset(u->s, 0, u->slots * sizeof *u->s);
     int ok = u->model && u->s;
-    for (unsigned i = 0; i < s && ok; i++) {
+    for (unsigned i = 0; ok && i + 1 < w; i++) u->r[i] = (reader){.u = u, .model = u->model + (i + 1) * model};
+    for (unsigned i = 0; i < u->slots && ok; i++) {
         uint8_t *m = aer_alloc(a, SLOT);
         if (!m) ok = 0;
-        else u->s[i].t = (lza_tokens){.seq = (lza_seq *)(void *)m, .lit = m + SEQ, .info = m + SEQ + LIT, .cls = m + SEQ + 2 * LIT};
+        else u->s[i].t = (lza_tokens){.seq = (lza_seq *)(void *)m, .lit = m + SEQ, .info = m + SEQ + LIT, .cls = m + SEQ + 2 * LIT}, u->s[i].in = m + SEQ + 2 * LIT + CLS;
     }
     if (ok) return u;
     aer_unpack_free(u);
     return NULL;
 }
 
-static aer_status copy_block(aer_unpack *u, unsigned j) {
-    const aer_lza_job *b = &u->jobs[j];
-    const slot *s = &u->s[j % u->slots];
-    size_t start = u->start + u->off[j];
-    if (b->reset) u->origin = start;
-    if (s->st) return s->st;
-    size_t lo = start > u->window ? start - u->window : 0;
-    return lza_copy(&s->t, u->base, (uint32_t)(lo > u->origin ? lo : u->origin), (uint32_t)start, b->raw);
-}
-/* Reads the tokens of block j. Whoever finds the next block to copy ready copies it, so that copying never waits for a thread of its own. */
-static void read_job(void *v, unsigned j, unsigned w) {
-    aer_unpack *u = v;
-    const aer_lza_job *b = &u->jobs[j];
-    slot *s = &u->s[j % u->slots];
-    pthread_mutex_lock(&u->lock);
-    while (j >= u->copied + u->slots) pthread_cond_wait(&u->moved, &u->lock);
-    int skip = u->st != AER_OK;
+/* Reads the tokens of the first block nobody has claimed. Called and left with the lock held. */
+static void read_next(aer_unpack *u, uint8_t *model) {
+    slot *s = &u->s[u->claimed++ % u->slots];
     pthread_mutex_unlock(&u->lock);
-    s->st = skip ? AER_OK : lza_read(&s->t, (uint32_t)(u->content + u->off[j]), b->raw, u->model + w * ((lza_model_size() + 63) & ~(size_t)63), u->in + b->at, b->len);
+    aer_status st = lza_read(&s->t, (uint32_t)s->b.at, s->b.raw, model, s->in, s->b.len);
     pthread_mutex_lock(&u->lock);
-    s->ready = 1;
-    while (!u->copying && u->copied < u->k && u->s[u->copied % u->slots].ready) {
-        unsigned c = u->copied;
-        aer_status st = u->st;
-        u->copying = 1;
-        pthread_mutex_unlock(&u->lock);
-        if (!st) st = copy_block(u, c);
-        pthread_mutex_lock(&u->lock);
-        u->st = st;
-        u->s[c % u->slots].ready = 0;
-        u->copying = 0;
-        u->copied++;
-        pthread_cond_broadcast(&u->moved);
-    }
-    pthread_mutex_unlock(&u->lock);
+    s->st = st;
+    s->done = 1;
+    pthread_cond_signal(&u->done);
 }
-aer_status aer_unpack_run(aer_unpack *u, const aer_lza_job *jobs, unsigned k, const uint8_t *in, uint8_t *base, size_t origin, size_t window, size_t start, uint64_t content) {
-    uint32_t off[64], sum = 0;
-    for (unsigned j = 0; j < k; j++) { off[j] = sum; sum += jobs[j].raw; }
-    u->jobs = jobs;
-    u->k = k;
-    u->copied = 0;
-    u->in = in;
-    u->base = base;
-    u->origin = origin;
-    u->window = window;
-    u->start = start;
-    u->content = content;
-    u->off = off;
-    u->st = AER_OK;
-    par_for((int)u->workers, k, read_job, u);
-    return u->st;
+static void *reader_run(void *v) {
+    reader *r = v;
+    aer_unpack *u = r->u;
+    pthread_mutex_lock(&u->lock);
+    while (!u->stop)
+        if (u->claimed != u->put) read_next(u, r->model);
+        else pthread_cond_wait(&u->more, &u->lock);
+    pthread_mutex_unlock(&u->lock);
+    return NULL;
+}
+uint8_t *aer_unpack_slot(aer_unpack *u) { return u->put - u->taken < u->slots ? u->s[u->put % u->slots].in : NULL; }
+void aer_unpack_put(aer_unpack *u, const aer_lza_job *b) {
+    slot *s = &u->s[u->put % u->slots];
+    s->b = *b;
+    s->done = 0;
+    pthread_mutex_lock(&u->lock);
+    u->put++;
+    pthread_cond_signal(&u->more);
+    pthread_mutex_unlock(&u->lock);
+    /* A block alone is left to the caller. Without threads the caller reads them all. */
+    if (u->up + 1 < u->workers && u->up + 1 < u->put - u->taken && !pthread_create(&u->r[u->up].id, NULL, reader_run, &u->r[u->up])) u->up++;
+}
+const aer_lza_job *aer_unpack_next(const aer_unpack *u) { return &u->s[u->taken % u->slots].b; }
+aer_status aer_unpack_take(aer_unpack *u, uint8_t *base, size_t origin, size_t window, size_t start) {
+    slot *s = &u->s[u->taken % u->slots];
+    pthread_mutex_lock(&u->lock);
+    while (!s->done)
+        if (u->claimed != u->put) read_next(u, u->model);
+        else pthread_cond_wait(&u->done, &u->lock);
+    pthread_mutex_unlock(&u->lock);
+    size_t lo = start > window ? start - window : 0;
+    if (s->b.reset) lo = start;
+    else if (origin > lo) lo = origin;
+    aer_status st = s->st ? s->st : lza_copy(&s->t, base, (uint32_t)lo, (uint32_t)start, s->b.raw);
+    u->taken++;                         /* only the caller reads and writes it */
+    return st;
 }

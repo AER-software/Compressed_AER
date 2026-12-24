@@ -674,7 +674,7 @@ aer_status aer_encode(void *dst, size_t dst_cap, size_t *dst_len, const void *sr
 }
 
 /* ---- decoder ---- */
-enum { S_FRAME, S_BLOCK, S_PAYLOAD, S_FLUSH, S_SUM, S_DONE, BATCH = BLOCK_LIMIT / LZA_MAX_RAW };
+enum { S_FRAME, S_BLOCK, S_PAYLOAD, S_FLUSH, S_SUM, S_DONE };
 struct aer_dec {
     aer_limits lim;
     int state;
@@ -696,9 +696,7 @@ struct aer_dec {
     size_t ucap;             /* its memory */
     uint8_t *bwt;            /* work space of BWT blocks */
     size_t bcap;
-    aer_lza_job job[BATCH];  /* LZA blocks received and not yet decoded: they decode side by side */
-    unsigned jobs;
-    size_t jraw, jlen;       /* their content and payloads */
+    size_t ahead;            /* content of the LZA blocks received and not yet rebuilt */
     uint64_t total;
     XXH64_state_t sum;
 };
@@ -770,36 +768,36 @@ static size_t dec_make_room(aer_dec *d, size_t need, int bwt, int lza) {
     return dec_room(d);
 }
 
+static void dec_reserve(aer_dec *d, size_t raw) {
+    size_t moved = hist_reserve(&d->h, raw, d->h.start);
+    if (d->cm) aer_cm_slide(d->cm, (uint32_t)moved);
+}
+
 static aer_status dec_block_header(aer_dec *d) {
     aer_status st = aer_read_block_info(d->head, d->have, &d->b);
     if (st) return st;
     const aer_block_info *b = &d->b;
-    if (b->raw_len > d->h.window || (!d->total && !d->jobs && !b->reset)) return AER_E_CORRUPT;
-    uint64_t size = d->info.content_size, sum = d->total + d->jraw + b->raw_len;
+    if (b->raw_len > d->h.window || (!d->total && !d->ahead && !b->reset)) return AER_E_CORRUPT;
+    uint64_t size = d->info.content_size, sum = d->total + d->ahead + b->raw_len;
     if (size != UNKNOWN && (sum > size || (b->last && sum != size))) return AER_E_CORRUPT;
     if (sum > d->lim.max_output) return AER_E_OUTPUT_LIMIT;
-    size_t need = d->jlen + b->payload_len;
-    if (b->type >= T_LZ && need > d->icap) {
-        /* Exactly what is needed: its size must not depend on the free memory, which depends on the threads. */
-        size_t old = d->jlen ? 0 : d->icap;
-        if (need > old && need - old > dec_make_room(d, need - old, 0, 0)) return AER_E_MEMORY_LIMIT;
-        if (!d->jlen) {
-            aer_dealloc(&d->lim.allocator, d->ibuf);
-            d->ibuf = NULL;
-            d->icap = 0;
+    if (b->type == T_LZA) {
+        if (!d->u) {
+            size_t room = dec_make_room(d, aer_unpack_memory(d->lim.threads), 0, 1);
+            d->u = aer_unpack_new(&d->lim.allocator, d->lim.threads, room, &d->ucap);
+            if (!d->u) return d->ucap ? AER_E_NOMEM : AER_E_MEMORY_LIMIT;
         }
-        uint8_t *q = aer_alloc(&d->lim.allocator, need);
-        if (!q) return AER_E_NOMEM;
-        if (d->jlen) memcpy(q, d->ibuf, d->jlen);
-        aer_dealloc(&d->lim.allocator, d->ibuf);
-        d->ibuf = q;
-        d->icap = need;
-    }
-    if (!d->jobs) {                                     /* a batch must not move while it is collected */
-        size_t room = b->type != T_LZA ? b->raw_len : min_sz(d->h.window, BLOCK_LIMIT);
-        if (size != UNKNOWN && room > size - d->total) room = (size_t)(size - d->total);
-        size_t moved = hist_reserve(&d->h, room, d->h.start);
-        if (d->cm) aer_cm_slide(d->cm, (uint32_t)moved);
+    } else {
+        if (b->type >= T_LZ && b->payload_len > d->icap) {
+            /* Exactly what is needed: its size must not depend on the free memory, which depends on the threads. */
+            if (b->payload_len - d->icap > dec_make_room(d, b->payload_len - d->icap, 0, 0)) return AER_E_MEMORY_LIMIT;
+            aer_dealloc(&d->lim.allocator, d->ibuf);
+            d->icap = 0;
+            d->ibuf = aer_alloc(&d->lim.allocator, b->payload_len);
+            if (!d->ibuf) return AER_E_NOMEM;
+            d->icap = b->payload_len;
+        }
+        dec_reserve(d, b->raw_len);
     }
     if (b->reset) {
         if (b->type != T_LZA) d->h.origin = d->h.start;
@@ -807,6 +805,14 @@ static aer_status dec_block_header(aer_dec *d) {
     }
     d->got = 0;
     return AER_OK;
+}
+
+/* Counts n new bytes at the end of the history; they are delivered next. */
+static void dec_done(aer_dec *d, size_t n) {
+    if (n) XXH64_update(&d->sum, d->h.p + d->h.start, n);
+    d->total += n;
+    d->out = d->h.start;
+    d->h.start += n;
 }
 
 /* The first CM block after a RESET decides the configuration and starts from the initial state. */
@@ -828,24 +834,16 @@ static aer_status dec_cm_start(aer_dec *d) {
     return AER_OK;
 }
 
-/* Decodes the collected LZA blocks. */
-static aer_status dec_batch(aer_dec *d) {
+/* Rebuilds the oldest LZA block. */
+static aer_status dec_take(aer_dec *d) {
     hist *h = &d->h;
-    if (!d->u) {
-        size_t room = dec_make_room(d, aer_unpack_memory(d->lim.threads), 0, 1);
-        d->u = aer_unpack_new(&d->lim.allocator, d->lim.threads, room, &d->ucap);
-        if (!d->u) return d->ucap ? AER_E_NOMEM : AER_E_MEMORY_LIMIT;
-    }
-    aer_status st = aer_unpack_run(d->u, d->job, d->jobs, d->ibuf, h->p, h->origin, h->window, h->start, d->total);
+    aer_lza_job b = *aer_unpack_next(d->u);
+    dec_reserve(d, b.raw);
+    aer_status st = aer_unpack_take(d->u, h->p, h->origin, h->window, h->start);
     if (st) return st;
-    size_t at = h->start;
-    for (unsigned j = 0; j < d->jobs; at += d->job[j++].raw) if (d->job[j].reset) h->origin = at;
-    XXH64_update(&d->sum, h->p + h->start, d->jraw);
-    d->total += d->jraw;
-    d->out = h->start;
-    h->start += d->jraw;
-    d->jobs = 0;
-    d->jraw = d->jlen = 0;
+    if (b.reset) h->origin = h->start;
+    d->ahead -= b.raw;
+    dec_done(d, b.raw);
     return AER_OK;
 }
 
@@ -875,10 +873,7 @@ static aer_status dec_payload(aer_dec *d) {
                                       : aer_cm_decode(d->cm, d->ibuf, b->payload_len, h->p, lo, start, end);
         if (st) return st;
     }
-    if (b->raw_len) XXH64_update(&d->sum, x, b->raw_len);
-    d->total += b->raw_len;
-    d->out = h->start;
-    h->start += b->raw_len;
+    dec_done(d, b->raw_len);
     return AER_OK;
 }
 
@@ -891,9 +886,9 @@ aer_status aer_dec_update(aer_dec *d, const void *in, size_t in_len, size_t *con
         switch (d->state) {
         case S_FRAME:
         case S_BLOCK:
-            /* A batch ends with the input at hand, before any other block, and when it is full. */
-            if (d->jobs && !d->have && (ip == in_len || (src[ip] & 7) != T_LZA || d->jraw + LZA_MAX_RAW > min_sz(d->h.window, BLOCK_LIMIT) || d->jobs == BATCH || d->b.last)) {
-                st = dec_batch(d);
+            /* LZA blocks wait until the ring is full, the input at hand ends, or another block follows. */
+            if (d->ahead && !d->have && (d->b.last || ip == in_len || (src[ip] & 7) != T_LZA || !aer_unpack_slot(d->u))) {
+                st = dec_take(d);
                 d->state = S_FLUSH;
                 break;
             }
@@ -906,16 +901,15 @@ aer_status aer_dec_update(aer_dec *d, const void *in, size_t in_len, size_t *con
             d->state = d->state == S_FRAME ? S_BLOCK : S_PAYLOAD;
             break;
         case S_PAYLOAD: {
-            uint8_t *to = d->b.type == T_RAW ? d->h.p + d->h.start : d->b.type == T_RUN ? d->head : d->ibuf + d->jlen;
+            uint8_t *to = d->b.type == T_RAW ? d->h.p + d->h.start : d->b.type == T_RUN ? d->head : d->b.type == T_LZA ? aer_unpack_slot(d->u) : d->ibuf;
             size_t n = min_sz(d->b.payload_len - d->got, in_len - ip);
             if (n) memcpy(to + d->got, src + ip, n);
             d->got += n;
             ip += n;
             if (d->got < d->b.payload_len) { st = AER_MORE; break; }
             if (d->b.type == T_LZA) {
-                d->job[d->jobs++] = (aer_lza_job){d->jlen, d->b.payload_len, d->b.raw_len, d->b.reset};
-                d->jlen += d->b.payload_len;
-                d->jraw += d->b.raw_len;
+                aer_unpack_put(d->u, &(aer_lza_job){(size_t)d->total + d->ahead, d->b.payload_len, d->b.raw_len, d->b.reset});
+                d->ahead += d->b.raw_len;
                 d->state = S_BLOCK;
                 break;
             }
@@ -929,7 +923,7 @@ aer_status aer_dec_update(aer_dec *d, const void *in, size_t in_len, size_t *con
             d->out += n;
             op += n;
             if (d->out < d->h.start) { st = AER_MORE; break; }
-            d->state = !d->b.last ? S_BLOCK : d->info.has_checksum ? S_SUM : S_DONE;
+            d->state = !d->b.last || d->ahead ? S_BLOCK : d->info.has_checksum ? S_SUM : S_DONE;
             break;
         }
         case S_SUM:

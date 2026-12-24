@@ -17,13 +17,18 @@ size_t aer_pack(const aer_allocator *a, int threads, int how, int first, int las
 
 size_t aer_pack_memory(uint32_t n, int threads);         /* at most, without *out */
 
-/* Decoder for runs of LZA blocks. */
-typedef struct { size_t at, len; uint32_t raw; int reset; } aer_lza_job;     /* payload in[at..at+len) */
+typedef struct { size_t at, len; uint32_t raw; int reset; } aer_lza_job;
+
+/* Decoder for LZA blocks: a ring of slots. Threads read the tokens of all blocks in it, the caller takes the blocks out in order. */
 typedef struct aer_unpack aer_unpack;
 size_t aer_unpack_memory(int threads);                   /* what aer_unpack_new takes if it gets it */
 /* Uses fewer threads if `room` bytes do not suffice; *used gets the size. NULL: *used is 0 if room is short even for one. */
 aer_unpack *aer_unpack_new(const aer_allocator *a, int threads, size_t room, size_t *used);
 void aer_unpack_free(aer_unpack *u);
-/* Rebuilds base[start..] for k blocks in order. lo and window as in internal.h; content: content offset of start. */
-aer_status aer_unpack_run(aer_unpack *u, const aer_lza_job *jobs, unsigned k, const uint8_t *in, uint8_t *base, size_t origin, size_t window, size_t start, uint64_t content);
+uint8_t *aer_unpack_slot(aer_unpack *u);                 /* LZA_MAX_RAW bytes for the next payload; NULL if a block must be taken first */
+/* Hands over the payload of b->len bytes in that slot; b->at: content offset. */
+void aer_unpack_put(aer_unpack *u, const aer_lza_job *b);
+const aer_lza_job *aer_unpack_next(const aer_unpack *u);  /* the oldest block; there must be one */
+/* Rebuilds it at base + start and frees its slot. origin and window as in internal.h; a block with reset starts its own origin. */
+aer_status aer_unpack_take(aer_unpack *u, uint8_t *base, size_t origin, size_t window, size_t start);
 #endif
