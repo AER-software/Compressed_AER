@@ -202,10 +202,10 @@ static void tally(counts *n, const uint8_t *x, uint32_t start, const lza_tokens 
         for (uint32_t j = 0; j < q.ll; j++, i++) {
             unsigned c = x[i];
             if (t->sub && i >= rep[0]) c = (uint8_t)(c - x[i - rep[0]]);
-            unsigned q = prev > 255 ? 16 : prev >> 4;
+            unsigned high = prev > 255 ? 16 : prev >> 4;
             n->hi[prev][c >> 4]++;
-            n->hi2[i & 3][q][c >> 4]++;
-            n->lo[i & 3][q][c >> 4][c & 15]++;
+            n->hi2[i & 3][high][c >> 4]++;
+            n->lo[i & 3][high][c >> 4][c & 15]++;
             prev = c;
         }
         if (k == t->nseq) break;
@@ -304,7 +304,7 @@ static uint32_t optimal(struct lza_parser *p, const uint8_t *x, uint32_t start, 
         unsigned lc = cls(a->ll), ln = cls(a->ll + 1);
         const uint16_t *lp = pr->len[a->pk][a->pm];
         uint32_t here = lp[lc] + cls_extra[lc], next = lp[ln] + cls_extra[ln];
-        uint32_t c = a->price + lit_price(pr, x, pos, a, sub) + next - here;
+        uint32_t c = a->price + lit_price(pr, x, pos, a, sub) + next - (a->ll ? here : 0);     /* an empty run is paid by the match after it */
         if ((int32_t)c < 0) c = 0;
         reach(&t[(i + 1) * PATHS], c, 0, a->rep[0], way);
         if (left < 2) break;
