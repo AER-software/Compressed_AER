@@ -6,13 +6,13 @@
 #define STRONG_NEON 1
 #endif
 
-enum { NI = 8, KNOTS = 33, LIM = 2047 };
+enum { NI = 8, KNOTS = 33, LIM = 2047, SLOTS = 16 };
 typedef uint16_t prob;                      /* of a 1 bit, out of 65536 */
 typedef struct {
     int16_t w[2][8192][NI];                 /* weights, 16384 = 1 */
-    prob s0[256], s1[256], s2[256][256], s3[256][256], s4[65536][256], s5[8][8][256];
-    prob r0[256][64], r1[8][8][64], r2[256][8][64], r3[65536][64], r4[8][8][8][64], r5[256][256][16];
-    prob apm[2][65536][KNOTS];
+    prob s0[256], s1[256], s2[256][256], s3[256][256], s4[1 << SLOTS][16], s5[8][8][256];
+    prob r0[256][64], r1[8][8][64], r2[256][8][64], r3[65536][16], r4[8][8][8][64], r5[256][256][16];
+    prob apm[2][512][KNOTS];
     int16_t st[4096];                       /* stretch: ln(p / (1 - p)) in 1/256 */
     uint16_t sq[4096];                      /* squash, its inverse */
 } model;
@@ -41,7 +41,7 @@ static void init(model *m) {
     fill16((uint16_t *)(void *)((uint8_t *)m + from), (offsetof(model, apm) - from) / 2, 32768);
     for (int j = 0; j < KNOTS; j++) m->apm[0][0][j] = m->sq[j * 128 > 4095 ? 4095 : j * 128];
     for (int k = 0; k < 2; k++)
-        for (int i = 0; i < 65536; i++)
+        for (int i = 0; i < 512; i++)
             if (k || i) memcpy(m->apm[k][i], m->apm[0][0], sizeof m->apm[0][0]);
 }
 
@@ -50,103 +50,176 @@ static inline uint32_t next(coder *c) { if (c->in < c->in_end) return *c->in++; 
 static inline __attribute__((always_inline)) unsigned code(coder *c, const int enc, uint32_t p, unsigned y) {
     uint32_t mid = c->x1 + (uint32_t)(((uint64_t)(c->x2 - c->x1) * p) >> 16);
     if (!enc) y = c->x <= mid;
-    if (y) c->x2 = mid; else c->x1 = mid + 1;
-    while (!((c->x1 ^ c->x2) >> 24)) {
-        if (enc) { if (c->out == c->out_end) c->over = 1; else *c->out++ = (uint8_t)(c->x2 >> 24); }
-        else c->x = c->x << 8 | next(c);
-        c->x1 <<= 8;
-        c->x2 = c->x2 << 8 | 255;
-    }
+    /* no branches: the bits are close to random */
+    uint32_t x1 = y ? c->x1 : mid + 1, x2 = y ? mid : c->x2;
+    unsigned n = (unsigned)__builtin_clz((x1 ^ x2) | 1) & 24;   /* leading bits both ends agree on, whole bytes */
+    if (enc) {
+        for (unsigned k = 0; k < n; k += 8) { if (c->out == c->out_end) c->over = 1; else *c->out++ = (uint8_t)(x2 >> (24 - k)); }
+    } else if (__builtin_expect(c->in_end - c->in >= 4, 1)) {
+        uint32_t v;
+        memcpy(&v, c->in, 4);
+        c->x = (uint32_t)(((uint64_t)c->x << 32 | __builtin_bswap32(v)) >> (32 - n));
+        c->in += n >> 3;
+    } else for (unsigned k = 0; k < n; k += 8) c->x = c->x << 8 | next(c);
+    c->x1 = x1 << n;
+    c->x2 = x2 << n | ((1u << n) - 1);
     return y;
 }
 
-/* Codes one bit with the probabilities q[0..5], which adapt at the rates of their kind. */
-static const uint8_t rates[2][6] = {{4, 7, 5, 5, 4, 5}, {6, 5, 5, 5, 5, 6}};
-static inline __attribute__((always_inline)) unsigned bit(model *m, coder *c, const int enc, const int kind, prob *const *q, unsigned ws, unsigned ac, unsigned y) {
-    int16_t *w = m->w[kind][ws];
+/* One decision: its probabilities, weight set and refined estimate, then the outcome. */
+typedef struct {
+    prob *q[6], *t;
+    int16_t *w;
+#ifdef STRONG_NEON
+    int16x8_t s, w0;
+    uint16x8_t v;
+#else
+    int16_t s[NI];
+#endif
+    uint32_t p, o;
+    unsigned y;
+} step;
+static inline __attribute__((always_inline)) void predict(model *m, step *a, const int kind, unsigned ws, unsigned ac) {
+    a->w = m->w[kind][ws];
     int32_t dot = 0;
 #ifdef STRONG_NEON
     /* lane by lane: a vector load after six small stores would wait for all of them */
     const int16_t *st = m->st;
-    uint32_t v0 = *q[0], v1 = *q[1], v2 = *q[2], v3 = *q[3], v4 = *q[4], v5 = *q[5];
-    int16x8_t vs = vdupq_n_s16(0), vw = vld1q_s16(w);
-    vs = vld1q_lane_s16(st + (v0 >> 4), vs, 0);
-    vs = vld1q_lane_s16(st + (v1 >> 4), vs, 1);
-    vs = vld1q_lane_s16(st + (v2 >> 4), vs, 2);
-    vs = vld1q_lane_s16(st + (v3 >> 4), vs, 3);
-    vs = vld1q_lane_s16(st + (v4 >> 4), vs, 4);
-    vs = vld1q_lane_s16(st + (v5 >> 4), vs, 5);
+    int16x8_t vs = vdupq_n_s16(0), vw = vld1q_s16(a->w);
+    uint16x8_t v = vreinterpretq_u16_s16(vs);
+#define TAKE(i) { uint32_t u = *a->q[i]; v = vsetq_lane_u16((uint16_t)u, v, i); vs = vld1q_lane_s16(st + (u >> 4), vs, i); }
+    TAKE(0) TAKE(1) TAKE(2) TAKE(3) TAKE(4) TAKE(5)
+#undef TAKE
+    a->v = v;
+    a->w0 = vw;
+    a->s = vs;
     dot = vaddvq_s32(vmlal_high_s16(vmull_s16(vget_low_s16(vs), vget_low_s16(vw)), vs, vw));
 #else
-    int16_t s[NI] = {0};
-    for (int i = 0; i < 6; i++) s[i] = m->st[*q[i] >> 4];
-    for (int i = 0; i < NI; i++) dot += s[i] * w[i];
+    for (int i = 0; i < NI; i++) {
+        a->s[i] = i < 6 ? m->st[*a->q[i] >> 4] : 0;
+        dot += a->s[i] * a->w[i];
+    }
 #endif
     int x = dot >> 14;
     x = x < -LIM ? -LIM : x > LIM ? LIM : x;
-    uint32_t p = m->sq[x + 2048], at = (uint32_t)(x + 2048), j = at >> 7, f = at & 127;
-    prob *t = m->apm[kind][ac];
-    uint32_t r = (t[j] * (128 - f) + t[j + 1] * f) >> 7, o = (p + r) >> 1;
-    o = o < 16 ? 16 : o > 65520 ? 65520 : o;
-    y = code(c, enc, o, y);
-    int32_t goal = y ? 65535 : 0;
-    t += j + (f > 63);
-    *t = (prob)(*t + ((goal - *t) >> 6));
-    int32_t err = (goal - (int32_t)p) >> 1;     /* below 2^15 in size */
+    uint32_t at = (uint32_t)(x + 2048), j = at >> 7, f = at & 127;
+    prob *t = m->apm[kind][ac] + j;
+    a->p = m->sq[at];
+    uint32_t r = (t[0] * (128 - f) + t[1] * f) >> 7, o = (a->p + r) >> 1;
+    a->o = o < 16 ? 16 : o > 65520 ? 65520 : o;
+    a->t = t + (f > 63);
+}
+/* Reads everything again, so that lanes that share a counter or a weight all count. */
+static inline __attribute__((always_inline)) void learn(step *a, const int kind) {
+    int32_t goal = a->y ? 65535 : 0, err = (goal - (int32_t)a->p) >> 1;     /* below 2^15 in size */
+    *a->t = (prob)(*a->t + ((goal - *a->t) >> 6));
 #ifdef STRONG_NEON
-    vst1q_s16(w, vqaddq_s16(vw, vqrdmulhq_n_s16(vs, (int16_t)err)));
+    vst1q_s16(a->w, vqaddq_s16(a->w0, vqrdmulhq_n_s16(a->s, (int16_t)err)));
+    /* v + ((goal - v) >> r), floor: halving difference first keeps it inside 16 bits */
+    static const int16_t shift[2][8] = {{-3, -6, -4, -4, -3, -4}, {-5, -4, -4, -4, -4, -5}};    /* 1 - rate */
+    uint16x8_t v = a->v;
+    int16x8_t d = vreinterpretq_s16_u16(vhsubq_u16(vdupq_n_u16((uint16_t)goal), v));
+    v = vaddq_u16(v, vreinterpretq_u16_s16(vshlq_s16(d, vld1q_s16(shift[kind]))));
+    vst1q_lane_u16(a->q[0], v, 0);
+    vst1q_lane_u16(a->q[1], v, 1);
+    vst1q_lane_u16(a->q[2], v, 2);
+    vst1q_lane_u16(a->q[3], v, 3);
+    vst1q_lane_u16(a->q[4], v, 4);
+    vst1q_lane_u16(a->q[5], v, 5);
 #else
+    static const uint8_t rates[2][6] = {{4, 7, 5, 5, 4, 5}, {6, 5, 5, 5, 5, 6}};
     for (int i = 0; i < NI; i++) {
-        int32_t v = w[i] + ((s[i] * err * 2 + 32768) >> 16);
-        w[i] = (int16_t)(v > 32767 ? 32767 : v < -32768 ? -32768 : v);
+        int32_t v = a->w[i] + ((a->s[i] * err * 2 + 32768) >> 16);
+        a->w[i] = (int16_t)(v > 32767 ? 32767 : v < -32768 ? -32768 : v);
     }
+    for (int i = 0; i < 6; i++) *a->q[i] = (prob)(*a->q[i] + ((goal - *a->q[i]) >> rates[kind][i]));
 #endif
-    for (int i = 0; i < 6; i++) *q[i] = (prob)(*q[i] + ((goal - *q[i]) >> rates[kind][i]));
-    return y;
 }
 
 static inline unsigned level(uint32_t n) { return n < 2 ? 0 : n < 3 ? 1 : n < 5 ? 2 : n < 9 ? 3 : n < 17 ? 4 : n < 65 ? 5 : n < 1025 ? 6 : 7; }
-/* One walk for both directions. Returns 0 if the decoded runs do not fill l exactly. */
+/* Row of the shared table for the last two bytes and the start of a byte; rows may collide. */
+static inline uint32_t slot(uint32_t two, uint32_t node) { return ((two << 5 | node) * 0x9E3779B1u) >> (32 - SLOTS); }
+typedef struct { unsigned p1, p2, p3, l1, l2, v, same; uint8_t h[256], hh[256]; } past;
+/* Bit b of a byte whose first b bits are node, a leading 1 included. two: rows for its two halves. */
+static inline __attribute__((always_inline)) void byte_step(model *m, const past *a, step *s, unsigned b, unsigned d) {
+    s->q[0] = &m->s0[d];
+    s->q[1] = &m->s1[d];
+    s->q[2] = &m->s2[a->p1][d];
+    s->q[3] = &m->s3[a->p2][d];
+    s->q[4] = b < 4 ? &m->s4[slot(a->p1 << 8 | a->p2, 1)][d] : &m->s4[slot(a->p1 << 8 | a->p2, d >> (b - 4))][(d & ((1u << (b - 4)) - 1)) | 1u << (b - 4)];
+    s->q[5] = &m->s5[a->l1][a->l2][d];
+    predict(m, s, 0, a->l1 * 8 + (a->p1 == a->p3) * 64u + b, d);
+}
+static inline __attribute__((always_inline)) void length_step(model *m, const past *a, step *s, unsigned at) {
+    unsigned v = a->v, h = a->h[v], few = at < 16 ? at : 15;
+    s->q[0] = &m->r0[v][at];
+    s->q[1] = &m->r1[a->l1][a->same][at];
+    s->q[2] = &m->r2[v][h][at];
+    s->q[3] = &m->r3[v << 8 | a->p1][few];
+    s->q[4] = &m->r4[h][a->hh[v]][a->l1][at];
+    s->q[5] = &m->r5[a->p2][v][few];
+    predict(m, s, 1, 1024 + h * 64u + at, h * 64u + at);
+}
+/* One walk for both directions. Returns 0 if the decoded runs do not fill l exactly.
+   The estimates for the next decision are made before the current one is known, for both of its outcomes: they use
+   other counters, weights and map entries than the current one, so the result is that of one decision after the other,
+   but the processor need not wait. */
 static inline __attribute__((always_inline)) int walk(model *m, coder *c, const int enc, uint8_t *l, uint32_t n) {
-    unsigned p1 = 0, p2 = 0, p3 = 0, l1 = 0, l2 = 0;
-    uint8_t h[256] = {0}, hh[256] = {0};
+    past a = {0};
+    step s[2][2];
     for (uint32_t i = 0; i < n;) {
-        unsigned v = enc ? l[i] : 0, node = 1, pq = p1 << 8 | p2;
-        for (int k = 0; k < 512; k += 128) __builtin_prefetch((uint8_t *)m->s4[pq] + k, 1);
-        uint32_t run = 0;
-        if (enc) for (run = 1; i + run < n && l[i + run] == v; run++) {}
-        for (int b = 7; b >= 0; b--) {
-            prob *q[6] = {&m->s0[node], &m->s1[node], &m->s2[p1][node], &m->s3[p2][node], &m->s4[pq][node], &m->s5[l1][l2][node]};
-            node = node * 2 + bit(m, c, enc, 0, q, l1 * 8 + (p1 == p3) * 64u + (7u - (unsigned)b), node | p1 << 8, v >> b & 1);
+        unsigned v = enc ? l[i] : 0, d = 1, lb = 0, u;
+        uint32_t run = 1, got = 1;
+        if (enc) { while (i + run < n && l[i + run] == v) run++; lb = 31u - (unsigned)__builtin_clz(run); }
+        step *now = &s[1][0];
+        byte_step(m, &a, now, 0, 1);
+#define BYTE(b) { \
+            step *then = s[b & 1]; \
+            unsigned y = v >> (7 - b) & 1; \
+            if (b < 7 && (!enc || !y)) byte_step(m, &a, &then[0], b + 1, d * 2); \
+            if (b < 7 && (!enc || y)) byte_step(m, &a, &then[1], b + 1, d * 2 + 1); \
+            now->y = y = code(c, enc, now->o, y); \
+            learn(now, 0); \
+            d = d * 2 + y; \
+            now = &then[y]; }
+        BYTE(0) BYTE(1) BYTE(2) BYTE(3) BYTE(4) BYTE(5) BYTE(6) BYTE(7)
+#undef BYTE
+        a.v = v = d & 255;
+        a.same = (a.p2 == v) * 4u + (a.p3 == v);
+        __builtin_prefetch(m->s4[slot(v << 8 | a.p1, 1)], 1);
+        now = s[0];
+        length_step(m, &a, now, 0);
+        for (u = 0; u < 24; u++) {
+            step *then = s[~u & 1];
+            if (u < 14) length_step(m, &a, then, u + 1);        /* from 15 on they share counters */
+            now->y = code(c, enc, now->o, u < lb);
+            learn(now, 1);
+            if (!now->y) break;
+            if (u >= 14) length_step(m, &a, then, u + 1);
+            now = then;
         }
-        v = node & 255;
-        __builtin_prefetch(m->r3[v << 8 | p1], 1);
-        unsigned same = (p2 == v) * 4u + (p3 == v), lb = enc ? 31u - (unsigned)__builtin_clz(run) : 0, at, u;
-#define LEN(y) ({ prob *q[6] = {&m->r0[v][at], &m->r1[l1][same][at], &m->r2[v][h[v]][at], &m->r3[v << 8 | p1][at], &m->r4[h[v]][hh[v]][l1][at], \
-            &m->r5[p2][v][at < 16 ? at : 15]}; bit(m, c, enc, 1, q, 1024 + h[v] * 64u + at, h[v] * 64u + at, y); })
-        for (u = 0; u < 24; u++) { at = u; if (!LEN(u < lb)) break; }
         if (u > 23) return 0;
-        lb = u;
-        uint32_t got = 1;
-        for (unsigned b = lb; b-- > 0;) {
+        for (unsigned b = u; b-- > 0;) {
             unsigned y = enc ? run >> b & 1 : 0;
-            if (b + 2 >= lb) { at = 24 + (lb > 7 ? 7 : lb) * 4 + (b + 1 == lb ? 0 : 1 + (got & 1)); y = LEN(y); }
-            else y = code(c, enc, 32768, y);
+            if (b + 2 >= u) {
+                length_step(m, &a, now, 24 + (u > 7 ? 7 : u) * 4 + (b + 1 == u ? 0 : 1 + (got & 1)));
+                y = now->y = code(c, enc, now->o, y);
+                learn(now, 1);
+            } else y = code(c, enc, 32768, y);
             got = got << 1 | y;
         }
-#undef LEN
         if (!enc) {
             if (got > n - i) return 0;
-            memset(l + i, (int)v, got);
+            if (got == 1) l[i] = (uint8_t)v;
+            else memset(l + i, (int)v, got);
         }
         i += got;
-        hh[v] = h[v];
-        h[v] = (uint8_t)level(got);
-        l2 = l1;
-        l1 = h[v];
-        p3 = p2;
-        p2 = p1;
-        p1 = v;
+        a.hh[v] = a.h[v];
+        a.l2 = a.l1;
+        a.l1 = a.h[v] = (uint8_t)level(got);
+        a.p3 = a.p2;
+        a.p2 = a.p1;
+        a.p1 = v;
     }
     return 1;
 }
