@@ -1,0 +1,8 @@
+Written on 2026-12-24 before any of these tools was run (audit/GATES.md findings 2-7). The codec is frozen; nothing here changes it.
+A1 suffix candidates: exact longest matches by suffix array are found by the binary tree (depth 256) at over 99% of positions. Giving the level 9 parser only the
+   suffix candidates makes blocks larger than the tree does, because short near matches are missing. Tree plus suffix candidates: within 0.2% of the tree.
+   Go: over 0.5% smaller than the tree on 256 KiB blocks. Bound: LZ would need 5% to reach xz. Adverse case: near-repeats longer than `nice`.
+A2 planner regret on val, level 10 against the best (model, threshold) within the same estimated budget: under 1%. Against the same grid without a budget: about 4%.
+A3 block type and level selector, level 10 against the smallest of levels 0, 9 and 10 per file: 0 bytes on val, under 0.2% on general, where binaries may prefer LZ.
+A4 process scaling of level 10 on 6 performance cores: at least 4 times one process, limited by shared cache and memory.
+A5 centred decimal residue under Rice: smaller than the uncentred one where digits change by small steps in both directions, about 3% over all digit lanes.

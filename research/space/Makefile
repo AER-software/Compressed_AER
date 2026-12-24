@@ -6,7 +6,7 @@ RP = 0 1 2
 IP = 0 1 2 3
 .PHONY: check clean
 .SECONDARY:
-check: $(RP:%=$(B)/rice.%.ok) $(IP:%=$(B)/image.%.ok) $(B)/imagevec.ok $(B)/lanes.ok $(B)/cm.ok $(B)/stress.ok $(B)/space $(B)/measure $(B)/report.ok
+check: $(RP:%=$(B)/rice.%.ok) $(IP:%=$(B)/image.%.ok) $(B)/imagevec.ok $(B)/lanes.ok $(B)/cm.ok $(B)/stress.ok $(B)/space $(B)/measure $(B)/report.ok $(B)/digits
 $(B)/%: %.c $(wildcard *.h)
 	@mkdir -p $(B)
 	$(CC) $(W) -O2 $< -o $@

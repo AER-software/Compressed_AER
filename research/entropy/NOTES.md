@@ -3,7 +3,7 @@
 - Codec: `src/entropy/cm.c`, `cm.h`. Normative text: FORMAT.md section 6. `tests/entropy/spec.c` is a
   second decoder written from that text; any format change must be made in all three, and the vectors in 6.10 redone
   (build spec.c with `-DSPEC_VECTORS`).
-- Component values: `ABLATION.md`, from `ablate.py`, which patches the shipped source. Backend comparison: `BACKENDS.md`, `backends.c`.
+- Component values: `ABLATION.md`, from `ablate.c`, which patches the shipped source. Backend comparison: `BACKENDS.md`, `backends.c`.
 - `cmtest.c`: driver. `full.sh LABEL DIR`: verified runs against rivals (`scratch/f/base3.txt`). `cost.sh`: cycles per flagged and mixed byte.
   `prof.sh`: profile by source line.
 
@@ -23,7 +23,7 @@
   64 MiB, thr 0: 4,276,936, 0.96-1.03; 8 MiB, thr 160: 4,249,154, 0.95; 4 MiB, thr 122: 4,330,767, 0.87.
   On single files (lua.tar, requests.log) smaller tables lost 0.7-1.5% and saved no time, so they are not used there.
 - Not built: LZ blocks for stretches that are nearly all mixed. Estimated about 1% smaller than small tables at equal time on train.solid
-  (`scratch/f/wave2/lp.py`), for a second encoder state and a choice per MiB.
+  (by a script that was not kept in the repository), for a second encoder state and a choice per MiB.
 
 ## Results of `aerc pack` (complete files, decoded and compared)
 

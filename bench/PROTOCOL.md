@@ -98,5 +98,5 @@ used, so the longer run is on val and solid-val: `bench/blocks.sh`, 30 blocks, c
 | val | 10.35 s (9.74-11.49) | 14.24 s | 72.7% | 2 of 30 | 0.52 s |
 | solid-val | 8.33 s (7.58-9.39) | 10.49 s | 79.4% | 1 of 30 | 0.47 s |
 
-All 960 decodes were identical to the input. Load was 6.2-14.1, so this set is "loaded" too. The blocks over the limit are the first two, when the lead was
+All 1,020 decodes were identical to the input. Load was 6.2-14.1, so this set is "loaded" too. The blocks over the limit are the first two, when the lead was
 compiling and testing on the same machine. This confirms audit finding 16: the limit holds at moderate load and can break under heavy load.

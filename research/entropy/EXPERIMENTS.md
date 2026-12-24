@@ -75,7 +75,7 @@ Train, all 17 files, start 4,118,212. "Alone" = the final codec against the fina
   linux.log 62,257 -> 52,705.
 - Level 11 does not gain: train +0.05% (3,893,851 -> 3,895,946), with about 5% less decode time.
 
-Costs were measured on a loaded machine (load 11-33), as ratios of interleaved pairs of runs, 56-70 pairs for models 1 and 2 (`scratch/f/w3/pr.py`): 0.959 [0.948, 0.988]
+Costs were measured on a loaded machine (load 11-33), as ratios of interleaved pairs of runs, 56-70 pairs for models 1 and 2 (pairing script not kept in the repository; the ratios cannot be recomputed from it): 0.959 [0.948, 0.988]
 and 0.973 [0.961, 1.001] against the start; models 0 and 3 medians of 7 and 5 runs, 0.956 and 0.924. The constants were scaled by these, model 3 only by 0.96.
 
 # W4: strongest remaining modelling hypotheses (C-0.7), 2026-12-23

@@ -26,3 +26,5 @@
 | 22 | 2026-12-23 | At levels 10 and 11 RESETs are at least 65536 bytes apart, whatever `reset_blocks` asks. | The model may not start again sooner; blocks in between would be stored RAW (audit finding 14). |
 | 23 | 2026-12-23 | The realignment idea (worker G's candidate) is in the codec, in a simplified form. | -0.15% on train; prior art exists, no novelty claim (research/structure/RESULTS.md). |
 | 24 | 2026-12-23 | Frozen: tag `rc1`, contract C-0.9. Primary candidate level 10, baseline xz-lc4-d64m carried from val. No change of codec, format or planner after this. | All suites green on this revision; plateau reached (entry 21). |
+| 25 | 2026-12-24 | The archive claim of level 10 is limited to developer data. | On general files it needs 257% of the decode limit; kanzi level 7 is the best eligible codec there (bench/results/general.md). |
+| 26 | 2026-12-24 | The first "COMPLETE" was withdrawn, missing parts of sections 1, 3, 4, 6 and 8 were measured. | The gate review found them undeclared (audit/GATES.md). The codec did not change. |

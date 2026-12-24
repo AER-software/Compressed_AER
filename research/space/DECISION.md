@@ -76,7 +76,7 @@ seven transforms of 64 KiB per file. Its one miss is hermes.jsonl. Totals includ
 * **Grouping** is worth 28% on Mastcam, and all of it comes from predicting within a colour. Moving the
   bytes adds nothing. That is the same lesson as for developer data.
 * **Bias correction** is the most valuable coder feature. Residual mapping barely matters.
-* **Wavelets** (with bit planes) match LOCO within 1% on single images at 43–67% of its speed, and lose 16% on CRISM.
+* **Wavelets** (with bit planes) match LOCO within 1% on single images at 43–67% of its encoding speed and 28–42% of its decoding speed, and lose 16% on CRISM.
 * **Selector.** A fixed rule per instrument costs 0.6–4.2% over trying every method per scene. The rule was
   chosen on these same scenes, so this is optimistic.
 * **Segments.** Splitting into 4, 16 or 64 strips costs 0.3, 1.5 and 4.5% on Mastcam. On CRISM it costs 5, 19 and
@@ -98,20 +98,20 @@ last column adds verified parts plus 16 bytes of framing; no single container fi
 
 ## Resources (one M2 Pro, shared machine, load 8-12)
 
-`measure.sh`, all 24 scenes, every decode compared, medians of 5; rows in `results/resources.csv`. Mean cycles per sample, encode / decode:
+`measure.sh`, all 24 scenes, every decode compared, medians of 5; rows in `results/resources.csv`. Mean cycles per sample, encode / decode. First block: range over single scenes.
 
 | Method | Mastcam 8b | MER 8b | MER 12b | CRISM 12b | First block | One sample needs |
 |---|--:|--:|--:|--:|---|---|
-| LOCO, one segment per plane | 104 / 89 | 122 / 105 | 134 / 116 | 87 / 71 | 16 rows, 0.03-0.5 ms | the whole plane |
+| LOCO, one segment per plane | 104 / 89 | 122 / 105 | 134 / 116 | 87 / 71 | 16 rows, 0.02-0.67 ms | the whole plane |
 | LOCO, 16 strips | 105 / 90 | 123 / 106 | 134 / 117 | 89 / 75 | the same | one strip: at most 69 KB, 65,536 samples |
-| Rice, J=16 | 45 / 47 | 51 / 52 | 61 / 58 | 41 / 41 | whole plane, 1-19 ms | the whole plane |
-| 5/3 wavelet + bit planes | 156 / 214 | 201 / 266 | 304 / 415 | 131 / 173 | whole plane, 4-140 ms | the whole plane |
-| Inter-band, one previous band | | | | 80 / 90 | one band, 1.7 ms | every band before it |
+| Rice, J=16 | 45 / 47 | 51 / 52 | 61 / 58 | 41 / 41 | whole plane, 0.15-21 ms | the whole plane |
+| 5/3 wavelet + bit planes | 156 / 214 | 201 / 266 | 304 / 415 | 131 / 173 | whole plane, 0.5-142 ms | the whole plane |
+| Inter-band, one previous band | | | | 80 / 90 | one band, 0.3-3.4 ms | every band before it |
 
 * Peak memory is at most 17 MiB per process, which holds the input, the coded data and the decoded copy.
 * **Equal access and integrity.** xz -9e with one block per strip, an index and CRC32 per block gives the same access. Bytes, 16 LOCO strips against it:
   Mastcam 4,088,904 / 4,595,072, MER 8b 4,690,423 / 5,066,948, MER 12b 2,819,653 / 3,393,024, CRISM 3,158,624 / 3,919,360 (-7 to -19%).
-  Our strips carry lengths but no checksum; 4 bytes per strip would add 256 bytes to a Mastcam image and at most 3,520 to a CRISM cube.
+  Our strips carry lengths but no checksum; 4 bytes per strip would add 256 bytes to a Mastcam image and at most 3,300 to a CRISM cube. On one CRISM cube (msw0000395c) the xz blocks cross band borders and are slightly larger than our strips.
 * **Largest expansion** (from the code lengths, not measured): Rice b + 4/J bits per b-bit sample plus 27 bytes. LOCO has no raw mode; its longest code is
   24 + 1 + (b+1) bits, 4.25 times an 8-bit sample. A production coder needs a raw fallback per strip.
 * No energy figure: there is no calibrated meter here.
@@ -134,6 +134,11 @@ Wrong: a new fixed order costs 4 points, not under 3, and random order keeps 4.3
 
 A 5-level 5/3 wavelet across the bands before a 3-level 9/7 per band: 3,122,412 bytes on the five CRISM cubes against 3,169,907 without it (-1.5%, worse on 3 of 5).
 One previous band with column sums needs 2,421,848. Discard. This is our own bitstream (`results/spectral-wavelet.csv`), not a 122.1 conformance result.
+
+## Digit residues (S1)
+
+Residue (x - previous) mod 10 of the S0 digit lanes, one Rice stream per lane, 16 val files (`digits.c`, `results/digit-residues.csv`): plain digits 4,251,145 bytes,
+uncentred residue 3,154,004, centred in [-5,4] 3,071,067 (-2.6%; predicted about -3%). Centred is smaller on 15 of 16 files; gtk-ci.log is 5.0% larger.
 
 ## Outstanding
 

@@ -21,12 +21,12 @@ tar cf - project | ./build/aerc pack > project.tar.aer
 
 | Level | Use | Decode |
 |---|---|---|
-| 10 (default) | smallest files that still decode within 10 s of CPU per 100 MiB; 256 MiB of RAM to decode, 0.4 GiB to encode | about 10 MiB/s |
+| 10 (default) | smallest files that still decode within 10 s of CPU per 100 MiB on developer data (logs, sources, patches, JSON; not general text or binaries); 256 MiB of RAM to decode, 0.4 GiB to encode | about 10 MiB/s |
 | 11 | smaller still, about twice the decode time | about 5 MiB/s |
 | 9 | near `zstd -19` in size | hundreds of MiB/s |
 | 1 | live streams | 685 MiB/s |
 
-The decode limit of level 10 holds for a set of files together, on an M2 Pro at moderate load; single files may need more, and a busy machine takes longer.
+**Developer data only:** on general files (Silesia, enwik8, Canterbury) level 10 needed 2.6 times the limit, about 3.2 MiB/s. The decode limit of level 10 holds for a set of files together, on an M2 Pro at moderate load; single files may need more, and a busy machine takes longer.
 `unpack` and `test` refuse more than 4 GiB of output unless told otherwise, for example `-m 100000000000`; `pack` does not warn about it.
 
 Level 10 is for storage. If a file is restored often or over a fast link, xz, zstd or level 9 give it back sooner (bench/OPERATIONS.md).
@@ -42,6 +42,7 @@ Experimental: the format may still change, so do not keep the only copy of anyth
 | | |
 |---|---|
 | Result and decision | DECISION.md, bench/results/, bench/plots/ |
+| Statistics, regret, scaling | research/accounting/README.md |
 | Format, proofs, design decisions | FORMAT.md, proofs/, DECISIONS.md |
 | Rules and data | bench/PROTOCOL.md, manifests/, references.csv |
 | Experiments, kept and rejected | experiments.csv, research/ |

@@ -1,6 +1,6 @@
 # Decision memo, 2026-12-24
 
-**Work: COMPLETE. Benchmark: TARGET MET** (verdict of the independent auditor, audit/FINAL.md). Artifact: tag `rc1`, format contract C-0.9.
+**Work: see STATUS.md. Benchmark: TARGET MET on developer data** (verdict of the independent auditor, audit/FINAL.md). Artifact: tag `rc1`, format contract C-0.9.
 
 ## Result
 
@@ -20,7 +20,9 @@ Plots: bench/plots/.
 
 | class | choice |
 |---|---|
-| Archive (10 s decode per 100 MiB, 256 MiB) | aerc level 10 |
+| Archive (10 s decode per 100 MiB, 256 MiB), developer data | aerc level 10 |
+| Archive, small messages of 1 KiB to 1 MiB | aerc level 10 (small-val, -13.4% against tuned xz) |
+| **Archive, general files** | **kanzi level 7**. Level 10 is 2.9% smaller but takes 257% of the decode limit, so it does not qualify |
 | Archive that is restored often, or over a link faster than about 1.2 Mbit/s | xz, brotli 11 or zstd 19; level 10 decodes about 20 times slower than xz |
 | No CPU limit | aerc level 11 on this data; paq8px is smaller on dev-smoke (635,911 against 741,558 bytes), at about 100 s of CPU per MiB |
 | Pure LZ, fast decode | not aerc: level 9 is 5.0% larger than the tuned xz on the holdout |
@@ -28,6 +30,7 @@ Plots: bench/plots/.
 
 ## Most important weaknesses
 
+0. **General files are out of reach.** Data without long repeats sends nearly every byte through the mixer: 92.6 s of decode CPU where 36.0 s are allowed (research/accounting/README.md).
 1. **Decode CPU depends on load.** The seven deciding timings used 80% (files) and 87% (concatenated) of the limit, all below 100%. The single size run on the busier machine used 115% and
    104%. The concatenated training set is over the limit on a busy machine. A later run of 30 blocks on the validation data gave medians of 73% and 79%, with 3 of 60 sums over the limit (bench/PROTOCOL.md, addendum).
 2. Encoding and decoding cost about the same; there is no cheap decoder for the dense levels.
@@ -38,7 +41,7 @@ Plots: bench/plots/.
 
 The whole gain comes from replacing LZ plus Huffman by a small mixer that predicts matches itself: one flag for a predicted byte, bitwise mixing for the rest, a planner that spends a fixed decode budget.
 Next in value: the encoder's choice of what the mixer weights depend on, contexts for numbers and columns, two match lengths. Tried and dropped: rANS, explicit LZ tokens,
-column and lane transforms, dedupe in front of the mixer, aligned residuals, wavelets, Rice codes, two bits per step. All 59 entries are in experiments.csv and research/.
+column and lane transforms, dedupe in front of the mixer, aligned residuals, wavelets, Rice codes, two bits per step. All entries are in experiments.csv and research/.
 The spacecraft track gave one idea to the codec, structure as contexts instead of transforms (research/space/DECISION.md).
 
 The codec's parts have prior art (lpaq, paq8, lpaq-style match models); no novelty is claimed.
