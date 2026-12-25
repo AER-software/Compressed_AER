@@ -191,6 +191,12 @@ int main(int argc, char **argv) {
         double s[7] = {0}; u32 n, words = 0, wsum = 0;
         while ((n = (u32)fread(x, 1, N, f)) >= 8192) {
             u32 ny = encode(x, n, y, &words);
+            if (getenv("DUMP")) {                       /* only write the codes, for other coders */
+                char o[1024]; snprintf(o, sizeof o, "%s/%s.%u", getenv("DUMP"), strrchr(argv[a], '/') + 1, wsum++);
+                FILE *g = fopen(o, "wb"); if (!g || !ny || fwrite(y, 1, ny, g) != ny || fclose(g)) return 8;
+                if (decode(&d, y, ny, r, n, T) && !memcmp(r, x, n)) continue;
+                return 9;
+            }
             if (!ny || ny > 1 << 24) { fprintf(stderr, "%s: no transform\n", argv[a]); break; }
             wsum += words;
             double t0[64], t1[64], t2[64];
