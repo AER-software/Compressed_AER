@@ -5,7 +5,10 @@
 #include "par.h"
 #include "words.h"
 
-enum { R = LZA_MAX_RAW, GAP = 16, PIECES = 4, PIECE = 1 << 17, WORDS_BONUS = 16 };
+enum { R = LZA_MAX_RAW, GAP = 16, PIECES = 4, PIECE = 1 << 17 };
+#ifndef BWT_SHARE
+#define BWT_SHARE 40
+#endif
 
 /* ---- encoder ---- */
 typedef struct {
@@ -197,7 +200,7 @@ static int prefer_words(const packer *q, const coded_text *t, size_t plain, uint
     par_for(q->threads, pieces, coded_job, &s);
     uint64_t z = (uint64_t)from * 2 / 5 * s.len * pieces / n;       /* the dictionary shrinks to about that */
     for (uint32_t j = 0; j < pieces; j++) { if (s.z[j] == SIZE_MAX) return -1; z += s.z[j]; }
-    return z < plain + plain / WORDS_BONUS;
+    return z < plain;
 }
 
 size_t aer_pack(const aer_allocator *a, int threads, int how, int first, int last, const uint8_t *x, uint32_t n, uint8_t **out) {
@@ -230,7 +233,9 @@ size_t aer_pack(const aer_allocator *a, int threads, int how, int first, int las
                 if (m == SIZE_MAX) ok = 0;
                 z[k & 1] += m;
             }
-            use[j] = z[0] < z[1] + (whole ? 0 : z[1] / 16);     /* BWT blocks gain more from length than the pieces show (R45) */
+            /* BWT blocks gain more from length than the pieces show (R45), and cost decoding time per byte of content: each must save a share of it */
+            size_t share = (whole ? n : s.pieces * (size_t)s.len) / BWT_SHARE;
+            use[j] = z[0] + share < z[1] + (whole ? 0 : z[1] / 16);
             plain += use[j] ? z[0] - z[0] / 16 : z[1];
             if (use[j]) part += s.pieces * (size_t)s.len, coded += z[0];
         }
