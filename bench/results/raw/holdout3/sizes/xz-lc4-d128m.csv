@@ -1,0 +1,30 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+xz-lc4-d128m,1,arabidopsis.fna,NCBI GCF_000001735.4,genome,holdout3,25165824,6605836,36.509,26.461,239026176,0,0.445,0.377,26869760,0,1,17.6
+xz-lc4-d128m,1,arabidopsis.gff,NCBI GCF_000001735.4,genome-table,holdout3,25165824,639552,10.132,8.798,341491712,0,0.117,0.094,26853376,0,1,17.1
+xz-lc4-d128m,1,clarknet.log,Internet Traffic Archive; ClarkNet August 1995,logs,holdout3,25165824,1677756,13.066,11.665,347029504,0,0.226,0.170,26869760,0,1,19.6
+xz-lc4-d128m,1,ecma262.html,Ecma TC39,html,holdout3,7830074,526112,3.744,3.419,203702272,0,0.069,0.044,9519104,0,1,22.1
+xz-lc4-d128m,1,esbuild.wasm,esbuild-wasm 0.25.4,binary-wasm,holdout3,12144772,2237000,5.020,4.385,245874688,0,0.164,0.144,13828096,0,1,23.5
+xz-lc4-d128m,1,ffmpeg.tar,FFmpeg/FFmpeg,source-tree,holdout3,25165824,3255148,11.520,10.574,363003904,0,0.252,0.218,26853376,0,1,21.8
+xz-lc4-d128m,1,huwikibooks.xml,Hungarian Wikibooks,wiki-xml,holdout3,25165824,4090900,13.093,11.819,363053056,0,0.330,0.251,26869760,0,1,20.1
+xz-lc4-d128m,1,hywikisource.xml,Armenian Wikisource,wiki-xml,holdout3,25165824,3649780,15.548,14.278,362577920,0,0.387,0.266,26853376,0,1,19.8
+xz-lc4-d128m,1,italy.geojson,openpolis/geojson-italy,geo-json,holdout3,25165824,4311412,27.901,26.291,280936448,0,0.417,0.355,26869760,0,1,17.0
+xz-lc4-d128m,1,kodim08.bmp,Kodak image set,image-rgb,holdout3,1179702,767940,0.324,0.274,147111936,0,0.045,0.041,2867200,0,1,17.0
+xz-lc4-d128m,1,kodim15.bmp,Kodak image set,image-rgb,holdout3,1179702,563352,0.345,0.313,147062784,0,0.038,0.031,2867200,0,1,17.0
+xz-lc4-d128m,1,kodim19.bmp,Kodak image set,image-rgb,holdout3,1179702,608568,0.317,0.285,147079168,0,0.047,0.035,2883584,0,1,17.0
+xz-lc4-d128m,1,kotlin.tar,maven org.jetbrains.kotlin,binary-java,holdout3,4997120,696068,1.967,1.749,181518336,0,0.053,0.047,6701056,0,1,17.0
+xz-lc4-d128m,1,lahman.sqlite,WebucatorTraining/lahman-baseball-mysql,database,holdout3,25165824,6050152,13.763,12.161,363053056,0,0.382,0.341,26869760,0,1,17.7
+xz-lc4-d128m,1,lxml-win.tar,pypi/lxml 5.4.0,binary-pe,holdout3,8734720,2130492,2.729,2.503,215154688,0,0.144,0.123,10420224,0,1,17.1
+xz-lc4-d128m,1,m13.fits,astropy tutorials; M13,image-16bit,holdout3,2900160,1355316,1.324,1.245,105807872,0,0.106,0.084,4603904,0,1,17.1
+xz-lc4-d128m,1,minilm.safetensors,sentence-transformers/all-MiniLM-L6-v2,model-weights,holdout3,25165824,22122296,7.300,6.381,363053056,0,1.164,1.042,26869760,0,1,17.1
+xz-lc4-d128m,1,mousquetaires.txt,Project Gutenberg 13951,text-fr,holdout3,1450561,396752,0.678,0.602,111558656,0,0.021,0.019,3145728,0,1,17.1
+xz-lc4-d128m,1,nginx.tar,nginx/nginx,source-tree,holdout3,7997440,784300,3.560,3.097,206864384,0,0.080,0.065,9682944,0,1,17.6
+xz-lc4-d128m,1,noto-devanagari.ttf,notofonts,font,holdout3,243520,81192,0.071,0.064,138461184,0,0.014,0.011,1916928,0,1,17.6
+xz-lc4-d128m,1,organ.wav,kozco.com test sounds,audio,holdout3,4587112,3339820,1.291,1.174,177815552,0,0.214,0.187,6291456,0,1,17.6
+xz-lc4-d128m,1,owid-co2.csv,owid/co2-data,table,holdout3,15242657,3145156,16.908,14.856,190349312,0,0.412,0.291,16924672,0,1,17.7
+xz-lc4-d128m,1,pandas-arm64.tar,pypi/pandas 2.3.0,binary-elf,holdout3,25165824,4228596,11.134,9.870,363053056,0,0.435,0.290,26853376,0,1,18.6
+xz-lc4-d128m,1,poker.csv,UCI poker hand,table,holdout3,24538333,4918640,24.045,22.279,225001472,0,0.295,0.255,26214400,0,1,17.9
+xz-lc4-d128m,1,rasm.nc,xarray-data RASM,float-grid,holdout3,17139868,7625576,3.899,3.644,290635776,0,0.461,0.377,18841600,0,1,17.9
+xz-lc4-d128m,1,resnet.pdf,arXiv 1512.03385,compressed-pdf,holdout3,819383,708556,0.201,0.166,143949824,0,0.026,0.019,2490368,0,1,18.0
+xz-lc4-d128m,1,sakila.db,bradleygrant/sakila-sqlite3,database,holdout3,5791744,989176,2.719,2.366,188612608,0,0.095,0.083,7487488,0,1,18.0
+xz-lc4-d128m,1,sanguo.txt,Project Gutenberg 23950,text-zh,holdout3,1863656,634720,0.748,0.666,153305088,0,0.048,0.038,3538944,0,1,18.0
+xz-lc4-d128m,1,three.js,three 0.176.0,source-bundle,holdout3,1981078,286456,0.624,0.568,146161664,0,0.031,0.023,3653632,0,1,18.0

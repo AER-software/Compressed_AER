@@ -1,5 +1,49 @@
 # RC2 results
 
+## Candidate 5 (tag `rc2-candidate5`), 2026-12-25
+
+Criteria: bench/RC2_PROTOCOL.md. All numbers by the independent auditor (audit/RC2-candidate5.md, with every file, memory and the typed data). Raw rows: bench/results/raw/holdout3.
+
+Sealed holdout3, opened once: 29 files, 373,459,544 bytes.
+
+| codec | bytes | against the better LZMA2 row |
+|---|--:|--:|
+| **aerc level 10** | **78,851,328** | **-10.4%** |
+| bsc -b48 -e2 | 87,203,649 | -1.0% |
+| **aerc level 12** | **87,764,522** | **-0.3%** |
+| bzip3 -b 48 | 87,821,235 | -0.3% |
+| kanzi level 7 | 87,853,311 | -0.2% |
+| xz -9e | 88,049,240 | 0 |
+| xz lc=4, 128 MiB | 88,426,620 | +0.4% |
+| brotli 11 | 89,631,072 | +1.8% |
+| 7z PPMd o8 | 91,781,631 | +4.2% |
+| zstd -19 | 94,080,116 | +6.8% |
+| OpenZL, lz profile trained on the file, 2 min | 103,965,035 | +18.1% |
+| OpenZL serial | 112,447,279 | +27.7% |
+| gzip -6 | 118,836,007 | +35.0% |
+| libaec, 8 bit | 322,098,057 | |
+
+The lead of level 12 is not a general one: it is smaller than the better xz on 13 of 29 files, and minilm.safetensors alone brings more than the whole difference. In random draws of 29 of these files it wins 55% of the time.
+
+Time: five alternating runs, sums of medians, load 3 to 9.
+
+| set | codec | encode wall | encode CPU | decode wall | decode CPU | RAM MiB |
+|---|---|--:|--:|--:|--:|--:|
+| general | aerc 12 | 10.36 s | 43.38 | 0.851 s | 4.353 | 1745 / 174 |
+| | aerc 12, one thread | 32.55 | 32.47 | 3.340 | 3.310 | 756 / 174 |
+| | gzip -6 | 8.27 | 8.24 | 0.453 | 0.436 | 2 / 1 |
+| | libdeflate -6 | 2.93 | 2.91 | 0.423 | 0.396 | 132 / 132 |
+| | Deflate-6 on all cores | 0.57 | 3.57 | 0.169 | 0.497 | 137 / 132 |
+| holdout3 | aerc 12 | 17.83 | 80.86 | 0.810 | 3.298 | 1473 / 122 |
+| | aerc 12, one thread | 63.55 | 63.42 | 2.653 | 2.610 | 610 / 114 |
+| | gzip -6 | 13.28 | 13.24 | 0.513 | 0.487 | 2 / 1 |
+| | libdeflate -6 | 3.47 | 3.42 | 0.493 | 0.457 | 47 / 46 |
+| | Deflate-6 on all cores | 0.75 | 4.20 | 0.229 | 0.575 | 51 / 47 |
+
+The machine was calmer than in the trial of candidate 3 below, so seconds must not be compared between the two. On general level 12 takes 71,709,103 bytes, 2.81% below xz -9e (73,780,732). Level 10: 67,150,199 bytes, decode 23.6 s of CPU (limit 36.0).
+
+# Candidate 3, superseded
+
 Candidate: tag `rc2-candidate3`. Criteria: bench/RC2_PROTOCOL.md. Verdicts: audit/RC2.md (independent auditor). Raw rows: bench/results/raw/holdout2, bench/results/raw/rc2.
 
 ## Sealed holdout2, opened once: 29 files of 20 kinds, 336,964,288 bytes

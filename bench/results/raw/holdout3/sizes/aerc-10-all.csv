@@ -1,0 +1,30 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+aerc-10-all,10,arabidopsis.fna,NCBI GCF_000001735.4,genome,holdout3,25165824,6370597,23.984,23.271,551337984,0,2.870,3.141,119734272,0,1,17.5
+aerc-10-all,10,arabidopsis.gff,NCBI GCF_000001735.4,genome-table,holdout3,25165824,246705,4.027,3.945,624541696,0,2.878,2.328,138231808,0,1,24.5
+aerc-10-all,10,clarknet.log,Internet Traffic Archive; ClarkNet August 1995,logs,holdout3,25165824,852248,10.070,9.445,642924544,0,2.740,2.649,50184192,0,1,26.3
+aerc-10-all,10,ecma262.html,Ecma TC39,html,holdout3,7830074,321854,2.443,2.743,326598656,0,1.184,1.119,87392256,0,1,26.1
+aerc-10-all,10,esbuild.wasm,esbuild-wasm 0.25.4,binary-wasm,holdout3,12144772,1871345,11.957,18.854,1543503872,0,3.258,2.976,129859584,0,1,28.0
+aerc-10-all,10,ffmpeg.tar,FFmpeg/FFmpeg,source-tree,holdout3,25165824,2745559,26.769,39.800,1794703360,0,4.807,4.308,54935552,0,1,24.7
+aerc-10-all,10,huwikibooks.xml,Hungarian Wikibooks,wiki-xml,holdout3,25165824,3861552,49.426,45.312,1643708416,0,5.723,3.325,65257472,0,1,48.8
+aerc-10-all,10,hywikisource.xml,Armenian Wikisource,wiki-xml,holdout3,25165824,3270330,43.117,20.675,605306880,0,3.062,1.838,117784576,0,1,62.6
+aerc-10-all,10,italy.geojson,openpolis/geojson-italy,geo-json,holdout3,25165824,4110880,76.949,52.908,1632485376,0,5.738,3.226,68304896,0,1,71.3
+aerc-10-all,10,kodim08.bmp,Kodak image set,image-rgb,holdout3,1179702,697267,1.328,0.988,93880320,0,0.247,0.237,13123584,0,1,71.3
+aerc-10-all,10,kodim15.bmp,Kodak image set,image-rgb,holdout3,1179702,467717,1.135,0.855,92635136,0,0.701,0.580,39141376,0,1,72.7
+aerc-10-all,10,kodim19.bmp,Kodak image set,image-rgb,holdout3,1179702,513245,1.091,0.850,92864512,0,0.630,0.528,39190528,0,1,72.7
+aerc-10-all,10,kotlin.tar,maven org.jetbrains.kotlin,binary-java,holdout3,4997120,614777,2.951,1.855,254459904,0,1.852,1.033,84918272,0,1,75.0
+aerc-10-all,10,lahman.sqlite,WebucatorTraining/lahman-baseball-mysql,database,holdout3,25165824,4454838,62.393,52.518,1598636032,0,12.860,8.098,50577408,0,1,69.8
+aerc-10-all,10,lxml-win.tar,pypi/lxml 5.4.0,binary-pe,holdout3,8734720,1938564,11.290,11.087,1216987136,0,6.068,3.084,122634240,0,1,68.8
+aerc-10-all,10,m13.fits,astropy tutorials; M13,image-16bit,holdout3,2900160,1241578,4.523,2.486,155385856,0,0.471,0.374,21708800,0,1,67.6
+aerc-10-all,10,minilm.safetensors,sentence-transformers/all-MiniLM-L6-v2,model-weights,holdout3,25165824,20996761,96.120,66.238,1668939776,0,6.364,3.889,90472448,0,1,54.4
+aerc-10-all,10,mousquetaires.txt,Project Gutenberg 13951,text-fr,holdout3,1450561,322874,1.214,1.018,96518144,0,0.175,0.170,13287424,0,1,54.4
+aerc-10-all,10,nginx.tar,nginx/nginx,source-tree,holdout3,7997440,578489,3.203,2.278,294584320,0,1.836,1.386,87605248,0,1,54.2
+aerc-10-all,10,noto-devanagari.ttf,notofonts,font,holdout3,243520,73095,0.262,0.244,39944192,0,0.201,0.166,15876096,0,1,52.5
+aerc-10-all,10,organ.wav,kozco.com test sounds,audio,holdout3,4587112,3299942,6.848,5.061,214351872,0,1.946,1.420,34357248,0,1,51.0
+aerc-10-all,10,owid-co2.csv,owid/co2-data,table,holdout3,15242657,2386881,30.825,28.500,1581285376,0,7.921,5.311,128679936,0,1,42.3
+aerc-10-all,10,pandas-arm64.tar,pypi/pandas 2.3.0,binary-elf,holdout3,25165824,4047248,49.696,45.981,1769881600,0,6.285,3.230,67321856,0,1,45.2
+aerc-10-all,10,poker.csv,UCI poker hand,table,holdout3,24538333,4157511,32.934,19.671,620609536,0,3.984,3.131,117833728,0,1,38.7
+aerc-10-all,10,rasm.nc,xarray-data RASM,float-grid,holdout3,17139868,7238615,41.252,26.114,1497317376,0,3.383,2.288,63176704,0,1,48.3
+aerc-10-all,10,resnet.pdf,arXiv 1512.03385,compressed-pdf,holdout3,819383,703083,0.969,0.712,65191936,0,0.522,0.423,26492928,0,1,49.8
+aerc-10-all,10,sakila.db,bradleygrant/sakila-sqlite3,database,holdout3,5791744,704357,3.131,2.471,230752256,0,2.515,1.739,85573632,0,1,52.5
+aerc-10-all,10,sanguo.txt,Project Gutenberg 23950,text-zh,holdout3,1863656,552602,2.053,1.439,93569024,0,1.602,0.921,39731200,0,1,52.3
+aerc-10-all,10,three.js,three 0.176.0,source-bundle,holdout3,1981078,210814,1.729,1.030,115736576,0,0.854,0.480,39632896,0,1,52.3

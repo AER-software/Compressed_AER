@@ -1,0 +1,30 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+7z-ppmd-o8-m192,1,arabidopsis.fna,NCBI GCF_000001735.4,genome,holdout3,25165824,6547699,3.448,2.955,42598400,0,2.985,2.461,41615360,0,1,19.3
+7z-ppmd-o8-m192,1,arabidopsis.gff,NCBI GCF_000001735.4,genome-table,holdout3,25165824,1171792,0.496,0.447,32096256,0,0.583,0.502,31064064,0,1,19.3
+7z-ppmd-o8-m192,1,clarknet.log,Internet Traffic Archive; ClarkNet August 1995,logs,holdout3,25165824,1405903,0.476,0.452,39682048,0,0.727,0.667,38715392,0,1,19.3
+7z-ppmd-o8-m192,1,ecma262.html,Ecma TC39,html,holdout3,7830074,546884,0.240,0.217,20135936,0,0.272,0.238,19234816,0,1,19.3
+7z-ppmd-o8-m192,1,esbuild.wasm,esbuild-wasm 0.25.4,binary-wasm,holdout3,12144772,2529285,1.235,1.120,82264064,0,1.336,1.233,81346560,0,1,19.9
+7z-ppmd-o8-m192,1,ffmpeg.tar,FFmpeg/FFmpeg,source-tree,holdout3,25165824,3524567,1.851,1.696,119603200,0,2.171,1.870,118636544,0,1,19.2
+7z-ppmd-o8-m192,1,huwikibooks.xml,Hungarian Wikibooks,wiki-xml,holdout3,25165824,3842727,3.014,2.769,155451392,0,3.255,2.971,154468352,0,1,19.4
+7z-ppmd-o8-m192,1,hywikisource.xml,Armenian Wikisource,wiki-xml,holdout3,25165824,3497583,2.003,1.857,74776576,0,2.377,2.053,73809920,0,1,18.9
+7z-ppmd-o8-m192,1,italy.geojson,openpolis/geojson-italy,geo-json,holdout3,25165824,5335970,4.932,4.519,206913536,0,5.284,4.802,205914112,0,1,18.1
+7z-ppmd-o8-m192,1,kodim08.bmp,Kodak image set,image-rgb,holdout3,1179702,743049,0.268,0.236,22609920,0,0.291,0.258,21626880,0,1,18.1
+7z-ppmd-o8-m192,1,kodim15.bmp,Kodak image set,image-rgb,holdout3,1179702,517576,0.198,0.177,22691840,0,0.214,0.185,21692416,0,1,18.1
+7z-ppmd-o8-m192,1,kodim19.bmp,Kodak image set,image-rgb,holdout3,1179702,561078,0.192,0.171,24526848,0,0.259,0.218,24133632,0,1,18.1
+7z-ppmd-o8-m192,1,kotlin.tar,maven org.jetbrains.kotlin,binary-java,holdout3,4997120,814480,0.347,0.321,38797312,0,0.429,0.374,37765120,0,1,18.1
+7z-ppmd-o8-m192,1,lahman.sqlite,WebucatorTraining/lahman-baseball-mysql,database,holdout3,25165824,6546337,4.127,3.789,206946304,0,5.013,4.401,207011840,0,1,17.8
+7z-ppmd-o8-m192,1,lxml-win.tar,pypi/lxml 5.4.0,binary-pe,holdout3,8734720,2493425,1.367,1.250,131465216,0,1.438,1.351,130498560,0,1,17.8
+7z-ppmd-o8-m192,1,m13.fits,astropy tutorials; M13,image-16bit,holdout3,2900160,1299336,0.659,0.606,51249152,0,0.557,0.491,50249728,0,1,17.8
+7z-ppmd-o8-m192,1,minilm.safetensors,sentence-transformers/all-MiniLM-L6-v2,model-weights,holdout3,25165824,22126241,12.978,12.236,206946304,0,17.573,15.368,205930496,0,1,26.3
+7z-ppmd-o8-m192,1,mousquetaires.txt,Project Gutenberg 13951,text-fr,holdout3,1450561,309821,0.142,0.134,18481152,0,0.146,0.136,17580032,0,1,26.3
+7z-ppmd-o8-m192,1,nginx.tar,nginx/nginx,source-tree,holdout3,7997440,786521,0.316,0.288,30900224,0,0.322,0.297,29949952,0,1,26.3
+7z-ppmd-o8-m192,1,noto-devanagari.ttf,notofonts,font,holdout3,243520,92873,0.031,0.026,7274496,0,0.029,0.027,7094272,0,1,26.3
+7z-ppmd-o8-m192,1,organ.wav,kozco.com test sounds,audio,holdout3,4587112,3523727,1.815,1.689,64176128,0,2.020,1.795,63176704,0,1,26.1
+7z-ppmd-o8-m192,1,owid-co2.csv,owid/co2-data,table,holdout3,15242657,3421615,2.407,2.270,97615872,0,2.621,2.435,96665600,0,1,25.4
+7z-ppmd-o8-m192,1,pandas-arm64.tar,pypi/pandas 2.3.0,binary-elf,holdout3,25165824,5086958,4.022,2.863,182583296,0,3.406,3.146,181600256,0,1,29.1
+7z-ppmd-o8-m192,1,poker.csv,UCI poker hand,table,holdout3,24538333,4272264,0.652,0.576,6455296,0,0.636,0.608,5505024,0,1,28.0
+7z-ppmd-o8-m192,1,rasm.nc,xarray-data RASM,float-grid,holdout3,17139868,8049263,3.602,3.115,115851264,0,4.694,4.323,114868224,0,1,26.7
+7z-ppmd-o8-m192,1,resnet.pdf,arXiv 1512.03385,compressed-pdf,holdout3,819383,726943,0.233,0.216,17104896,0,0.241,0.225,16285696,0,1,26.7
+7z-ppmd-o8-m192,1,sakila.db,bradleygrant/sakila-sqlite3,database,holdout3,5791744,1201612,0.524,0.498,48676864,0,0.596,0.564,47742976,0,1,26.1
+7z-ppmd-o8-m192,1,sanguo.txt,Project Gutenberg 23950,text-zh,holdout3,1863656,532471,0.248,0.227,29966336,0,0.320,0.297,29573120,0,1,26.1
+7z-ppmd-o8-m192,1,three.js,three 0.176.0,source-bundle,holdout3,1981078,273631,0.086,0.079,17743872,0,0.124,0.111,16793600,0,1,26.1

@@ -59,6 +59,9 @@ so even perfect scaling gives 0.65 s, above the 0.555 s of gzip -6. That is a bo
 
 ## R23: why C1 and C3 do not both hold for this decoder
 
+**Out of date since R41 (2026-12-25).** With lasting decoder threads (R28) and the repaired parser (R35 to R39) the cheapest choice that passes C1 on general needs 0.51 to 0.52 s against 0.46 to 0.47 s of gzip -6: a miss by about 11%, at four times the encoding time of gzip -6.
+R41 is level 12 with three lines of src/pack.c changed: `use[j] = 0` instead of the comparison of samples, and near, far, passes of 8, 32, 3. The text below describes candidate 3.
+
 `research/rc2/frontier.c 73780732 research/rc2/sessions/s1.csv research/rc2/sessions/s2.csv` tries every choice of files that keep BWT blocks (medians of five runs).
 
 * LZA only: 85,239,679 bytes in 0.625 s. gzip -6: 0.555 s.

@@ -7,29 +7,36 @@ Both can lose or lock data at level 10, the default. Found by the audit of candi
 * D1: above 64 MiB of input, the content after the first 64 MiB can be lost. `unpack` reports it (CHECKSUM), but too late. `pack -o` decodes its result before publishing it and would fail instead; `pack` to standard output and `aer_encode` report success. Shown with forced block choices, never yet through the plain command line.
 * D2: a frame packed from a pipe can need more memory than `unpack` allows by default (MEMORY_LIMIT). The data is intact; a higher `-M` gives it back.
 
-Candidate 5 is in independent audit. Until that is done the table below, for candidate 3, holds.
+## RC2 (2026-12-25, tag `rc2-candidate5`): GOAL NOT MET, documented as unresolved
 
-## RC2 (2026-12-24, tag `rc2-candidate3`): GOAL NOT MET, documented as unresolved
-
-Goal: files smaller than LZMA2 and faster than Deflate-6 both ways, at the same time, keeping RC1's lead on developer data. Independent verdicts: audit/RC2.md. Numbers: bench/results/rc2.md.
+Goal: files smaller than LZMA2 and faster than Deflate-6 both ways, at the same time, keeping RC1's lead on developer data. Independent verdicts: audit/RC2-candidate5.md. Numbers: bench/results/rc2.md.
 
 | | Criterion | Result |
 |---|---|---|
-| C1 | level 12 smaller than LZMA2 | **missed**: -0.8% on general, **+1.3% on the sealed set** |
-| C2 | level 12 encodes faster than gzip -6 | **missed**: level at best (9.96 s against 9.88, ten threads against one), 52 to 63% slower on a busy machine; 2.1 times the CPU |
-| C3 | level 12 decodes faster than gzip -6 | **missed**: 2.2 to 3.8 times slower; 7 to 9 times the CPU |
-| C4 | level 10 at least 23.6% below xz on developer data | met: 23.62%, and val equal to RC1. Not by level 12 (+17.4%) |
-| C5 | level 10 decodes general within 36.0 s of CPU | met on a calm machine (30.3 to 30.9 s, developer's runs), not on a crowded one (42 to 58 s, auditor); RC1: 92.6 s |
-| C6 | exactness | met within the tests; two defects (refused valid files) found by the audit and fixed before the sealed set was opened |
-| C7 | memory | decode at most 174 MiB; encode up to 1.2 GiB on ten threads |
+| C1 | level 12 smaller than LZMA2 | met: -2.8% on general, **-0.32% on the sealed set**. Narrow: smaller on 13 of 29 files, and without one file (minilm.safetensors) the total would be larger |
+| C2 | level 12 encodes faster than gzip -6 | **missed**: 25% slower on general, 34% on the sealed set, with ten threads against one; 3.9 and 4.8 times the CPU |
+| C3 | level 12 decodes faster than gzip -6 | **missed**: 1.9 and 1.6 times the wall time; 7.6 and 5.4 times the CPU |
+| C4 | level 10 at least 23.6% below xz on developer data | met: 23.62%, and val equal to RC1. Not by level 12 (+12.8%) |
+| C5 | level 10 decodes general within 36.0 s of CPU | met: 23.6 s at load 2 to 5 |
+| C6 | exactness | met within the tests; the auditor found no new defect |
+| C7 | memory | decode at most 193 MiB; encode up to 1.7 GiB |
 | C8 | OpenZL and libaec | measured. OpenZL halves our size on data whose layout it knows |
 
-What RC2 did reach: level 10 is the smallest of 15 codec settings on the sealed mixed set (60,744,417 bytes, 14.5% below LZMA2), and its decoding deficit on general files is gone on a calm machine.
+What RC2 did reach: level 10 is the smallest of the 15 codec settings measured on the sealed mixed set (78,851,328 bytes, 10.4% below LZMA2). Level 12 decodes faster than that of candidate 3 and is smaller.
 
-Why the three goals do not meet: every block choice that passes C1 on general costs at least 0.751 s more than the LZA decoder, where gzip takes 0.555 s in all (R23, with its limits). Tried without success: smaller regions (R20),
-free transforms (R22), LZA alone (R18). **Open**: an inverse BWT that is several times faster, or an LZ format about 13% denser at the speed of LZA. holdout2 is used up; a next candidate needs a new one.
+Why the three goals do not meet (R41, general corpus, calm machine, developer's runs). Below 1 is faster than gzip -6:
 
-Check: `git checkout rc2-candidate3 && make release test test-reference test-math`; `make sanitize`.
+| variant | size against LZMA2 | encode, gzip -6 = 1 | decode, gzip -6 = 1 |
+|---|--:|--:|--:|
+| level 12 | -2.8% | 1.3 | 1.8 |
+| LZA blocks only, slow parser | +3.6% | 4.0 | 0.85 |
+| the same, BWT blocks where they cost least | 0.0% | not measured | 1.11 (computed) |
+
+The last row picks files with knowledge of the results, so a real rule would do worse.
+
+**Open**, both needed: a parser more than four times faster at the density of the slow one; and either a decoder of BWT blocks that takes about 40% less time, or an LZ format 3.5% denser at the same decoding speed. Nothing here proves that the goal is impossible. holdout3 is used up; a next candidate needs a new sealed set.
+
+Check: `git checkout rc2-candidate5 && make release test test-reference test-math`; `make sanitize`. Candidate 3 is judged in audit/RC2.md.
 
 ---
 

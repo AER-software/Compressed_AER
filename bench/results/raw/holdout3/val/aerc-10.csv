@@ -1,0 +1,17 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+aerc-10,1,caddy.tar,caddyserver/caddy,repo-snapshots,val,21196800,705835,3.542,3.006,550764544,0,1.307,1.265,134561792,0,1,9.5
+aerc-10,1,clap.tar,clap-rs/clap,repo-snapshots,val,12400640,348529,1.959,1.715,413794304,0,0.959,0.950,125632512,0,1,9.4
+aerc-10,1,deb-bash.log,debian-buildd/bash,ci-log,val,544051,29337,0.125,0.123,64831488,0,0.095,0.093,25526272,0,1,9.4
+aerc-10,1,deb-coreutils.log,debian-buildd/coreutils,ci-log,val,803676,32066,0.167,0.165,68993024,0,0.127,0.125,25804800,0,1,9.4
+aerc-10,1,deb-nginx.log,debian-buildd/nginx,ci-log,val,384678,19780,0.094,0.093,45514752,0,0.073,0.072,19070976,0,1,9.4
+aerc-10,1,gtk-ci.log,GNOME/gtk,ci-log,val,1062271,47749,0.268,0.266,99336192,0,0.181,0.179,38666240,0,1,9.4
+aerc-10,1,hadoop.log,loghub/Hadoop,logs,val,239767,7986,0.042,0.041,40763392,0,0.028,0.027,15728640,0,1,9.4
+aerc-10,1,hermes.jsonl,lambda/hermes-agent-reasoning-traces,agent-transcripts,val,10260373,441178,1.500,1.496,401014784,0,0.898,0.896,123387904,0,1,9.1
+aerc-10,1,hono.tar,honojs/hono,repo-snapshots,val,22999040,1458689,3.412,3.401,595492864,0,1.405,1.402,61571072,0,1,8.6
+aerc-10,1,hpc.log,loghub/HPC,logs,val,7999989,162014,1.274,1.270,303579136,0,0.643,0.641,87588864,0,1,8.6
+aerc-10,1,leveldb.tar,google/leveldb,source-tree,val,1013760,128948,0.260,0.258,72679424,0,0.185,0.184,26099712,0,1,8.6
+aerc-10,1,libuv.log,libuv/libuv,patches,val,3722857,397956,0.716,0.714,194756608,0,0.449,0.448,66584576,0,1,8.6
+aerc-10,1,tornado.patch,tornadoweb/tornado,patches,val,1440255,185595,0.364,0.362,105840640,0,0.242,0.241,39124992,0,1,8.6
+aerc-10,1,wikimedia.jsonl,wikimedia/recentchange,jsonl-events,val,8998943,404021,1.626,1.624,388644864,0,0.944,0.940,122191872,0,1,8.2
+aerc-10,1,zlib.tar,madler/zlib,source-tree,val,3829760,1225981,1.222,1.219,202702848,0,0.799,0.797,67239936,0,1,8.2
+aerc-10,1,zookeeper.log,loghub/Zookeeper,logs,val,10426438,60704,1.323,1.319,405012480,0,0.749,0.746,123518976,0,1,7.8

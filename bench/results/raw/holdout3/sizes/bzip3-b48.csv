@@ -1,0 +1,30 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+bzip3-b48,1,arabidopsis.fna,NCBI GCF_000001735.4,genome,holdout3,25165824,6327330,3.770,3.184,258392064,0,3.042,2.889,258867200,0,1,18.0
+bzip3-b48,1,arabidopsis.gff,NCBI GCF_000001735.4,genome-table,holdout3,25165824,578670,0.805,0.719,258555904,0,0.415,0.366,259047424,0,1,18.0
+bzip3-b48,1,clarknet.log,Internet Traffic Archive; ClarkNet August 1995,logs,holdout3,25165824,1332005,2.798,2.423,258555904,0,1.931,1.735,259080192,0,1,17.4
+bzip3-b48,1,ecma262.html,Ecma TC39,html,holdout3,7830074,502606,0.653,0.566,223870976,0,0.310,0.285,224378880,0,1,17.0
+bzip3-b48,1,esbuild.wasm,esbuild-wasm 0.25.4,binary-wasm,holdout3,12144772,2328110,1.396,1.311,232472576,0,0.818,0.796,232931328,0,1,17.0
+bzip3-b48,1,ffmpeg.tar,FFmpeg/FFmpeg,source-tree,holdout3,25165824,3353496,2.090,2.087,256049152,0,1.282,1.271,256475136,0,1,16.5
+bzip3-b48,1,huwikibooks.xml,Hungarian Wikibooks,wiki-xml,holdout3,25165824,3823985,2.476,2.232,258523136,0,1.684,1.616,259063808,0,1,16.6
+bzip3-b48,1,hywikisource.xml,Armenian Wikisource,wiki-xml,holdout3,25165824,3227451,3.001,2.834,258523136,0,2.104,2.003,258965504,0,1,16.1
+bzip3-b48,1,italy.geojson,openpolis/geojson-italy,geo-json,holdout3,25165824,6295201,3.364,3.033,258555904,0,2.364,2.228,258965504,0,1,16.3
+bzip3-b48,1,kodim08.bmp,Kodak image set,image-rgb,holdout3,1179702,688302,0.195,0.181,210567168,0,0.133,0.125,209977344,0,1,16.3
+bzip3-b48,1,kodim15.bmp,Kodak image set,image-rgb,holdout3,1179702,463655,0.205,0.182,210567168,0,0.134,0.126,211025920,0,1,16.3
+bzip3-b48,1,kodim19.bmp,Kodak image set,image-rgb,holdout3,1179702,505837,0.198,0.183,210599936,0,0.129,0.119,209977344,0,1,16.3
+bzip3-b48,1,kotlin.tar,maven org.jetbrains.kotlin,binary-java,holdout3,4997120,794815,0.502,0.480,217956352,0,0.323,0.309,218431488,0,1,16.3
+bzip3-b48,1,lahman.sqlite,WebucatorTraining/lahman-baseball-mysql,database,holdout3,25165824,5822973,3.562,3.333,258162688,0,2.223,2.053,258637824,0,1,15.8
+bzip3-b48,1,lxml-win.tar,pypi/lxml 5.4.0,binary-pe,holdout3,8734720,2507949,1.156,1.078,225427456,0,0.809,0.708,225918976,0,1,15.7
+bzip3-b48,1,m13.fits,astropy tutorials; M13,image-16bit,holdout3,2900160,1240298,0.504,0.428,214040576,0,0.295,0.252,213434368,0,1,15.7
+bzip3-b48,1,minilm.safetensors,sentence-transformers/all-MiniLM-L6-v2,model-weights,holdout3,25165824,20861222,4.091,3.869,258555904,0,4.707,4.263,257933312,0,1,17.3
+bzip3-b48,1,mousquetaires.txt,Project Gutenberg 13951,text-fr,holdout3,1450561,313285,0.256,0.217,211107840,0,0.158,0.137,211582976,0,1,17.3
+bzip3-b48,1,nginx.tar,nginx/nginx,source-tree,holdout3,7997440,724273,0.772,0.712,223084544,0,0.470,0.419,223526912,0,1,17.3
+bzip3-b48,1,noto-devanagari.ttf,notofonts,font,holdout3,243520,95255,0.072,0.063,208699392,0,0.055,0.042,209190912,0,1,17.3
+bzip3-b48,1,organ.wav,kozco.com test sounds,audio,holdout3,4587112,3316642,0.951,0.810,217366528,0,0.732,0.656,216760320,0,1,17.3
+bzip3-b48,1,owid-co2.csv,owid/co2-data,table,holdout3,15242657,3145373,1.946,1.832,238223360,0,1.528,1.446,238714880,0,1,17.7
+bzip3-b48,1,pandas-arm64.tar,pypi/pandas 2.3.0,binary-elf,holdout3,25165824,4916602,2.667,2.463,256983040,0,1.957,1.853,257409024,0,1,20.1
+bzip3-b48,1,poker.csv,UCI poker hand,table,holdout3,24538333,4110107,3.689,3.385,257294336,0,3.089,2.816,256704512,0,1,19.7
+bzip3-b48,1,rasm.nc,xarray-data RASM,float-grid,holdout3,17139868,7879909,1.604,1.499,238157824,0,1.666,1.556,238567424,0,1,19.9
+bzip3-b48,1,resnet.pdf,arXiv 1512.03385,compressed-pdf,holdout3,819383,713239,0.159,0.146,209879040,0,0.142,0.124,210370560,0,1,19.9
+bzip3-b48,1,sakila.db,bradleygrant/sakila-sqlite3,database,holdout3,5791744,1131468,0.792,0.724,219480064,0,0.477,0.415,219922432,0,1,19.9
+bzip3-b48,1,sanguo.txt,Project Gutenberg 23950,text-zh,holdout3,1863656,550090,0.329,0.281,211943424,0,0.151,0.137,212467712,0,1,19.9
+bzip3-b48,1,three.js,three 0.176.0,source-bundle,holdout3,1981078,271087,0.247,0.222,212172800,0,0.145,0.128,212631552,0,1,19.9

@@ -1,0 +1,30 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+aerc-12-T1,1,arabidopsis.fna,NCBI GCF_000001735.4,genome,holdout3,25165824,6979159,1.788,1.785,379076608,0,0.443,0.434,120012800,0,1,7.6
+aerc-12-T1,1,arabidopsis.gff,NCBI GCF_000001735.4,genome-table,holdout3,25165824,667639,3.562,3.558,406405120,0,0.026,0.022,27410432,0,1,7.2
+aerc-12-T1,1,clarknet.log,Internet Traffic Archive; ClarkNet August 1995,logs,holdout3,25165824,1546765,1.042,1.038,347914240,0,0.252,0.244,116424704,0,1,7.2
+aerc-12-T1,1,ecma262.html,Ecma TC39,html,holdout3,7830074,516045,0.367,0.366,200261632,0,0.075,0.074,51838976,0,1,7.2
+aerc-12-T1,1,esbuild.wasm,esbuild-wasm 0.25.4,binary-wasm,holdout3,12144772,2320694,3.326,3.319,286457856,0,0.049,0.047,16678912,0,1,7.0
+aerc-12-T1,1,ffmpeg.tar,FFmpeg/FFmpeg,source-tree,holdout3,25165824,3643488,4.611,4.608,632995840,0,0.224,0.221,119603200,0,1,6.6
+aerc-12-T1,1,huwikibooks.xml,Hungarian Wikibooks,wiki-xml,holdout3,25165824,4309034,6.760,6.745,443318272,0,0.070,0.069,28868608,0,1,6.4
+aerc-12-T1,1,hywikisource.xml,Armenian Wikisource,wiki-xml,holdout3,25165824,3525994,1.363,1.358,407699456,0,0.294,0.291,117751808,0,1,6.2
+aerc-12-T1,1,italy.geojson,openpolis/geojson-italy,geo-json,holdout3,25165824,4354786,7.463,7.452,453165056,0,0.087,0.086,28819456,0,1,5.8
+aerc-12-T1,1,kodim08.bmp,Kodak image set,image-rgb,holdout3,1179702,696602,0.264,0.263,128483328,0,0.014,0.013,6651904,0,1,5.8
+aerc-12-T1,1,kodim15.bmp,Kodak image set,image-rgb,holdout3,1179702,512262,0.340,0.338,133742592,0,0.012,0.011,6291456,0,1,5.8
+aerc-12-T1,1,kodim19.bmp,Kodak image set,image-rgb,holdout3,1179702,569214,0.297,0.296,135184384,0,0.013,0.012,6668288,0,1,5.8
+aerc-12-T1,1,kotlin.tar,maven org.jetbrains.kotlin,binary-java,holdout3,4997120,733596,1.208,1.205,189923328,0,0.017,0.016,8159232,0,1,5.5
+aerc-12-T1,1,lahman.sqlite,WebucatorTraining/lahman-baseball-mysql,database,holdout3,25165824,6012662,6.295,6.274,453410816,0,0.119,0.112,29245440,0,1,5.1
+aerc-12-T1,1,lxml-win.tar,pypi/lxml 5.4.0,binary-pe,holdout3,8734720,2259454,2.012,2.009,238551040,0,0.044,0.040,14237696,0,1,5.1
+aerc-12-T1,1,m13.fits,astropy tutorials; M13,image-16bit,holdout3,2900160,1296197,0.255,0.253,97894400,0,0.037,0.035,21692416,0,1,5.1
+aerc-12-T1,1,minilm.safetensors,sentence-transformers/all-MiniLM-L6-v2,model-weights,holdout3,25165824,21094395,3.275,3.267,443400192,0,0.177,0.174,32849920,0,1,4.9
+aerc-12-T1,1,mousquetaires.txt,Project Gutenberg 13951,text-fr,holdout3,1450561,353360,0.191,0.189,105512960,0,0.018,0.017,11763712,0,1,4.9
+aerc-12-T1,1,nginx.tar,nginx/nginx,source-tree,holdout3,7997440,841195,2.171,2.169,241483776,0,0.021,0.020,10944512,0,1,4.6
+aerc-12-T1,1,noto-devanagari.ttf,notofonts,font,holdout3,243520,84657,0.098,0.097,38600704,0,0.005,0.004,2736128,0,1,4.6
+aerc-12-T1,1,organ.wav,kozco.com test sounds,audio,holdout3,4587112,3327678,0.735,0.720,175882240,0,0.044,0.044,10682368,0,1,4.6
+aerc-12-T1,1,owid-co2.csv,owid/co2-data,table,holdout3,15242657,3286899,4.587,4.584,371703808,0,0.063,0.062,19316736,0,1,4.3
+aerc-12-T1,1,pandas-arm64.tar,pypi/pandas 2.3.0,binary-elf,holdout3,25165824,4238145,6.421,6.404,458670080,0,0.088,0.086,29163520,0,1,4.3
+aerc-12-T1,1,poker.csv,UCI poker hand,table,holdout3,24538333,4579488,1.375,1.369,514621440,0,0.410,0.409,117899264,0,1,4.3
+aerc-12-T1,1,rasm.nc,xarray-data RASM,float-grid,holdout3,17139868,7473480,2.250,2.249,365854720,0,0.077,0.074,21872640,0,1,4.4
+aerc-12-T1,1,resnet.pdf,arXiv 1512.03385,compressed-pdf,holdout3,819383,716215,0.111,0.109,104349696,0,0.008,0.007,5029888,0,1,4.4
+aerc-12-T1,1,sakila.db,bradleygrant/sakila-sqlite3,database,holdout3,5791744,936821,1.388,1.387,203505664,0,0.024,0.022,9502720,0,1,4.4
+aerc-12-T1,1,sanguo.txt,Project Gutenberg 23950,text-zh,holdout3,1863656,587054,0.199,0.197,113508352,0,0.023,0.022,14532608,0,1,4.4
+aerc-12-T1,1,three.js,three 0.176.0,source-bundle,holdout3,1981078,301544,0.599,0.597,137576448,0,0.009,0.008,5029888,0,1,4.4
