@@ -10,7 +10,8 @@
 | solid-train.csv / solid-val.csv | same split | 1 / 1 | 79,667,908 / 107,323,298 | same (concatenation) |
 | general.csv | descriptive only; development data for RC2 | see file | see file | same |
 | holdout2.csv | RC2 holdout until 2026-12-24, development data since | 29 | 336,964,288 | `bash bench/corpus_holdout2.sh` |
-| holdout3.csv | RC2 holdout | 29 | 373,459,544 | sealed; `bash bench/corpus_holdout3.sh` |
+| holdout3.csv | development data since 2026-12-25 | 29 | 373,459,544 | opened by the auditor of candidate 5; `bash bench/corpus_holdout3.sh` |
+| holdout4.csv | RC2 holdout | 28 | 397,712,702 | sealed; `bash bench/corpus_holdout4.sh` |
 
 Data root: `/Users/bene/Compressed_AER/scratch/b/corpus/<split>`; holdout: `/Users/bene/Compressed_AER/scratch/SEALED_HOLDOUT/data` (read-only).
 Columns: file, family, split, bytes, sha256, project, ref (tag=commit, dataset revision, or job id), licence, url, command (function call in
@@ -53,3 +54,10 @@ Dumps with "latest" in the address, the HTML standard and files on a main branch
 holdout2 was opened by the auditor of candidate 3 and has guided R36 to R39 since, so it proves nothing any more. 29 files replace it kind by kind, each from another source, or from another file of
 the same collection (Kodak, Gutenberg, NCBI, Wikimedia, Our World in Data, xarray-data, astropy, kozco.com, notofonts, arXiv, PyPI). The list was committed before the download (6bc0a04); no
 download failed and nothing was replaced; no compressor has read the files. Overlap with train, val, general and holdout2: at most 3.5% (holdout3-overlap.csv; licence texts and build boilerplate).
+
+## holdout4 (RC2, candidate 6)
+
+holdout3 was opened by the auditor of candidate 5 and has guided R45 to R50 since, so it proves nothing any more. 28 files replace it kind by kind. The list was committed before the download (f00dbdf). `bench/overlap.c` then
+found four of them whole in the development data (sql.js, the xarray air temperature grid, NotoSansArabic, Chinook). They left, as the list's rule says, and four other sources of the same kinds took their place, committed
+before their own download. No compressor has read the files. Overlap with train, val, general, holdout2 and holdout3: at most 8.7% (faust.txt, 218 KB: the Project Gutenberg licence), 3.8% for the
+next one, all others below 3% (holdout4-overlap.csv).
