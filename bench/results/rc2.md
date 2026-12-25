@@ -1,6 +1,48 @@
 # RC2 results
 
-## Candidate 5 (tag `rc2-candidate5`), 2026-12-25
+## Candidate 6 (tag `rc2-candidate6`), 2026-12-25
+
+Criteria: bench/RC2_PROTOCOL.md. All numbers by the independent auditor (audit/RC2-candidate6.md, with every file, memory and the typed data). Raw rows: bench/results/raw/holdout4.
+
+Sealed holdout4, opened once: 28 files, 397,712,702 bytes.
+
+| codec | bytes | against the better LZMA2 row |
+|---|--:|--:|
+| **aerc level 10** | **101,764,390** | **-7.4%** |
+| bzip3 -b 48 | 107,014,884 | -2.6% |
+| kanzi level 7 | 107,464,371 | -2.2% |
+| bsc -b48 -e2 | 107,913,862 | -1.8% |
+| **aerc level 12** | **108,798,260** | **-1.0%** |
+| xz -9e | 109,853,940 | 0 |
+| xz lc=4, 128 MiB | 109,892,516 | +0.0% |
+| brotli 11 | 110,505,572 | +0.6% |
+| 7z PPMd o8 | 112,117,687 | +2.1% |
+| zstd -19 | 113,731,086 | +3.5% |
+| OpenZL, lz profile trained on the file, 2 min | 122,671,975 | +11.7% |
+| OpenZL serial | 129,398,871 | +17.8% |
+| gzip -6 | 135,284,020 | +23.1% |
+| libaec, 8 bit | 347,232,254 | |
+
+Level 12 is smaller than the better xz on 13 of 28 files, and three other codecs are smaller in total. General: 71,709,103 bytes, 2.81% below xz -9e.
+
+Time: five alternating runs, sums of medians, load 3.5 to 8.7.
+
+| set | codec | encode wall | encode CPU | decode wall | decode CPU | RAM MiB |
+|---|---|--:|--:|--:|--:|--:|
+| general | aerc 12 | 8.09 s | 48.09 | 0.847 s | 4.409 | 1594 / 174 |
+| | aerc 12, one thread | 31.58 | 31.45 | 3.545 | 3.486 | 686 / 174 |
+| | gzip -6 | 8.50 | 8.46 | 0.473 | 0.453 | 2 / 1 |
+| | libdeflate -6 | 3.01 | 2.98 | 0.455 | 0.420 | 132 / 132 |
+| | Deflate-6 on all cores | 0.61 | 3.59 | 0.227 | 0.506 | 137 / 132 |
+| holdout4 | aerc 12 | 12.14 | 78.21 | 0.794 | 3.603 | 1371 / 128 |
+| | aerc 12, one thread | 54.81 | 54.68 | 2.761 | 2.720 | 579 / 124 |
+| | gzip -6 | 10.99 | 10.95 | 0.493 | 0.475 | 2 / 1 |
+| | libdeflate -6 | 3.26 | 3.23 | 0.520 | 0.493 | 48 / 47 |
+| | Deflate-6 on all cores | 0.69 | 3.91 | 0.215 | 0.611 | 51 / 47 |
+
+Level 10 on general: 67,150,199 bytes, decode 23.2 s of CPU (limit 36.0). Against Deflate with as many threads, level 12 takes 13 and 18 times the encoding time and 3.7 times the decoding time.
+
+## Candidate 5 (tag `rc2-candidate5`), superseded
 
 Criteria: bench/RC2_PROTOCOL.md. All numbers by the independent auditor (audit/RC2-candidate5.md, with every file, memory and the typed data). Raw rows: bench/results/raw/holdout3.
 

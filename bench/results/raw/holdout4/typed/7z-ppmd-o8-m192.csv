@@ -1,0 +1,5 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+7z-ppmd-o8-m192,1,mr,silesia/mr,silesia,general,9970564,2311214,4.564,1.206,69402624,0,2.959,1.166,68321280,0,1,79.0
+7z-ppmd-o8-m192,1,sao,silesia/sao,silesia,general,7251944,4774463,10.604,2.596,91258880,0,9.315,3.085,90144768,0,1,78.0
+7z-ppmd-o8-m192,1,x-ray,silesia/x-ray,silesia,general,8474240,3850888,6.778,2.737,126500864,0,6.383,2.809,126009344,0,1,70.8
+7z-ppmd-o8-m192,1,sar32bit.dat,libaec 1.1.8,ccsds-121,numeric,1048576,318202,0.100,0.097,21692416,0,0.137,0.126,20643840,0,1,70.8

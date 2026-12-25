@@ -1,0 +1,5 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+aerc-12,10,mr,silesia/mr,silesia,general,9970564,2240214,1.212,0.732,219496448,0,0.150,0.237,66830336,0,1,17.5
+aerc-12,10,sao,silesia/sao,silesia,general,7251944,4579065,1.189,1.911,732430336,0,0.062,0.101,33554432,0,1,17.5
+aerc-12,10,x-ray,silesia/x-ray,silesia,general,8474240,3863196,0.502,0.870,192610304,0,0.174,0.246,59244544,0,1,17.5
+aerc-12,10,sar32bit.dat,libaec 1.1.8,ccsds-121,numeric,1048576,328890,0.996,0.301,135512064,0,0.038,0.024,9060352,0,1,20.4

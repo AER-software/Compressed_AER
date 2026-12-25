@@ -1,0 +1,5 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+bzip3-b48,1,mr,silesia/mr,silesia,general,9970564,2119990,6.354,1.393,224329728,0,3.691,1.177,227213312,0,1,57.8
+bzip3-b48,1,sao,silesia/sao,silesia,general,7251944,4673307,4.160,1.204,222560256,0,4.824,1.012,221790208,0,1,64.4
+bzip3-b48,1,x-ray,silesia/x-ray,silesia,general,8474240,3657083,7.225,1.545,224968704,0,3.348,0.843,224002048,0,1,70.1
+bzip3-b48,1,sar32bit.dat,libaec 1.1.8,ccsds-121,numeric,1048576,310178,0.201,0.178,210305024,0,0.742,0.150,209436672,0,1,70.1

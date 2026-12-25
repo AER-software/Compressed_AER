@@ -1,0 +1,5 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+openzl-u32,1,mr,silesia/mr,silesia,general,9970564,3206259,0.613,0.225,153223168,0,0.062,0.049,45072384,0,1,14.4
+openzl-u32,1,sao,silesia/sao,silesia,general,7251944,4929508,0.884,0.237,101957632,0,0.086,0.055,42369024,0,1,14.4
+openzl-u32,1,x-ray,silesia/x-ray,silesia,general,8474240,5164232,1.138,0.269,169148416,0,0.109,0.064,52658176,0,1,17.5
+openzl-u32,1,sar32bit.dat,libaec 1.1.8,ccsds-121,numeric,1048576,380501,0.090,0.031,26263552,0,0.055,0.018,10256384,0,1,17.5

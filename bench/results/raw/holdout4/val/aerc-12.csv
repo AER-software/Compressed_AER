@@ -1,0 +1,17 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+aerc-12,10,caddy.tar,caddyserver/caddy,repo-snapshots,val,21196800,962388,1.792,4.462,1046167552,0,0.024,0.041,31735808,0,1,29.0
+aerc-12,10,clap.tar,clap-rs/clap,repo-snapshots,val,12400640,533295,2.814,2.847,808189952,0,0.109,0.029,19480576,0,1,29.0
+aerc-12,10,deb-bash.log,debian-buildd/bash,ci-log,val,544051,45337,0.387,0.137,59080704,0,0.013,0.006,2949120,0,1,29.0
+aerc-12,10,deb-coreutils.log,debian-buildd/coreutils,ci-log,val,803676,56174,0.319,0.181,93241344,0,0.144,0.019,7356416,0,1,29.0
+aerc-12,10,deb-nginx.log,debian-buildd/nginx,ci-log,val,384678,32338,0.220,0.087,47874048,0,0.009,0.003,2703360,0,1,29.0
+aerc-12,10,gtk-ci.log,GNOME/gtk,ci-log,val,1062271,88656,0.311,0.424,164642816,0,0.078,0.006,4243456,0,1,35.9
+aerc-12,10,hadoop.log,loghub/Hadoop,logs,val,239767,14002,0.152,0.079,33783808,0,0.019,0.005,2424832,0,1,35.9
+aerc-12,10,hermes.jsonl,lambda/hermes-agent-reasoning-traces,agent-transcripts,val,10260373,652980,1.338,2.393,709345280,0,0.183,0.027,17596416,0,1,35.9
+aerc-12,10,hono.tar,honojs/hono,repo-snapshots,val,22999040,1652671,2.189,4.310,1055277056,0,0.072,0.036,34619392,0,1,35.9
+aerc-12,10,hpc.log,loghub/HPC,logs,val,7999989,366959,1.552,2.873,840138752,0,0.020,0.027,15908864,0,1,42.1
+aerc-12,10,leveldb.tar,google/leveldb,source-tree,val,1013760,177706,0.402,0.289,124993536,0,0.017,0.017,8814592,0,1,42.1
+aerc-12,10,libuv.log,libuv/libuv,patches,val,3722857,531831,0.191,0.696,121192448,0,0.041,0.086,26214400,0,1,42.1
+aerc-12,10,tornado.patch,tornadoweb/tornado,patches,val,1440255,254568,0.131,0.329,92176384,0,0.031,0.028,11649024,0,1,42.1
+aerc-12,10,wikimedia.jsonl,wikimedia/recentchange,jsonl-events,val,8998943,643925,1.118,2.581,939720704,0,0.014,0.021,17268736,0,1,42.1
+aerc-12,10,zlib.tar,madler/zlib,source-tree,val,3829760,1347007,0.679,1.044,409436160,0,0.016,0.019,12812288,0,1,42.1
+aerc-12,10,zookeeper.log,loghub/Zookeeper,logs,val,10426438,224131,1.672,4.036,1123483648,0,0.023,0.019,16007168,0,1,42.1

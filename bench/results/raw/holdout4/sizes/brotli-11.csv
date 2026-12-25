@@ -1,0 +1,29 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+brotli-11,1,adam.pdf,arXiv 1412.6980,compressed-pdf,holdout4,584641,491799,4.541,1.401,26705920,0,0.017,0.010,3473408,0,1,52.3
+brotli-11,1,adult.csv,UCI adult,table,holdout4,3974305,295048,19.077,6.484,79265792,0,0.025,0.011,6668288,0,1,52.2
+brotli-11,1,c14.fits,astropy tutorials; TAN C14,image-16bit,holdout4,25165824,19865550,150.328,56.338,215154688,0,0.495,0.250,28065792,0,1,66.7
+brotli-11,1,curl.tar,curl/curl,source-tree,holdout4,20797440,2271607,43.399,27.207,224952320,0,0.040,0.030,20168704,0,1,56.3
+brotli-11,1,d3.js,d3 7.9.0,source-bundle,holdout4,587043,113727,0.913,0.853,23396352,0,0.013,0.005,3080192,0,1,56.3
+brotli-11,1,duckdb.wasm,duckdb-wasm 1.29.0,binary-wasm,holdout4,25165824,2704761,97.613,50.283,248659968,0,0.060,0.044,20955136,0,1,46.0
+brotli-11,1,elegans.fna,NCBI GCF_000002985.6,genome,holdout4,25165824,6812517,97.394,64.067,236912640,0,0.166,0.149,28377088,0,1,30.6
+brotli-11,1,elegans.gff,NCBI GCF_000002985.6,genome-table,holdout4,25165824,859860,61.849,39.739,185958400,0,0.026,0.021,19759104,0,1,33.3
+brotli-11,1,ersst.nc,xarray-data ERSST v5,float-grid,holdout4,19018028,18566501,55.823,54.470,205897728,0,0.146,0.145,29327360,0,1,18.9
+brotli-11,1,faust.txt,Project Gutenberg 2229,text-de,holdout4,218440,74874,0.246,0.245,14434304,0,0.005,0.004,2375680,0,1,18.9
+brotli-11,1,hewikibooks.xml,Hebrew Wikibooks,wiki-xml,holdout4,25165824,4216538,39.027,38.185,266911744,0,0.046,0.045,20217856,0,1,15.8
+brotli-11,1,kalevala.txt,Project Gutenberg 7000,text-fi,holdout4,658382,170257,0.833,0.815,24297472,0,0.006,0.005,3211264,0,1,15.8
+brotli-11,1,kodim03.bmp,Kodak image set,image-rgb,holdout4,1179702,466645,1.975,1.974,35422208,0,0.009,0.008,4063232,0,1,15.8
+brotli-11,1,kodim11.bmp,Kodak image set,image-rgb,holdout4,1179702,605200,1.905,1.903,37339136,0,0.010,0.009,4128768,0,1,15.2
+brotli-11,1,kodim22.bmp,Kodak image set,image-rgb,holdout4,1179702,759301,2.193,2.191,38338560,0,0.012,0.011,4177920,0,1,15.2
+brotli-11,1,kreise.geojson,isellsoap/deutschlandGeoJSON,geo-json,holdout4,8106409,1063229,11.751,11.310,111591424,0,0.017,0.016,11190272,0,1,15.5
+brotli-11,1,l3.safetensors,sentence-transformers/paraphrase-MiniLM-L3-v2,model-weights,holdout4,25165824,22134021,54.028,52.210,226443264,0,0.235,0.234,26689536,0,1,13.1
+brotli-11,1,matplotlib-win.tar,pypi/matplotlib 3.10.1,binary-pe,holdout4,20572160,4976751,32.861,32.650,334364672,0,0.095,0.062,20873216,0,1,9.9
+brotli-11,1,noto-ethiopic.ttf,notofonts,font,holdout4,309844,93758,0.541,0.514,19349504,0,0.005,0.004,2555904,0,1,9.9
+brotli-11,1,owid-covid.csv,owid covid compact,table,holdout4,25165824,2054402,50.254,49.218,233127936,0,0.045,0.042,20070400,0,1,7.2
+brotli-11,1,phase.wav,kozco.com test sounds,audio,holdout4,7442284,3307916,12.478,12.459,200949760,0,0.039,0.038,10813440,0,1,6.7
+brotli-11,1,postgres.tar,postgres/postgres,source-tree,holdout4,25165824,3455008,31.239,31.130,247808000,0,0.038,0.037,20348928,0,1,6.8
+brotli-11,1,scala.tar,maven org.scala-lang,binary-java,holdout4,16384000,2475740,28.763,28.606,258408448,0,0.043,0.037,20004864,0,1,6.6
+brotli-11,1,sklearn-arm64.tar,pypi/scikit-learn 1.6.1,binary-elf,holdout4,25165824,3484053,36.675,35.241,254738432,0,0.050,0.048,20742144,0,1,5.5
+brotli-11,1,slwikisource.xml,Slovene Wikisource,wiki-xml,holdout4,25165824,7030659,40.602,39.976,360824832,0,0.060,0.058,20217856,0,1,6.0
+brotli-11,1,titanic.db,davidjamesknight/SQLite_databases_for_learning_data_science,database,holdout4,69632,9699,0.043,0.041,6225920,0,0.004,0.003,1966080,0,1,6.0
+brotli-11,1,usask.log,Internet Traffic Archive; Saskatchewan 1995,logs,holdout4,25165824,1838640,31.569,31.089,196149248,0,0.029,0.027,19726336,0,1,5.2
+brotli-11,1,wasm-spec.html,WebAssembly core specification,html,holdout4,18626924,307511,9.777,9.768,179486720,0,0.012,0.010,19595264,0,1,4.8

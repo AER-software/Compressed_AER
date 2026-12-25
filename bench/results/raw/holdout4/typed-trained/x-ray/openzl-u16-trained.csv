@@ -1,0 +1,2 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+openzl-u16-trained,1,x-ray,silesia/x-ray,silesia,general,8474240,3712069,133.334,260.252,1509408768,0,0.076,0.069,57638912,0,1,42.0

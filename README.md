@@ -21,13 +21,13 @@ tar cf - project | ./build/aerc pack > project.tar.aer
 
 | Level | Use | Decode |
 |---|---|---|
-| 12 | uses all cores (`-T` limits them, the bytes stay the same); sizes near `xz -9e`: 2.8% smaller on Silesia, enwik8 and Canterbury, 0.3% on a sealed mixed set; encodes 25 to 34% slower than `gzip -6`; up to 1.7 GiB of RAM to encode (0.8 GiB with `-T 1`), 0.2 GiB to decode | about 370 to 460 MB/s on ten cores, 95 to 140 per CPU second; `gzip -6` is 1.6 to 1.9 times faster |
-| 10 (default) | smallest files that still decode within 10 s of CPU per 100 MiB on developer data (logs, sources, patches, JSON; not general text or binaries); 256 MiB of RAM to decode, up to 1.7 GiB to encode | about 10 MiB/s |
+| 12 | uses all cores (`-T` limits them, the bytes stay the same); sizes near `xz -9e`: 2.8% smaller on Silesia, enwik8 and Canterbury, 1.0% on a sealed mixed set (larger on 15 of its 28 files); encodes between 5% faster and 10% slower than `gzip -6`, with 4 to 5 times its CPU time on one thread and more on ten; up to 1.6 GiB of RAM to encode (0.7 GiB with `-T 1`), 0.2 GiB to decode | about 370 to 500 MB/s on ten cores, 90 to 146 per CPU second; `gzip -6` is 1.6 to 1.8 times faster |
+| 10 (default) | smallest files that still decode within 10 s of CPU per 100 MiB on developer data (logs, sources, patches, JSON; not general text or binaries); 256 MiB of RAM to decode, up to 2.5 GiB to encode (1.1 GiB with `-T 1`) | about 10 MiB/s |
 | 11 | smaller still, about twice the decode time | about 5 MiB/s |
 | 9 | near `zstd -19` in size | hundreds of MiB/s |
 | 1 | live streams | 685 MiB/s |
 
-On general files (Silesia, enwik8, Canterbury) level 10 of rc1 needed 2.6 times the limit; rc2 needs 24 s of the 36 s allowed on a calm machine; candidate 3 needed up to 58 s when other programs crowded it. Encoding takes up to 1.2 GiB on one thread and 1.7 GiB on ten. The decode limit of level 10 holds for a set of files together, on an M2 Pro at moderate load; single files may need more, and a busy machine takes longer.
+On general files (Silesia, enwik8, Canterbury) level 10 of rc1 needed 2.6 times the limit; rc2 needs 24 s of the 36 s allowed on a calm machine; candidate 3 needed up to 58 s when other programs crowded it. Encoding takes up to 1.1 GiB on one thread and 2.5 GiB on ten. The decode limit of level 10 holds for a set of files together, on an M2 Pro at moderate load; single files may need more, and a busy machine takes longer.
 `unpack` and `test` refuse more than 4 GiB of output unless told otherwise, for example `-m 100000000000`; `pack` does not warn about it.
 
 Level 10 is for storage. If a file is restored often or over a fast link, xz, zstd or level 9 give it back sooner (bench/OPERATIONS.md).
@@ -36,7 +36,7 @@ From C: `include/aer.h`, link `build/libaer.a`; `examples/api.c` shows one-shot 
 
 More checks: `make test-reference` (independent decoder in reference/, written from FORMAT.md alone), `make test-math`, `make sanitize`.
 
-Do not store data with the tags `rc2-candidate3` and `rc2-candidate4`: level 10 can lose data there (STATUS.md).
+Do not store data with the tags `rc2-candidate3` and `rc2-candidate4`: level 10 can lose data there; candidate 5 can crash while packing (STATUS.md). Use `rc2-candidate6` or later.
 
 Experimental: the format may still change, so do not keep the only copy of anything in it.
 
@@ -44,7 +44,7 @@ Experimental: the format may still change, so do not keep the only copy of anyth
 
 | | |
 |---|---|
-| Result and decision | rc1: DECISION.md, bench/plots/; rc2: bench/results/rc2.md, audit/RC2-candidate5.md, research/rc2/ |
+| Result and decision | rc1: DECISION.md, bench/plots/; rc2: bench/results/rc2.md, audit/RC2-candidate6.md, research/rc2/ |
 | Statistics, regret, scaling | research/accounting/README.md |
 | Format, proofs, design decisions | FORMAT.md, proofs/, DECISIONS.md |
 | Rules and data | bench/PROTOCOL.md, manifests/, references.csv |

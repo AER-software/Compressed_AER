@@ -1,0 +1,29 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+openzl-lz-trained,1,adam.pdf,arXiv 1412.6980,compressed-pdf,holdout4,584641,498791,11.092,15.097,128778240,0,0.022,0.014,6782976,0,1,12.4
+openzl-lz-trained,1,c14.fits,astropy tutorials; TAN C14,image-16bit,holdout4,25165824,20171496,125.078,204.519,1138442240,0,0.144,0.140,122208256,0,1,70.8
+openzl-lz-trained,1,ersst.nc,xarray-data ERSST v5,float-grid,holdout4,19018028,18689920,137.100,260.739,2204991488,0,0.228,0.117,77676544,0,1,53.3
+openzl-lz-trained,1,hewikibooks.xml,Hebrew Wikibooks,wiki-xml,holdout4,25165824,5320741,154.659,231.414,1068597248,0,0.135,0.106,57737216,0,1,58.9
+openzl-lz-trained,1,kodim03.bmp,Kodak image set,image-rgb,holdout4,1179702,514490,71.345,141.766,554713088,0,0.021,0.014,8732672,0,1,50.3
+openzl-lz-trained,1,kodim11.bmp,Kodak image set,image-rgb,holdout4,1179702,679014,78.384,136.653,566722560,0,0.022,0.015,10698752,0,1,54.3
+openzl-lz-trained,1,sklearn-arm64.tar,pypi/scikit-learn 1.6.1,binary-elf,holdout4,25165824,4929709,143.758,245.659,1460584448,0,0.091,0.074,57933824,0,1,66.1
+openzl-lz-trained,1,adult.csv,UCI adult,table,holdout4,3974305,403644,124.519,164.205,622215168,0,0.035,0.023,11780096,0,1,75.1
+openzl-lz-trained,1,duckdb.wasm,duckdb-wasm 1.29.0,binary-wasm,holdout4,25165824,3736411,147.304,231.400,1313177600,0,0.076,0.066,54247424,0,1,53.3
+openzl-lz-trained,1,kodim22.bmp,Kodak image set,image-rgb,holdout4,1179702,831354,79.031,130.866,580763648,0,0.030,0.017,10518528,0,1,51.1
+openzl-lz-trained,1,l3.safetensors,sentence-transformers/paraphrase-MiniLM-L3-v2,model-weights,holdout4,25165824,22384941,130.400,252.178,1301561344,0,0.155,0.152,131383296,0,1,53.6
+openzl-lz-trained,1,noto-ethiopic.ttf,notofonts,font,holdout4,309844,113250,11.232,22.991,107364352,0,0.022,0.013,5980160,0,1,52.2
+openzl-lz-trained,1,slwikisource.xml,Slovene Wikisource,wiki-xml,holdout4,25165824,8301060,165.051,252.988,1067384832,0,0.538,0.175,75595776,0,1,53.1
+openzl-lz-trained,1,wasm-spec.html,WebAssembly core specification,html,holdout4,18626924,415381,122.491,318.938,1088995328,0,0.036,0.032,26509312,0,1,49.3
+openzl-lz-trained,1,elegans.fna,NCBI GCF_000002985.6,genome,holdout4,25165824,7700983,160.902,189.082,947421184,0,0.259,0.110,80642048,0,1,63.1
+openzl-lz-trained,1,faust.txt,Project Gutenberg 2229,text-de,holdout4,218440,83649,19.926,30.307,78528512,0,0.018,0.013,5652480,0,1,57.1
+openzl-lz-trained,1,kalevala.txt,Project Gutenberg 7000,text-fi,holdout4,658382,194900,39.780,58.856,169541632,0,0.011,0.008,6766592,0,1,52.3
+openzl-lz-trained,1,owid-covid.csv,owid covid compact,table,holdout4,25165824,2410689,132.145,236.169,779747328,0,0.076,0.067,43909120,0,1,51.1
+openzl-lz-trained,1,phase.wav,kozco.com test sounds,audio,holdout4,7442284,3812285,132.914,232.429,660815872,0,0.051,0.046,42287104,0,1,52.9
+openzl-lz-trained,1,scala.tar,maven org.scala-lang,binary-java,holdout4,16384000,3270595,133.714,247.196,827408384,0,0.058,0.047,43859968,0,1,55.2
+openzl-lz-trained,1,usask.log,Internet Traffic Archive; Saskatchewan 1995,logs,holdout4,25165824,2512906,131.960,269.052,1030635520,0,0.108,0.076,44908544,0,1,59.8
+openzl-lz-trained,1,curl.tar,curl/curl,source-tree,holdout4,20797440,2815859,146.502,184.546,1110163456,0,0.080,0.067,39796736,0,1,68.7
+openzl-lz-trained,1,d3.js,d3 7.9.0,source-bundle,holdout4,587043,135041,36.502,62.416,200720384,0,0.030,0.014,6520832,0,1,57.1
+openzl-lz-trained,1,elegans.gff,NCBI GCF_000002985.6,genome-table,holdout4,25165824,1090429,130.220,227.228,1029947392,0,0.100,0.061,38141952,0,1,52.1
+openzl-lz-trained,1,kreise.geojson,isellsoap/deutschlandGeoJSON,geo-json,holdout4,8106409,1231589,129.812,220.186,1493532672,0,0.042,0.035,22216704,0,1,56.0
+openzl-lz-trained,1,matplotlib-win.tar,pypi/matplotlib 3.10.1,binary-pe,holdout4,20572160,6097865,144.782,250.103,1250656256,0,0.071,0.067,56967168,0,1,56.8
+openzl-lz-trained,1,postgres.tar,postgres/postgres,source-tree,holdout4,25165824,4313346,141.247,256.753,874725376,0,0.092,0.088,55361536,0,1,64.8
+openzl-lz-trained,1,titanic.db,davidjamesknight/SQLite_databases_for_learning_data_science,database,holdout4,69632,11637,3.256,6.142,43646976,0,0.020,0.011,5111808,0,1,63.8

@@ -1,0 +1,80 @@
+mr
+   aerc-10                 2118179 exact  lead 2118179
+   bzip3-b48               2119990 exact  lead 2119990
+   kanzi-l7                2130058 exact  lead 2130058
+   bsc-b48-e2              2206012 exact  lead 2206012
+   aerc-12                 2240214 exact  lead 2240214
+   7z-ppmd-o8-m192         2311214 exact  lead 2311214
+   openzl-u16-trained      2418834 exact  lead 2418854
+   libaec-16               2470114 NOT EXACT/FAILED  lead 2470114
+   xz-9e                   2751892 exact  lead 2751892
+   brotli-11               2823136 exact  lead 2823136
+   zstd-19                 3107118 exact  lead 3107118
+   openzl-u16              3137679 exact  lead 3137679
+   openzl-u32              3206259 exact  lead 3206259
+   openzl-serial-l19       3322026 exact  lead 3322026
+   openzl-serial           3375035 exact  lead 3375035
+   gzip-6                  3675953 exact  lead 3675953
+   openzl-sao              3809468 exact  lead 3809468
+   libaec-32               5189237 NOT EXACT/FAILED  lead 5189237
+   libaec-8                5958239 NOT EXACT/FAILED  lead 5958239
+sao
+   openzl-sao-trained      2269954 exact  lead 2279772
+   openzl-sao              3513048 exact  lead 3513048
+   xz-9e                   4425664 exact  lead 4425664
+   aerc-12                 4579065 exact  lead 4864267
+   brotli-11               4586092 exact  lead 4586092
+   bzip3-b48               4673307 exact  lead 4673307
+   aerc-10                 4678364 exact  lead 4678364
+   bsc-b48-e2              4679764 exact  lead 4679764
+   kanzi-l7                4683094 exact  lead 4683094
+   7z-ppmd-o8-m192         4774463 exact  lead 4774463
+   openzl-u32              4929508 exact  lead 4929508
+   zstd-19                 5000576 exact  lead 5000576
+   openzl-u16              5138653 exact  lead 5138653
+   openzl-serial-l19       5250148 exact  lead 5250148
+   openzl-serial           5294308 exact  lead 5294308
+   gzip-6                  5331811 exact  lead 5331811
+   libaec-32               7322220 NOT EXACT/FAILED  lead 7322220
+   libaec-16               7364376 NOT EXACT/FAILED  lead 7364376
+   libaec-8                7420808 NOT EXACT/FAILED  lead 7420808
+x-ray
+   bzip3-b48               3657083 exact  lead 3657083
+   aerc-10                 3657993 exact  lead 3657993
+   kanzi-l7                3672126 exact  lead 3672126
+   openzl-u16-trained      3712069 exact  lead 3711106
+   bsc-b48-e2              3756584 exact  lead 3756584
+   libaec-16               3784220 exact  lead 3784220
+   7z-ppmd-o8-m192         3850888 exact  lead 3850888
+   aerc-12                 3863196 exact  lead 3863196
+   xz-9e                   4491264 exact  lead 4491264
+   brotli-11               4682753 exact  lead 4682753
+   zstd-19                 5129827 exact  lead 5129827
+   openzl-u32              5164232 exact  lead 5164232
+   openzl-u16              5181308 exact  lead 5181308
+   openzl-serial-l19       5588729 exact  lead 5588729
+   openzl-serial           5737250 exact  lead 5737250
+   gzip-6                  6045129 exact  lead 6045129
+   libaec-32               6274772 exact  lead 6274772
+   openzl-sao              6772218 exact  lead 6772218
+   libaec-8                8586472 exact  lead 8586472
+sar32bit.dat
+   openzl-u32-trained       293489 exact  lead 293821
+   aerc-10                  305908 exact  lead 305908
+   bsc-b48-e2               309312 exact  lead 309312
+   bzip3-b48                310178 exact  lead 310178
+   kanzi-l7                 312197 exact  lead 312197
+   7z-ppmd-o8-m192          318202 exact  lead 318202
+   aerc-12                  328890 exact  lead 328890
+   xz-9e                    357564 exact  lead 357564
+   brotli-11                367351 exact  lead 367351
+   openzl-u32               380501 exact  lead 380501
+   openzl-u16               403884 exact  lead 403884
+   zstd-19                  417918 exact  lead 417918
+   gzip-6                   507233 exact  lead 507233
+   openzl-serial-l19        512963 exact  lead 512963
+   openzl-serial            528454 exact  lead 528454
+   openzl-sao               781361 exact  lead 781361
+   libaec-16                812282 exact  lead 812282
+   libaec-32                863947 exact  lead 863947
+   libaec-8                1072311 exact  lead 1072311

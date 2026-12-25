@@ -11,7 +11,7 @@
 | general.csv | descriptive only; development data for RC2 | see file | see file | same |
 | holdout2.csv | RC2 holdout until 2026-12-24, development data since | 29 | 336,964,288 | `bash bench/corpus_holdout2.sh` |
 | holdout3.csv | development data since 2026-12-25 | 29 | 373,459,544 | opened by the auditor of candidate 5; `bash bench/corpus_holdout3.sh` |
-| holdout4.csv | RC2 holdout | 28 | 397,712,702 | sealed; `bash bench/corpus_holdout4.sh` |
+| holdout4.csv | used once, 2026-12-25 | 28 | 397,712,702 | opened by the auditor of candidate 6; `bash bench/corpus_holdout4.sh` |
 
 Data root: `/Users/bene/Compressed_AER/scratch/b/corpus/<split>`; holdout: `/Users/bene/Compressed_AER/scratch/SEALED_HOLDOUT/data` (read-only).
 Columns: file, family, split, bytes, sha256, project, ref (tag=commit, dataset revision, or job id), licence, url, command (function call in

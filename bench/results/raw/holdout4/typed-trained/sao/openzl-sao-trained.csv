@@ -1,0 +1,2 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+openzl-sao-trained,1,sao,silesia/sao,silesia,general,7251944,2269954,124.624,262.093,638140416,0,0.057,0.038,34324480,0,1,44.6

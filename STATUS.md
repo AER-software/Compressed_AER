@@ -7,33 +7,38 @@ Both can lose or lock data at level 10, the default. Found by the audit of candi
 * D1: above 64 MiB of input, the content after the first 64 MiB can be lost. `unpack` reports it (CHECKSUM), but too late. `pack -o` decodes its result before publishing it and would fail instead; `pack` to standard output and `aer_encode` report success. Shown with forced block choices, never yet through the plain command line.
 * D2: a frame packed from a pipe can need more memory than `unpack` allows by default (MEMORY_LIMIT). The data is intact; a higher `-M` gives it back.
 
-## Known defect of `rc2-candidate5` (and 3 and 4): `pack` can crash
+## Do not pack with `rc2-candidate5` (or 3 and 4): `pack` can crash
 
 Found on 2026-12-25 after the audit, by a new test; the audit missed it. With more than five threads, level 10 (the default) crashes (stack overflow in the suffix sorter) on content that repeats a long incompressible part, for example 90 KB of noise repeated to 3 MB.
-Any level that uses BWT blocks could meet it. No archive is written and the input is not touched; archives that were written are not affected. `-T 5` or fewer avoids it. Fixed on branch `rc2` (src/bwt/sort.c, tests/sort.c, R46), which has not been audited yet.
+Any level that uses BWT blocks could meet it. No archive is written and the input is not touched; archives that were written are not affected. `-T 5` or fewer avoids it. Fixed in `rc2-candidate6` (src/bwt/sort.c, tests/sort.c, R46); the auditor of candidate 6 reproduced the crash in candidate 5 and not in candidate 6.
 
-## Work after candidate 5 (branch `rc2`, 2026-12-25): not audited
+## RC2 (2026-12-25, tag `rc2-candidate6`): GOAL NOT MET, documented as unresolved
 
-Developer's own runs, alternating with gzip -6, load about 10. Both sets have been used for tuning, so this is no evidence for unseen data. R42 to R53 in research/rc2/ledger.csv.
+Goal: files smaller than LZMA2 and faster than Deflate-6 both ways, at the same time, keeping RC1's lead on developer data. Independent verdicts: audit/RC2-candidate6.md. Numbers: bench/results/rc2.md.
+The sealed set holdout4 was opened once, by the auditor, after the tag.
 
-| level 12 | general | holdout3 (opened) |
-|---|--:|--:|
-| size against LZMA2 | -2.8% (bytes of candidate 5) | -0.14% (candidate 5: -0.32%) |
-| encode wall, gzip -6 | 8.19 s, 8.50 s | 12.90 s, 13.49 s |
-| encode wall, candidate 5 in the same session | 10.69 s | 18.04 s |
-| decode wall, gzip -6 | 0.80 s, 0.47 s (after R50) | 0.89 s, 0.55 s (before R50) |
+| | Criterion | Result |
+|---|---|---|
+| C1 | level 12 smaller than LZMA2 | met: -2.81% on general, **-0.96% on the sealed set**. Smaller on 13 of 28 files; in random draws of such files it wins 75% of the time |
+| C2 | level 12 encodes faster than gzip -6 | **missed**: on general 4.8% faster (not separable by the 10% rule), on the sealed set 10.5% slower (an unplanned repeat: 7.6%). Ten threads against one; on one thread 3.7 and 5.0 times the CPU |
+| C3 | level 12 decodes faster than gzip -6 | **missed**: 1.79 and 1.61 times the wall time; 7.7 and 5.7 times the CPU |
+| C4 | level 10 at least 23.6% below xz on developer data | met by 0.02 points: 23.62%, and val equal to RC1. Not by level 12, which is 13.9% larger than xz there |
+| C5 | level 10 decodes general within 36.0 s of CPU | met: 23.2 s |
+| C6 | exactness | met within the tests: no crash, hang, quadratic time or wrong content found |
+| C7 | memory | decode at most 192 MiB; encode up to 1.6 GiB at level 12 and 2.5 GiB at level 10 |
+| C8 | OpenZL and libaec | measured. Trained OpenZL halves our size on sao and wins on the radar file |
 
-Encoding is 4% faster than gzip -6 in wall time on both sets: **not separable** by the rule of the protocol (10%). It uses ten threads against one and 5 to 6 times the CPU. **Decoding still misses C3 by a factor of about 1.7**, so the goal is not met.
+The tuning after candidate 5 (R42 to R50) took about a quarter off the encoding time (10.69 to 8.19 s on general, own runs in one session) and little off decoding. My own runs had shown encoding 4% faster than gzip -6 on holdout3 as well; that set had been used for tuning, and the lead did not carry over to unseen files.
 
-How far C3 is: on one thread level 12 decodes general in 3.3 s of CPU (audit of candidate 5), most of it in BWT blocks. Ten cores of this machine are worth about eight fast ones, so perfect use of them would take 0.41 s, 11% less than gzip -6, with nothing left for reading, checksum and writing, which are serial.
+Known and left: `optimal` in src/lza/parse.c sets a path price of 2^31 or more to 0. A block of 1 MiB that hardly shrinks could reach it; the output stays valid and could be a little larger (found by reading, not measured).
+
+How far C3 is: on one thread level 12 decodes general in 3.3 to 3.5 s of CPU (audits of candidates 5 and 6), most of it in BWT blocks. Ten cores of this machine are worth about eight fast ones, so perfect use of them would take 0.41 to 0.44 s, at most 13% less than gzip -6, with nothing left for reading, checksum and writing, which are serial.
 C3 therefore needs cheaper blocks, not only better scheduling. LZA blocks alone are fast enough (0.39 s, R41) but 3.6% larger than LZMA2 even with the slow parser, which encodes four times slower than gzip -6. This is an argument about this design on this machine, not a proof for others.
 
 Three ways to make LZA blocks denser without more work for the decoder were measured in the encoder and failed (thirteen largest files of general, 77,038,473 bytes as LZA blocks; LZMA2 needs 4% less on the corpus): blocks that inherit the models of an earlier block -0.5% (R51), more context for literals -0.02% (R52),
 distances counted by the byte before them 0.0% (R53). What they showed: on text 70 to 80% of an LZA block are distances, which a BWT block does not have and pays for with decoding time. No tested idea is left that would close C3 together with C1 and C2.
 
-A candidate 6 needs a new sealed set and an audit.
-
-## RC2 (2026-12-25, tag `rc2-candidate5`): GOAL NOT MET, documented as unresolved
+## Candidate 5 (2026-12-25, tag `rc2-candidate5`), superseded
 
 Goal: files smaller than LZMA2 and faster than Deflate-6 both ways, at the same time, keeping RC1's lead on developer data. Independent verdicts: audit/RC2-candidate5.md. Numbers: bench/results/rc2.md.
 
@@ -60,9 +65,9 @@ Why the three goals do not meet (R41, general corpus, calm machine, developer's 
 
 The last row picks files with knowledge of the results, so a real rule would do worse.
 
-**Open**, both needed: a parser more than four times faster at the density of the slow one; and either a decoder of BWT blocks that takes 22% less time to draw level with gzip -6, or 43% less to beat it by the 10% that counts as separable, or an LZ format 3.5% denser at the same decoding speed. Nothing here proves that the goal is impossible. holdout3 is used up; a next candidate needs a new sealed set.
+**Open**, both needed: a parser more than four times faster at the density of the slow one; and either a decoder of BWT blocks that takes 22% less time to draw level with gzip -6, or 43% less to beat it by the 10% that counts as separable, or an LZ format 3.5% denser at the same decoding speed. Nothing here proves that the goal is impossible. holdout3 and holdout4 are used up; a next candidate needs a new sealed set.
 
-Check: `git checkout rc2-candidate5 && make release test test-reference test-math`; `make sanitize`. Candidate 3 is judged in audit/RC2.md.
+Check: `git checkout rc2-candidate6 && make release test test-reference test-math`; `make sanitize`. Candidate 3 is judged in audit/RC2.md.
 
 ---
 

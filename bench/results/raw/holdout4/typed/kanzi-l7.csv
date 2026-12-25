@@ -1,0 +1,5 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+kanzi-l7,1,mr,silesia/mr,silesia,general,9970564,2130058,2.136,0.692,51036160,0,1.878,0.530,50282496,0,1,57.8
+kanzi-l7,1,sao,silesia/sao,silesia,general,7251944,4683094,2.841,0.847,50839552,0,3.072,0.893,50282496,0,1,64.4
+kanzi-l7,1,x-ray,silesia/x-ray,silesia,general,8474240,3672126,3.565,0.837,55443456,0,3.557,0.844,57229312,0,1,67.1
+kanzi-l7,1,sar32bit.dat,libaec 1.1.8,ccsds-121,numeric,1048576,312197,0.141,0.090,9682944,0,0.119,0.076,10043392,0,1,67.1

@@ -1,0 +1,29 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+openzl-serial,1,adam.pdf,arXiv 1412.6980,compressed-pdf,holdout4,584641,500098,0.018,0.016,10354688,0,0.015,0.014,6963200,0,1,47.5
+openzl-serial,1,adult.csv,UCI adult,table,holdout4,3974305,457100,0.083,0.064,24133632,0,0.026,0.021,12009472,0,1,47.5
+openzl-serial,1,c14.fits,astropy tutorials; TAN C14,image-16bit,holdout4,25165824,20193216,0.248,0.207,161021952,0,0.213,0.169,122552320,0,1,46.1
+openzl-serial,1,curl.tar,curl/curl,source-tree,holdout4,20797440,2955602,0.737,0.347,88031232,0,0.085,0.073,41910272,0,1,46.1
+openzl-serial,1,d3.js,d3 7.9.0,source-bundle,holdout4,587043,138366,0.022,0.015,10223616,0,0.016,0.013,6078464,0,1,46.1
+openzl-serial,1,duckdb.wasm,duckdb-wasm 1.29.0,binary-wasm,holdout4,25165824,4132084,0.666,0.379,142327808,0,0.119,0.086,54329344,0,1,46.1
+openzl-serial,1,elegans.fna,NCBI GCF_000002985.6,genome,holdout4,25165824,8115768,1.508,0.704,157548544,0,0.309,0.160,74317824,0,1,46.1
+openzl-serial,1,elegans.gff,NCBI GCF_000002985.6,genome-table,holdout4,25165824,1524705,0.350,0.227,135462912,0,0.058,0.054,37486592,0,1,46.1
+openzl-serial,1,ersst.nc,xarray-data ERSST v5,float-grid,holdout4,19018028,18934584,0.146,0.140,95207424,0,0.151,0.113,91193344,0,1,46.1
+openzl-serial,1,faust.txt,Project Gutenberg 2229,text-de,holdout4,218440,84456,0.020,0.014,8781824,0,0.021,0.011,5586944,0,1,46.1
+openzl-serial,1,hewikibooks.xml,Hebrew Wikibooks,wiki-xml,holdout4,25165824,5618502,0.848,0.491,148570112,0,0.113,0.107,56770560,0,1,45.6
+openzl-serial,1,kalevala.txt,Project Gutenberg 7000,text-fi,holdout4,658382,200744,0.028,0.023,11190272,0,0.019,0.010,6356992,0,1,45.6
+openzl-serial,1,kodim03.bmp,Kodak image set,image-rgb,holdout4,1179702,574006,0.050,0.038,15253504,0,0.027,0.019,9879552,0,1,45.6
+openzl-serial,1,kodim11.bmp,Kodak image set,image-rgb,holdout4,1179702,720602,0.039,0.035,15155200,0,0.031,0.020,9043968,0,1,45.6
+openzl-serial,1,kodim22.bmp,Kodak image set,image-rgb,holdout4,1179702,884032,0.047,0.035,15679488,0,0.029,0.021,11206656,0,1,45.6
+openzl-serial,1,kreise.geojson,isellsoap/deutschlandGeoJSON,geo-json,holdout4,8106409,1533876,0.251,0.148,44793856,0,0.043,0.039,23592960,0,1,45.6
+openzl-serial,1,l3.safetensors,sentence-transformers/paraphrase-MiniLM-L3-v2,model-weights,holdout4,25165824,23108343,0.303,0.231,167313408,0,0.278,0.146,129171456,0,1,45.6
+openzl-serial,1,matplotlib-win.tar,pypi/matplotlib 3.10.1,binary-pe,holdout4,20572160,6634063,0.708,0.381,94453760,0,0.104,0.085,65683456,0,1,45.6
+openzl-serial,1,noto-ethiopic.ttf,notofonts,font,holdout4,309844,115800,0.018,0.015,9191424,0,0.013,0.012,5586944,0,1,45.6
+openzl-serial,1,owid-covid.csv,owid covid compact,table,holdout4,25165824,2813248,0.489,0.293,140640256,0,0.077,0.071,43876352,0,1,45.6
+openzl-serial,1,phase.wav,kozco.com test sounds,audio,holdout4,7442284,4277127,0.217,0.164,51429376,0,0.066,0.048,37486592,0,1,45.6
+openzl-serial,1,postgres.tar,postgres/postgres,source-tree,holdout4,25165824,4489746,0.919,0.417,145670144,0,0.123,0.096,55246848,0,1,45.6
+openzl-serial,1,scala.tar,maven org.scala-lang,binary-java,holdout4,16384000,3531408,0.337,0.226,84099072,0,0.068,0.055,44597248,0,1,45.6
+openzl-serial,1,sklearn-arm64.tar,pypi/scikit-learn 1.6.1,binary-elf,holdout4,25165824,5962294,0.517,0.352,145588224,0,0.159,0.106,60932096,0,1,47.0
+openzl-serial,1,slwikisource.xml,Slovene Wikisource,wiki-xml,holdout4,25165824,8588592,1.269,0.633,153812992,0,0.154,0.141,76382208,0,1,47.0
+openzl-serial,1,titanic.db,davidjamesknight/SQLite_databases_for_learning_data_science,database,holdout4,69632,12192,0.016,0.010,7831552,0,0.012,0.010,4833280,0,1,47.0
+openzl-serial,1,usask.log,Internet Traffic Archive; Saskatchewan 1995,logs,holdout4,25165824,2763944,0.447,0.304,140296192,0,0.115,0.073,46153728,0,1,47.0
+openzl-serial,1,wasm-spec.html,WebAssembly core specification,html,holdout4,18626924,534373,0.249,0.136,76349440,0,0.051,0.043,26755072,0,1,47.0

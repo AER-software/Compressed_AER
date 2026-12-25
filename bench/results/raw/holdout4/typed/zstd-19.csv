@@ -1,0 +1,5 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+zstd-19,1,mr,silesia/mr,silesia,general,9970564,3107118,15.160,3.835,96780288,0,0.052,0.030,14385152,0,1,29.1
+zstd-19,1,sao,silesia/sao,silesia,general,7251944,5000576,7.768,2.338,92094464,0,0.027,0.022,13025280,0,1,33.7
+zstd-19,1,x-ray,silesia/x-ray,silesia,general,8474240,5129827,12.463,3.518,97009664,0,0.051,0.039,14090240,0,1,38.6
+zstd-19,1,sar32bit.dat,libaec 1.1.8,ccsds-121,numeric,1048576,417918,1.063,0.303,22413312,0,0.024,0.008,4882432,0,1,38.6

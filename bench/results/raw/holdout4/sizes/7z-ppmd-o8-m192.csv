@@ -1,0 +1,29 @@
+codec,threads,file,project,family,split,bytes,compressed,enc_wall,enc_cpu,enc_rss,enc_exit,dec_wall,dec_cpu,dec_rss,dec_exit,ok,load1
+7z-ppmd-o8-m192,1,adam.pdf,arXiv 1412.6980,compressed-pdf,holdout4,584641,509485,0.297,0.127,14368768,0,0.371,0.194,14352384,0,1,48.5
+7z-ppmd-o8-m192,1,adult.csv,UCI adult,table,holdout4,3974305,200184,0.109,0.068,9355264,0,0.089,0.081,8355840,0,1,48.5
+7z-ppmd-o8-m192,1,c14.fits,astropy tutorials; TAN C14,image-16bit,holdout4,25165824,20313501,29.956,12.101,206929920,0,31.726,13.272,205930496,0,1,46.5
+7z-ppmd-o8-m192,1,curl.tar,curl/curl,source-tree,holdout4,20797440,2214258,2.431,1.140,83476480,0,2.880,1.367,82427904,0,1,46.0
+7z-ppmd-o8-m192,1,d3.js,d3 7.9.0,source-bundle,holdout4,587043,111028,0.031,0.029,10354688,0,0.039,0.034,9895936,0,1,46.0
+7z-ppmd-o8-m192,1,duckdb.wasm,duckdb-wasm 1.29.0,binary-wasm,holdout4,25165824,3285872,3.232,1.662,114376704,0,3.424,1.831,113393664,0,1,45.6
+7z-ppmd-o8-m192,1,elegans.fna,NCBI GCF_000002985.6,genome,holdout4,25165824,6514367,6.910,3.349,49364992,0,7.515,3.517,48332800,0,1,45.3
+7z-ppmd-o8-m192,1,elegans.gff,NCBI GCF_000002985.6,genome-table,holdout4,25165824,1195072,0.610,0.411,42303488,0,0.820,0.480,41287680,0,1,45.3
+7z-ppmd-o8-m192,1,ersst.nc,xarray-data ERSST v5,float-grid,holdout4,19018028,18832881,24.507,11.692,206913536,0,13.117,10.084,205914112,0,1,42.0
+7z-ppmd-o8-m192,1,faust.txt,Project Gutenberg 2229,text-de,holdout4,218440,62219,0.023,0.020,7323648,0,0.029,0.027,7159808,0,1,42.0
+7z-ppmd-o8-m192,1,hewikibooks.xml,Hebrew Wikibooks,wiki-xml,holdout4,25165824,4026269,1.616,1.598,91766784,0,1.757,1.699,90767360,0,1,39.4
+7z-ppmd-o8-m192,1,kalevala.txt,Project Gutenberg 7000,text-fi,holdout4,658382,144852,0.051,0.044,11714560,0,0.056,0.054,11091968,0,1,39.4
+7z-ppmd-o8-m192,1,kodim03.bmp,Kodak image set,image-rgb,holdout4,1179702,425359,0.105,0.104,21479424,0,0.123,0.121,20463616,0,1,39.4
+7z-ppmd-o8-m192,1,kodim11.bmp,Kodak image set,image-rgb,holdout4,1179702,558963,0.127,0.125,21397504,0,0.144,0.143,20365312,0,1,39.4
+7z-ppmd-o8-m192,1,kodim22.bmp,Kodak image set,image-rgb,holdout4,1179702,720675,0.155,0.154,23953408,0,0.185,0.183,22970368,0,1,39.4
+7z-ppmd-o8-m192,1,kreise.geojson,isellsoap/deutschlandGeoJSON,geo-json,holdout4,8106409,1130575,0.362,0.359,42090496,0,0.436,0.432,41123840,0,1,39.4
+7z-ppmd-o8-m192,1,l3.safetensors,sentence-transformers/paraphrase-MiniLM-L3-v2,model-weights,holdout4,25165824,22262811,11.618,11.000,206880768,0,14.211,12.062,205930496,0,1,31.1
+7z-ppmd-o8-m192,1,matplotlib-win.tar,pypi/matplotlib 3.10.1,binary-pe,holdout4,20572160,5533597,3.297,2.424,197279744,0,3.646,2.603,196247552,0,1,29.6
+7z-ppmd-o8-m192,1,noto-ethiopic.ttf,notofonts,font,holdout4,309844,97059,0.082,0.036,8486912,0,0.046,0.032,8208384,0,1,29.6
+7z-ppmd-o8-m192,1,owid-covid.csv,owid covid compact,table,holdout4,25165824,2412430,3.818,1.513,81608704,0,1.662,1.357,80691200,0,1,27.8
+7z-ppmd-o8-m192,1,phase.wav,kozco.com test sounds,audio,holdout4,7442284,3030040,1.128,1.099,86622208,0,1.040,1.038,85606400,0,1,27.8
+7z-ppmd-o8-m192,1,postgres.tar,postgres/postgres,source-tree,holdout4,25165824,3295348,1.398,1.396,110264320,0,1.468,1.465,109281280,0,1,26.0
+7z-ppmd-o8-m192,1,scala.tar,maven org.scala-lang,binary-java,holdout4,16384000,2805420,0.980,0.978,95551488,0,1.178,1.175,94552064,0,1,26.0
+7z-ppmd-o8-m192,1,sklearn-arm64.tar,pypi/scikit-learn 1.6.1,binary-elf,holdout4,25165824,4220106,4.486,2.087,150372352,0,4.185,2.189,149438464,0,1,35.9
+7z-ppmd-o8-m192,1,slwikisource.xml,Slovene Wikisource,wiki-xml,holdout4,25165824,6082655,16.252,5.557,180715520,0,7.186,5.922,180158464,0,1,38.0
+7z-ppmd-o8-m192,1,titanic.db,davidjamesknight/SQLite_databases_for_learning_data_science,database,holdout4,69632,9419,0.014,0.009,3981312,0,0.013,0.008,3997696,0,1,38.0
+7z-ppmd-o8-m192,1,usask.log,Internet Traffic Archive; Saskatchewan 1995,logs,holdout4,25165824,1494208,0.699,0.667,35405824,0,0.732,0.705,34422784,0,1,38.0
+7z-ppmd-o8-m192,1,wasm-spec.html,WebAssembly core specification,html,holdout4,18626924,629034,0.239,0.218,11288576,0,0.273,0.241,10289152,0,1,38.0
