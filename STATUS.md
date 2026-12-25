@@ -34,7 +34,7 @@ Why the three goals do not meet (R41, general corpus, calm machine, developer's 
 
 The last row picks files with knowledge of the results, so a real rule would do worse.
 
-**Open**, both needed: a parser more than four times faster at the density of the slow one; and either a decoder of BWT blocks that takes about 40% less time, or an LZ format 3.5% denser at the same decoding speed. Nothing here proves that the goal is impossible. holdout3 is used up; a next candidate needs a new sealed set.
+**Open**, both needed: a parser more than four times faster at the density of the slow one; and either a decoder of BWT blocks that takes 22% less time to draw level with gzip -6, or 43% less to beat it by the 10% that counts as separable, or an LZ format 3.5% denser at the same decoding speed. Nothing here proves that the goal is impossible. holdout3 is used up; a next candidate needs a new sealed set.
 
 Check: `git checkout rc2-candidate5 && make release test test-reference test-math`; `make sanitize`. Candidate 3 is judged in audit/RC2.md.
 
