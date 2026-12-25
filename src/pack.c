@@ -143,8 +143,10 @@ size_t aer_pack(const aer_allocator *a, int threads, int how, int first, int las
     p.size = aer_alloc(a, blocks * sizeof *p.size);
     if (!p.stage || !p.size) goto done;
     for (uint32_t j = 0; j < blocks; j++) p.size[j] = SIZE_MAX;
+    int dense = 0;                      /* BWT regions that shrink less than tenfold: sorting on all threads beats regions side by side (R47) */
     if (how == PACK_FAST && (n > R || (n >= 16 && memcmp(x, x + 1, n - 1)))) {
         int whole = n <= R, ok = 1;
+        size_t part = 0, coded = 0;
         sampler s = {.p = &p, .len = whole ? R : PIECE, .pieces = whole ? 1 : PIECES};
         par_for(threads, regions * s.pieces * 2, sample_job, &s);
         for (uint32_t j = 0; j < regions; j++) {
@@ -155,7 +157,9 @@ size_t aer_pack(const aer_allocator *a, int threads, int how, int first, int las
                 z[k & 1] += m;
             }
             use[j] = z[0] < z[1] + (whole ? 0 : z[1] / 16);     /* BWT blocks gain more from length than the pieces show (R45) */
+            if (use[j]) part += s.pieces * (size_t)s.len, coded += z[0];
         }
+        dense = coded > part / 10;
         if (whole && ok) {
             size_t z = s.z[0][!use[0]];
             memcpy(p.stage, s.out[!use[0]], GAP + z);
@@ -169,8 +173,9 @@ size_t aer_pack(const aer_allocator *a, int threads, int how, int first, int las
     unsigned bwt = 0;
     for (uint32_t j = 0; j < regions; j++) bwt += use[j] |= how == PACK_BWT;
     if (bwt) {
-        region_ctx c = {&p, use, failed, how == PACK_BWT, (int)(((unsigned)threads + bwt - 1) / bwt)};
-        par_for(threads < (int)bwt ? threads : (int)bwt, regions, region_job, &c);
+        int many = (unsigned)threads > 2 * bwt && dense ? 1 : threads < (int)bwt ? threads : (int)bwt;   
+        region_ctx c = {&p, use, failed, how == PACK_BWT, (threads + many - 1) / many};
+        par_for(many, regions, region_job, &c);
         for (uint32_t j = 0; j < regions; j++) {
             if (failed[j] > 1) goto done;
             bwt -= failed[j];

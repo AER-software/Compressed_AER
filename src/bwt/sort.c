@@ -11,6 +11,8 @@ enum { TEXT = 74, DEEP = 1034, DIRECT = 4, ROUNDS = 24, SPANS = 64 };         /*
 #define MOVED (1u << 30)                /* needs a new rank */
 #define POS (MOVED - 1)
 typedef struct { uint64_t key; uint32_t pos; } item;
+typedef struct { const uint32_t *start; unsigned from, to; uint32_t depth; } batch;     /* buckets from .. to - 1, which share depth bytes */
+enum { LARGE = 64, BATCHES = 1024 };    /* buckets above n / LARGE are split by two more bytes; there are at most 512 + LARGE + 1 batches */
 typedef struct {
     const uint8_t *x;
     uint32_t n, *sa, *start;            /* start: 65537 bucket bounds */
@@ -18,7 +20,9 @@ typedef struct {
     int full;                           /* all bytes count */
     uint32_t *rank, ahead, span[SPANS + 1];
     uint32_t (*count)[65536];
-    unsigned parts, groups, *group;     /* group: bounds of runs of buckets of similar total size */
+    unsigned parts, groups, larges, large[LARGE];
+    batch *group;                       /* of similar total size */
+    uint32_t (*sub)[65537];             /* bucket bounds within the large ones */
     const aer_allocator *al;
     atomic_llong budget;
     atomic_int fail, tied;
@@ -123,20 +127,42 @@ static void place_part(void *c, unsigned j, unsigned w) {
     uint32_t from = (uint32_t)((uint64_t)s->n * j / s->parts), to = (uint32_t)((uint64_t)s->n * (j + 1) / s->parts), *k = s->count[j];
     for (uint32_t i = from; i < to; i++) s->sa[k[pair(s, i)]++] = i;
 }
+/* Splits a large bucket. */
+static void split_large(void *c, unsigned j, unsigned w) {
+    sorter *s = c;
+    (void)w;
+    uint32_t *p = s->sa + s->start[s->large[j]], n = s->start[s->large[j] + 1] - s->start[s->large[j]], *at = s->sub[j], sum = s->start[s->large[j]];
+    uint32_t *t = aer_alloc(s->al, (size_t)n * 4);
+    if (!t) { atomic_store(&s->fail, 1); return; }
+    memcpy(t, p, (size_t)n * 4);
+    memset(at, 0, sizeof s->sub[j]);
+    for (uint32_t i = 0; i < n; i++) at[t[i] + 2 < s->n ? pair(s, t[i] + 2) : 0]++;
+    for (unsigned b = 0; b <= 65536; b++) { uint32_t k = at[b]; at[b] = sum; sum += k; }
+    for (uint32_t i = 0; i < n; i++) s->sa[at[t[i] + 2 < s->n ? pair(s, t[i] + 2) : 0]++] = t[i];
+    memmove(at + 1, at, 65536 * sizeof *at);
+    at[0] = s->start[s->large[j]];
+    aer_dealloc(s->al, t);
+}
+/* Cuts buckets from .. to - 1 into batches. */
+static void add_batches(sorter *s, const uint32_t *start, unsigned from, unsigned to, uint32_t depth) {
+    for (unsigned b = from; b < to; b++)
+        if (b + 1 == to || start[b + 1] - start[from] > s->n / 512 + 64) s->group[s->groups++] = (batch){start, from, b + 1, depth}, from = b + 1;
+}
 static void sort_group(void *c, unsigned j, unsigned w) {
     (void)w;
     sorter *s = c;
+    const batch *g = &s->group[j];
     long long work = 0;
     uint32_t big = 1;
-    for (unsigned b = s->group[j]; b < s->group[j + 1]; b++) if (s->start[b + 1] - s->start[b] > big) big = s->start[b + 1] - s->start[b];
+    for (unsigned b = g->from; b < g->to; b++) if (g->start[b + 1] - g->start[b] > big) big = g->start[b + 1] - g->start[b];
     if (big > s->run) big = s->run;
     item *t = aer_alloc(s->al, big * sizeof *t);
     if (!t) { atomic_store(&s->fail, 1); return; }
-    for (unsigned b = s->group[j]; b < s->group[j + 1]; b++) {
-        for (uint32_t *p = s->sa + s->start[b], *end = s->sa + s->start[b + 1]; p < end;) {
+    for (unsigned b = g->from; b < g->to; b++) {
+        for (uint32_t *p = s->sa + g->start[b], *end = s->sa + g->start[b + 1]; p < end;) {
             uint32_t n = end - p < s->run ? (uint32_t)(end - p) : s->run;
             for (uint32_t i = 0; i < n; i++) t[i].pos = p[i];
-            deeper(s, t, n, 2, &work);
+            deeper(s, t, n, g->depth, &work);
             for (uint32_t i = 0; i < n; i++) p[i] = t[i].pos;
             p += n;
         }
@@ -203,31 +229,45 @@ static int sort_by(const aer_allocator *al, int threads, int full, uint32_t dept
     if (threads > PAR_MAX) threads = PAR_MAX;
     s.parts = (unsigned)threads < n >> 18 ? (unsigned)threads : (n >> 18) + 1;
     s.count = aer_alloc(al, s.parts * sizeof *s.count);
-    s.start = aer_alloc(al, 65537 * 2 * sizeof *s.start);
+    s.start = aer_alloc(al, 65537 * sizeof *s.start);
+    s.group = aer_alloc(al, BATCHES * sizeof *s.group);
     int ok = 0;
-    if (!s.count || !s.start) goto done;
-    s.group = (unsigned *)(s.start + 65537);
+    if (!s.count || !s.start || !s.group) goto done;
     atomic_init(&s.budget, full ? (long long)n * (DIRECT + ROUNDS) : INT64_MAX);
     atomic_init(&s.fail, 0);
     atomic_init(&s.tied, 0);
     par_for(threads, s.parts, count_part, &s);
-    uint32_t at = 0, big = 0;
+    uint32_t at = 0;
     for (unsigned b = 0; b < 65536; b++) {
         s.start[b] = at;
         for (unsigned j = 0; j < s.parts; j++) { uint32_t k = s.count[j][b]; s.count[j][b] = at; at += k; }
-        if (at - s.start[b] > big) big = at - s.start[b];
     }
     s.start[65536] = at;
-    if (full && (big > n / 8 || n > POS)) goto done;                          /* one bucket would keep one thread busy and the others waiting */
+    if (full && n > POS) goto done;
     par_for(threads, s.parts, place_part, &s);
-    s.group[0] = 0;
-    for (unsigned b = 0; b < 65536; b++)
-        if (b == 65535 || s.start[b + 1] - s.start[s.group[s.groups]] > n / 512 + 64) s.group[++s.groups] = b + 1;
     s.al = al;
+    if (full && n >= 1 << 20) for (unsigned b = 0; b < 65536; b++) if (s.start[b + 1] - s.start[b] > n / LARGE) s.large[s.larges++] = b;
+    if (s.larges) {
+        s.sub = aer_alloc(al, s.larges * sizeof *s.sub);
+        if (!s.sub) goto done;
+        par_for(threads, s.larges, split_large, &s);
+        if (atomic_load(&s.fail)) goto done;
+        for (unsigned j = 0; j < s.larges; j++) for (unsigned b = 0; b < 65536; b++)
+            if (s.sub[j][b + 1] - s.sub[j][b] > n / 5) goto done;       /* would keep one thread busy and the others waiting */
+    }
+    unsigned from = 0;
+    for (unsigned j = 0; j < s.larges; j++) {
+        add_batches(&s, s.sub[j], 0, 65536, 4);
+        add_batches(&s, s.start, from, s.large[j], 2);
+        from = s.large[j] + 1;
+    }
+    add_batches(&s, s.start, from, 65536, 2);
     par_for(threads, s.groups, sort_group, &s);
     if (atomic_load(&s.tied) && !atomic_load(&s.fail)) rounds(&s, threads);
     ok = !atomic_load(&s.fail);
 done:
+    aer_dealloc(al, s.sub);
+    aer_dealloc(al, s.group);
     aer_dealloc(al, s.start);
     aer_dealloc(al, s.count);
     return ok;
@@ -237,9 +277,10 @@ enum { RUN = 1 << 21 };
 int aer_prefix_sort(const aer_allocator *a, int threads, uint32_t depth, const uint8_t *x, uint32_t n, uint32_t *sa) { return sort_by(a, threads, 0, depth, RUN, x, n, sa); }
 /* Buckets sorted at the same time hold at most n positions together. */
 size_t aer_sort_memory(uint32_t n) {
-    return (size_t)n * 4 + ((size_t)n + PAR_MAX) * sizeof(item) + (PAR_MAX < (n >> 18) + 1 ? PAR_MAX : (n >> 18) + 1) * sizeof(uint32_t[65536]) + 65537 * 2 * sizeof(uint32_t);
+    return (size_t)n * 4 + ((size_t)n + PAR_MAX) * sizeof(item) + (PAR_MAX < (n >> 18) + 1 ? PAR_MAX : (n >> 18) + 1) * sizeof(uint32_t[65536]) +
+        65537 * sizeof(uint32_t) + BATCHES * sizeof(batch) + (n >= 1 << 20 ? LARGE * sizeof(uint32_t[65537]) : 0);
 }
 size_t aer_prefix_sort_memory(uint32_t n, int threads) {
     size_t t = threads < 1 ? 1 : threads > PAR_MAX ? PAR_MAX : (size_t)threads, run = n < RUN ? n : RUN;
-    return t * (run * sizeof(item) + sizeof(uint32_t[65536])) + 65537 * 2 * sizeof(uint32_t);
+    return t * (run * sizeof(item) + sizeof(uint32_t[65536])) + 65537 * sizeof(uint32_t) + BATCHES * sizeof(batch);
 }
