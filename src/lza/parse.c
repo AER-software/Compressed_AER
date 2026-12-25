@@ -142,26 +142,32 @@ static void make_prices(struct prices *p, const counts *c) {
 
 enum { PATHS = 2, SLACK = 7 * 256 };   /* paths kept per position, with different newest distances; the second only if at most SLACK dearer */
 typedef struct {
-    uint32_t price, rep[3], ll;         /* ll: literals since the last match */
-    uint32_t ml, dist, from;            /* how this position was reached: ml = 0 by a literal; from: which of the PATHS before */
+    uint32_t rep[3], ll;                /* ll: literals since the last match */
     uint8_t pm, pk;                     /* contexts left by the last match */
 } node;
+/* How positions are reached, the cheapest path first: by a match of way >> 1 bytes, or a literal if 0, from path way & 1 of the position before.
+   dist is the newest distance. One array each: trying the lengths of a match then touches a quarter of the memory. */
+typedef struct { uint32_t *price, *dist, *way; } paths;
 
 struct lza_parser {
     node *t;                            /* (raw + 1) * PATHS */
+    paths to[PATHS];                    /* raw + 1 each */
     cand *c;                            /* cached candidates */
     uint32_t *at;                       /* raw + 1: first candidate of every position */
     size_t cap;
     near_index q;
     counts cnt;
     struct prices pr;
+    uint16_t of_len[8][16][NICE];   /* price of a match length, by context */
 };
-size_t lza_parser_memory(uint32_t raw) { return sizeof(struct lza_parser) + ((size_t)raw + 1) * (PATHS * sizeof(node) + sizeof(uint32_t)) + ((size_t)raw * 6 + CAND) * sizeof(cand); }
+size_t lza_parser_memory(uint32_t raw) { return sizeof(struct lza_parser) + ((size_t)raw + 1) * (PATHS * (sizeof(node) + 3 * sizeof(uint32_t)) + sizeof(uint32_t)) + ((size_t)raw * 6 + CAND) * sizeof(cand); }
 struct lza_parser *lza_parser_init(void *mem, uint32_t raw) {
     struct lza_parser *p = mem;
     p->t = (node *)(p + 1);
     p->at = (uint32_t *)(p->t + ((size_t)raw + 1) * PATHS);
-    p->c = (cand *)(void *)(p->at + raw + 1 + (raw + 1) % 2);
+    uint32_t *a = p->at + raw + 1;
+    for (int k = 0; k < PATHS; k++) p->to[k] = (paths){a, a + raw + 1, a + 2 * ((size_t)raw + 1)}, a += 3 * ((size_t)raw + 1);
+    p->c = (cand *)(void *)(a + (raw + 1) % 2);
     p->cap = (size_t)raw * 6;
     return p;
 }
@@ -262,13 +268,18 @@ static uint32_t greedy(const struct lza_parser *p, const uint8_t *x, uint32_t st
     return n;
 }
 
-/* A way to the position whose paths are at b: the cheapest first, no two with the same newest distance. */
-static inline void reach(node *b, uint32_t price, uint32_t ml, uint32_t dist, uint32_t from) {
-    if (price < b[0].price) {
-        if (b[0].rep[0] != dist) b[1].price = b[0].price, b[1].ml = b[0].ml, b[1].dist = b[0].dist, b[1].from = b[0].from, b[1].rep[0] = b[0].rep[0];
-    } else if (price < b[1].price && b[0].rep[0] != dist) b++;
+/* A way to position i: the cheapest first, no two with the same newest distance. */
+static inline void reach(const paths *t, uint32_t i, uint32_t price, uint32_t dist, uint32_t way) {
+    int k = 0;
+    if (price < t[0].price[i]) {
+        if (t[0].dist[i] != dist) t[1].price[i] = t[0].price[i], t[1].dist[i] = t[0].dist[i], t[1].way[i] = t[0].way[i];
+    } else if (price < t[1].price[i] && t[0].dist[i] != dist) k = 1;
     else return;
-    b->price = price, b->ml = ml, b->dist = dist, b->from = from, b->rep[0] = dist;
+    t[k].price[i] = price, t[k].dist[i] = dist, t[k].way[i] = way;
+}
+/* The same for matches of from .. to bytes at position i. */
+static inline void reach_all(const paths *t, uint32_t i, uint32_t from, uint32_t to, uint32_t base, const uint16_t *of_len, uint32_t dist, uint32_t way) {
+    for (uint32_t k = from; k <= to; k++) reach(t, i + k, base + of_len[k], dist, k * 2 + way);
 }
 
 /* at: first candidate of position start and of those after it */
@@ -276,26 +287,33 @@ static uint32_t optimal(struct lza_parser *p, const uint32_t *at, const uint8_t 
     const struct prices *pr = &p->pr;
     uint32_t raw = end - start;
     node *t = p->t;
-    for (size_t i = 1; i < ((size_t)raw + 1) * PATHS; i++) t[i].price = UINT32_MAX;
+    const paths *to = p->to;
+    for (int k = 0; k < PATHS; k++) memset(to[k].price, 255, ((size_t)raw + 1) * sizeof(uint32_t));
+    for (int c = 0; c < 8; c++) for (int lc = 0; lc < 16; lc++) for (uint32_t k = LZA_MIN; k < NICE; k++) {
+        unsigned mc = cls(k - LZA_MIN);
+        p->of_len[c][lc][k] = (uint16_t)(pr->ml[c][lc][mc] + cls_extra[mc]);
+    }
+    to[0].price[0] = to[0].way[0] = 0;
     t[0] = (node){.rep = {1, 4, 8}, .pk = 3};
     for (uint32_t i = 0; i < raw; i++) {
         uint32_t skip = 0;
-        if (t[i * PATHS].price == UINT32_MAX) continue; /* inside a long match */
+        if (to[0].price[i] == UINT32_MAX) continue; /* inside a long match */
         for (uint32_t way = 0; way < PATHS; way++) {
         node *a = &t[i * PATHS + way];
-        if (way && (a->price == UINT32_MAX || a->price > a[-1].price + SLACK)) break;
+        const uint32_t price = to[way].price[i], ml = to[way].way[i] >> 1, dist = to[way].dist[i];
+        if (way && (price == UINT32_MAX || price > to[0].price[i] + SLACK)) break;
         if (i) {                                        /* complete the state from the predecessor */
-            const node *b = &t[(i - (a->ml ? a->ml : 1)) * PATHS + a->from];
+            const node *b = &t[(i - (ml ? ml : 1)) * PATHS + (to[way].way[i] & 1)];
             memcpy(a->rep, b->rep, sizeof a->rep);
-            if (!a->ml) a->ll = b->ll + 1, a->pm = b->pm, a->pk = b->pk;
+            if (!ml) a->ll = b->ll + 1, a->pm = b->pm, a->pk = b->pk;
             else {
                 unsigned o = 0;
-                while (o < 3 && a->rep[o] != a->dist) o++;
+                while (o < 3 && a->rep[o] != dist) o++;
                 if (o > 1) a->rep[2] = a->rep[1];
                 if (o > 0) a->rep[1] = a->rep[0];
-                a->rep[0] = a->dist;
+                a->rep[0] = dist;
                 a->ll = 0;
-                a->pm = (uint8_t)cls(a->ml - LZA_MIN);
+                a->pm = (uint8_t)cls(ml - LZA_MIN);
                 a->pk = (uint8_t)o;
             }
         }
@@ -304,25 +322,22 @@ static uint32_t optimal(struct lza_parser *p, const uint32_t *at, const uint8_t 
         unsigned lc = cls(a->ll), ln = cls(a->ll + 1);
         const uint16_t *lp = pr->len[a->pk][a->pm];
         uint32_t here = lp[lc] + cls_extra[lc], next = lp[ln] + cls_extra[ln];
-        uint32_t c = a->price + lit_price(pr, x, pos, a, sub) + next - (a->ll ? here : 0);     /* an empty run is paid by the match after it */
+        uint32_t c = price + lit_price(pr, x, pos, a, sub) + next - (a->ll ? here : 0);     /* an empty run is paid by the match after it */
         if ((int32_t)c < 0) c = 0;
-        reach(&t[(i + 1) * PATHS], c, 0, a->rep[0], way);
+        reach(to, i + 1, c, a->rep[0], way);
         if (left < 2) break;
 
-        uint32_t base = a->price + (a->ll ? 0 : here);
+        uint32_t base = price + (a->ll ? 0 : here);
         unsigned any = lc > 0;
         /* recent distances */
         for (unsigned o = 0; o < 3; o++) {
             uint32_t d = a->rep[o];
             if (d > pos || (o == 0 && !a->ll && i) || rd16(x + pos - d) != rd16(x + pos)) continue;
             uint32_t l = match_len(x + pos, x + pos - d, x + end);
-            const uint16_t *m = pr->ml[o][lc];
             uint32_t q = base + pr->off[any][a->pk][o];
-            for (uint32_t k = l >= NICE ? l : 2; k <= l; k++) {
-                unsigned mc = cls(k - LZA_MIN);
-                uint32_t v = q + m[mc] + cls_extra[mc];
-                reach(&t[(i + k) * PATHS], v, k, d, way);
-            }
+            unsigned mc = cls(l - LZA_MIN);
+            if (l >= NICE) reach(to, i + l, q + pr->ml[o][lc][mc] + cls_extra[mc], d, l * 2 + way);
+            else reach_all(to, i, LZA_MIN, l, q, p->of_len[o][lc], d, way);
             if (l > skip) skip = l;
         }
         if (way) break;                                 /* from the dearer path a new distance hardly ever pays */
@@ -333,31 +348,28 @@ static uint32_t optimal(struct lza_parser *p, const uint32_t *at, const uint8_t 
             if (l > left) l = left;
             unsigned lb, o = off_cls(d, &lb);
             uint32_t q = base + pr->off[any][a->pk][o] + dist_price(pr, d);
-            const uint16_t *m = pr->ml[len_ctx[o]][lc];
-            if (l >= NICE) k = l;
-            for (; k <= l; k++) {
-                unsigned mc = cls(k - LZA_MIN);
-                uint32_t v = q + m[mc] + cls_extra[mc];
-                reach(&t[(i + k) * PATHS], v, k, d, way);
-            }
+            unsigned mc = cls(l - LZA_MIN);
+            if (l >= NICE) { if (l >= k) reach(to, i + l, q + pr->ml[len_ctx[o]][lc][mc] + cls_extra[mc], d, l * 2 + way); }
+            else reach_all(to, i, k, l, q, p->of_len[len_ctx[o]][lc], d, way);
+            if (l >= k) k = l + 1;
             if (l > skip) skip = l;
         }
         }
         if (skip >= NICE) {                             /* take it: only its end stays reachable */
-            for (uint32_t j = PATHS; j < skip * PATHS; j++) t[i * PATHS + j].price = UINT32_MAX;
+            for (int k = 0; k < PATHS; k++) memset(to[k].price + i + 1, 255, (skip - 1) * sizeof(uint32_t));
             i += skip - 1;
         }
     }
     /* walk back, then reverse */
     uint32_t n = 0, lits = 0;
     for (uint32_t i = raw, way = 0; i;) {
-        const node *a = &t[i * PATHS + way];
-        way = a->from;
-        if (!a->ml) { lits++; i--; continue; }
+        uint32_t ml = to[way].way[i] >> 1, dist = to[way].dist[i];
+        way = to[way].way[i] & 1;
+        if (!ml) { lits++; i--; continue; }
         if (n) seq[n - 1].ll = lits;
         lits = 0;
-        seq[n++] = (lza_seq){0, a->ml, a->dist};
-        i -= a->ml;
+        seq[n++] = (lza_seq){0, ml, dist};
+        i -= ml;
     }
     if (n) seq[n - 1].ll = lits;
     for (uint32_t i = 0; i < n / 2; i++) { lza_seq q = seq[i]; seq[i] = seq[n - 1 - i]; seq[n - 1 - i] = q; }
