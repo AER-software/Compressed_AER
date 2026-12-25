@@ -4,7 +4,7 @@
 #include "lza/parse.h"
 #include "par.h"
 
-enum { R = LZA_MAX_RAW, GAP = 16, SAMPLE = 1 << 19 };
+enum { R = LZA_MAX_RAW, GAP = 16, PIECES = 4, PIECE = 1 << 17 };
 
 /* ---- encoder ---- */
 typedef struct {
@@ -96,28 +96,35 @@ static void region_job(void *v, unsigned j, unsigned w) {
     if (c->use[j]) c->failed[j] = bwt_region(c->p, at, n - at < PACK_REGION ? n - at : PACK_REGION, c->strong, c->threads);
 }
 
-/* A sample of the region, coded both ways. */
-typedef struct { const aer_allocator *a; const uint8_t *x; uint32_t n; unsigned regions; uint8_t *use; } sampler;
+/* Which coder suits a region: PIECES parts from all over it, coded both ways. Inputs of one block are coded whole, and the result stays. */
+typedef struct { const packer *p; uint32_t len; unsigned pieces; size_t z[PACK_MAX / PACK_REGION * PIECES][2]; uint8_t *out[2]; } sampler;
 static void sample_job(void *v, unsigned j, unsigned w) {
     sampler *s = v;
+    const packer *q = s->p;
+    const aer_allocator *a = q->a;
     (void)w;
-    uint32_t at = j * (uint32_t)PACK_REGION, raw = s->n - at < PACK_REGION ? s->n - at : PACK_REGION, k = raw < SAMPLE ? raw : SAMPLE;
-    s->use[j] = 2;                                      /* no memory */
-    if (raw < BWT_MIN_RAW) { s->use[j] = 0; return; }
-    const uint8_t *x = s->x + at + (raw - k) / 2;
-    uint8_t *o = aer_alloc(s->a, k);
-    size_t b = o ? aer_bwt_encode(s->a, 1, 0, x, k, o, k - 1) : SIZE_MAX;
-    packer p = {.a = s->a, .threads = 1, .x = x, .n = k};
-    coder c = {0};
-    if (!b) s->use[j] = 0;
-    else if (b != SIZE_MAX && lza_index_new(&p.z, s->a, 1, x, k) && coder_new(&c, s->a)) {
-        lza_parse(c.parser, &p.z, 0, k, 2, 4, 1, &c.t);
-        size_t z = lza_write(&c.t, 0, k, c.model, c.rec, o, k - 1);
-        s->use[j] = !z || b < z;
+    unsigned lza = j & 1, k = j / 2 % s->pieces;
+    uint32_t at = j / 2 / s->pieces * (uint32_t)PACK_REGION, raw = q->n - at < PACK_REGION ? q->n - at : PACK_REGION, n = raw < s->len ? raw : s->len;
+    const uint8_t *x = q->x + at + (uint32_t)((uint64_t)(raw - n) * (2 * k + 1) / (2 * s->pieces));
+    size_t *z = &s->z[j / 2][lza];
+    *z = SIZE_MAX;                                      /* no memory */
+    uint8_t *o = aer_alloc(a, n + GAP);
+    if (!o) return;
+    if (!lza) *z = raw < BWT_MIN_RAW ? 0 : aer_bwt_encode(a, 1, 0, x, n, o + GAP, n - 1);
+    else {
+        lza_index i;
+        coder c = {0};
+        if (lza_index_new(&i, a, 1, x, n) && coder_new(&c, a)) {
+            i.history = !q->fresh;
+            lza_parse(c.parser, &i, 0, n, (unsigned)q->near, (unsigned)q->far, (unsigned)q->passes, &c.t);
+            *z = lza_write(&c.t, 0, n, c.model, c.rec, o + GAP, n - 1);
+        }
+        coder_free(&c, a);
+        lza_index_free(&i, a);
     }
-    coder_free(&c, s->a);
-    lza_index_free(&p.z, s->a);
-    aer_dealloc(s->a, o);
+    if (q->n <= R) s->out[lza] = o;
+    else aer_dealloc(a, o);
+    if (!*z) *z = n;                                    /* does not shrink */
 }
 
 static pthread_once_t once = PTHREAD_ONCE_INIT;
@@ -136,10 +143,28 @@ size_t aer_pack(const aer_allocator *a, int threads, int how, int first, int las
     p.size = aer_alloc(a, blocks * sizeof *p.size);
     if (!p.stage || !p.size) goto done;
     for (uint32_t j = 0; j < blocks; j++) p.size[j] = SIZE_MAX;
-    if (how == PACK_FAST) {
-        sampler s = {a, x, n, regions, use};
-        par_for(threads, regions, sample_job, &s);
-        for (uint32_t j = 0; j < regions; j++) if (use[j] > 1) goto done;
+    if (how == PACK_FAST && (n > R || (n >= 16 && memcmp(x, x + 1, n - 1)))) {
+        int whole = n <= R, ok = 1;
+        sampler s = {.p = &p, .len = whole ? R : PIECE, .pieces = whole ? 1 : PIECES};
+        par_for(threads, regions * s.pieces * 2, sample_job, &s);
+        for (uint32_t j = 0; j < regions; j++) {
+            size_t z[2] = {0, 0};
+            for (unsigned k = 0; k < s.pieces * 2; k++) {
+                size_t m = s.z[j * s.pieces + k / 2][k & 1];
+                if (m == SIZE_MAX) ok = 0;
+                z[k & 1] += m;
+            }
+            use[j] = z[0] < z[1] + (whole ? 0 : z[1] / 16);     /* BWT blocks gain more from length than the pieces show (R45) */
+        }
+        if (whole && ok) {
+            size_t z = s.z[0][!use[0]];
+            memcpy(p.stage, s.out[!use[0]], GAP + z);
+            p.size[0] = finish(&p, p.stage, use[0] ? T_BWT : T_LZA, 0, n, z < n ? z : 0);
+        }
+        aer_dealloc(a, s.out[0]);
+        aer_dealloc(a, s.out[1]);
+        if (!ok) goto done;
+        if (whole) { r = p.size[0]; goto done; }
     }
     unsigned bwt = 0;
     for (uint32_t j = 0; j < regions; j++) bwt += use[j] |= how == PACK_BWT;
@@ -183,7 +208,8 @@ size_t aer_pack_memory(uint32_t n, int threads) {
     size_t one = sizeof(coder) + lza_model_size() + LZA_RECS(R) * sizeof(nib_rec) + lza_parser_memory(R) + (R / 2 + 1) * (sizeof(lza_seq) + 3) + 2 * (R + 1);
     size_t lza = lza_index_memory(n, threads) + (t < blocks ? t : blocks) * one;
     size_t bwt = aer_bwt_encode_memory(n < PACK_REGION ? n : PACK_REGION, threads) * (t < regions ? t : regions);
-    size_t sample = (t < regions ? t : regions) * (aer_bwt_encode_memory(SAMPLE, 1) + SAMPLE + lza_index_memory(SAMPLE, 1) + one);
+    size_t jobs = n <= R ? 2 : regions * PIECES * 2, part = n <= R ? n : PIECE, job = lza_index_memory((uint32_t)part, 1) + one, bwt1 = aer_bwt_encode_memory((uint32_t)part, 1);
+    size_t sample = (t < jobs ? t : jobs) * (part + GAP + (job > bwt1 ? job : bwt1)) + (n <= R ? 2 * (part + GAP) : 0);
     size_t most = lza > bwt ? lza : bwt;
     return blocks * ((size_t)R + GAP + sizeof(size_t)) + (most > sample ? most : sample);
 }
