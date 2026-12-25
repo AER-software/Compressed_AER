@@ -14,16 +14,20 @@ Any level that uses BWT blocks could meet it. No archive is written and the inpu
 
 ## Work after candidate 5 (branch `rc2`, 2026-12-25): not audited
 
-Developer's own runs, alternating with gzip -6, load about 10. Both sets have been used for tuning, so this is no evidence for unseen data. R42 to R49 in research/rc2/ledger.csv.
+Developer's own runs, alternating with gzip -6, load about 10. Both sets have been used for tuning, so this is no evidence for unseen data. R42 to R50 in research/rc2/ledger.csv.
 
 | level 12 | general | holdout3 (opened) |
 |---|--:|--:|
 | size against LZMA2 | -2.8% (bytes of candidate 5) | -0.14% (candidate 5: -0.32%) |
 | encode wall, gzip -6 | 8.19 s, 8.50 s | 12.90 s, 13.49 s |
 | encode wall, candidate 5 in the same session | 10.69 s | 18.04 s |
-| decode wall, gzip -6 | 0.90 s, 0.51 s | 0.89 s, 0.55 s |
+| decode wall, gzip -6 | 0.80 s, 0.47 s (after R50) | 0.89 s, 0.55 s (before R50) |
 
-Encoding is 4% faster than gzip -6 in wall time on both sets: **not separable** by the rule of the protocol (10%). It uses ten threads against one and 5 to 6 times the CPU. **Decoding is unchanged and still misses C3 by a factor of 1.6 to 1.8**, so the goal is not met.
+Encoding is 4% faster than gzip -6 in wall time on both sets: **not separable** by the rule of the protocol (10%). It uses ten threads against one and 5 to 6 times the CPU. **Decoding still misses C3 by a factor of about 1.7**, so the goal is not met.
+
+How far C3 is: on one thread level 12 decodes general in 3.3 s of CPU (audit of candidate 5), most of it in BWT blocks. Ten cores of this machine are worth about eight fast ones, so perfect use of them would take 0.41 s, 11% less than gzip -6, with nothing left for reading, checksum and writing, which are serial.
+C3 therefore needs cheaper blocks, not only better scheduling. LZA blocks alone are fast enough (0.39 s, R41) but 3.6% larger than LZMA2 even with the slow parser, which encodes four times slower than gzip -6. This is an argument about this design on this machine, not a proof for others.
+
 A candidate 6 needs a new sealed set and an audit.
 
 ## RC2 (2026-12-25, tag `rc2-candidate5`): GOAL NOT MET, documented as unresolved

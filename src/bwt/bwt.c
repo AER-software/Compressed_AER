@@ -127,6 +127,7 @@ typedef struct {
     uint32_t prim, chains, *start, *next, *two, (*c1)[256], (*c2)[65536];
     uint16_t *fast;
     unsigned shift, clog;
+    uint32_t first[64];                 /* of every range of pairs: rows in it, then its first row */
     int bad[PAR_MAX];
 } block;
 enum { REST = SEG / 12 + 1 };
@@ -242,6 +243,26 @@ static inline __attribute__((always_inline)) void pairs(const block *b, unsigned
     }
 }
 static void count_job(void *c, unsigned j, unsigned w) { block *b = c; (void)w; memset(b->c2[j], 0, sizeof b->c2[j]); pairs(b, j, 0); }
+/* From counts to starts, by ranges of pairs. */
+enum { RANGE = 1024, RANGES = 65536 / RANGE };
+static void total_job(void *c, unsigned g, unsigned w) {
+    block *b = c;
+    uint32_t sum = 0;
+    (void)w;
+    for (uint32_t j = 0; j < seg_count(b->n); j++) for (unsigned v = g * RANGE; v < (g + 1) * RANGE; v++) sum += b->c2[j][v];
+    b->first[g] = sum;
+}
+static void start_job(void *c, unsigned g, unsigned w) {
+    block *b = c;
+    unsigned end = (unsigned)b->out[0] << 8;            /* the suffix of one byte has a row but no pair: first in its bucket */
+    uint32_t sum = b->first[g];
+    (void)w;
+    for (unsigned v = g * RANGE; v < (g + 1) * RANGE; v++) {
+        b->two[v] = v ? sum : 0;
+        if (v == end) b->next[sum++] = 0;
+        for (uint32_t j = 0; j < seg_count(b->n); j++) { uint32_t k = b->c2[j][v]; b->c2[j][v] = sum; sum += k; }
+    }
+}
 static void store_job(void *c, unsigned j, unsigned w) { (void)w; pairs(c, j, 1); }
 static void chain_job(void *c, unsigned g, unsigned w) {
     const block *b = c;
@@ -302,13 +323,10 @@ aer_status aer_bwt_decode(void *mem, int threads, const uint8_t *in, size_t len,
     uint32_t sum = 1;                                   /* row 0 is the empty suffix */
     for (unsigned v = 0; v < 256; v++) for (uint32_t j = 0; j < segs; j++) { uint32_t k = b.c1[j][v]; b.c1[j][v] = sum; sum += k; }
     par_for((int)t, segs, count_job, &b);
-    unsigned end = (unsigned)b.out[0] << 8;             /* the suffix of one byte has a row but no pair: first in its bucket */
+    par_for((int)t, RANGES, total_job, &b);
     sum = 1;
-    for (unsigned v = 0; v < 65536; v++) {
-        b.two[v] = v ? sum : 0;
-        if (v == end) b.next[sum++] = 0;
-        for (uint32_t j = 0; j < segs; j++) { uint32_t k = b.c2[j][v]; b.c2[j][v] = sum; sum += k; }
-    }
+    for (unsigned g = 0; g < RANGES; g++) { uint32_t k = b.first[g] + (g == ((unsigned)b.out[0] << 8) / RANGE); b.first[g] = sum; sum += k; }
+    par_for((int)t, RANGES, start_job, &b);
     b.two[65536] = sum;                                 /* n + 1: every row but 0 has been given one entry */
     b.next[0] = 0;
     for (uint32_t p = 0, v = 0; p <= n; p += 1u << b.shift) {
