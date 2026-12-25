@@ -14,7 +14,7 @@ Any level that uses BWT blocks could meet it. No archive is written and the inpu
 
 ## Work after candidate 5 (branch `rc2`, 2026-12-25): not audited
 
-Developer's own runs, alternating with gzip -6, load about 10. Both sets have been used for tuning, so this is no evidence for unseen data. R42 to R50 in research/rc2/ledger.csv.
+Developer's own runs, alternating with gzip -6, load about 10. Both sets have been used for tuning, so this is no evidence for unseen data. R42 to R53 in research/rc2/ledger.csv.
 
 | level 12 | general | holdout3 (opened) |
 |---|--:|--:|
@@ -27,6 +27,9 @@ Encoding is 4% faster than gzip -6 in wall time on both sets: **not separable** 
 
 How far C3 is: on one thread level 12 decodes general in 3.3 s of CPU (audit of candidate 5), most of it in BWT blocks. Ten cores of this machine are worth about eight fast ones, so perfect use of them would take 0.41 s, 11% less than gzip -6, with nothing left for reading, checksum and writing, which are serial.
 C3 therefore needs cheaper blocks, not only better scheduling. LZA blocks alone are fast enough (0.39 s, R41) but 3.6% larger than LZMA2 even with the slow parser, which encodes four times slower than gzip -6. This is an argument about this design on this machine, not a proof for others.
+
+Three ways to make LZA blocks denser without more work for the decoder were measured in the encoder and failed (thirteen largest files of general, 77,038,473 bytes as LZA blocks; LZMA2 needs 4% less on the corpus): blocks that inherit the models of an earlier block -0.5% (R51), more context for literals -0.02% (R52),
+distances counted by the byte before them 0.0% (R53). What they showed: on text 70 to 80% of an LZA block are distances, which a BWT block does not have and pays for with decoding time. No tested idea is left that would close C3 together with C1 and C2.
 
 A candidate 6 needs a new sealed set and an audit.
 
