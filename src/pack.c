@@ -3,8 +3,9 @@
 #include "bwt/bwt.h"
 #include "lza/parse.h"
 #include "par.h"
+#include "words.h"
 
-enum { R = LZA_MAX_RAW, GAP = 16, PIECES = 4, PIECE = 1 << 17 };
+enum { R = LZA_MAX_RAW, GAP = 16, PIECES = 4, PIECE = 1 << 17, WORDS_BONUS = 16 };
 
 /* ---- encoder ---- */
 typedef struct {
@@ -18,6 +19,7 @@ typedef struct {
     int threads, fresh, last, near, far, passes;
     const uint8_t *x;
     uint32_t n;
+    const uint32_t *cut;                /* of coded text: block j is x[cut[j]..cut[j + 1]), block 0 the dictionary. NULL: blocks of R bytes */
     lza_index z;
     uint8_t *stage;                     /* block j is built at stage + j * (R + GAP) */
     size_t *size;                       /* of block j; 0: covered by the BWT block before it */
@@ -60,7 +62,7 @@ static void lza_job(void *v, unsigned j, unsigned w) {
     packer *p = v;
     if (p->size[j] != SIZE_MAX) return;
     coder *c = &p->c[w];
-    uint32_t at = j * (uint32_t)R, raw = p->n - at < R ? p->n - at : R;
+    uint32_t at = p->cut ? p->cut[j] : j * (uint32_t)R, raw = p->cut ? p->cut[j + 1] - at : p->n - at < R ? p->n - at : R;
     const uint8_t *x = p->x + at;
     uint8_t *o = p->stage + (size_t)j * (R + GAP);
     if (raw > 1 && !memcmp(x, x + 1, raw - 1)) {
@@ -75,7 +77,7 @@ static void lza_job(void *v, unsigned j, unsigned w) {
         lza_parse(c->parser, &p->z, at, raw, (unsigned)p->near, (unsigned)p->far, (unsigned)p->passes, &c->t);
         z = lza_write(&c->t, at, raw, c->model, c->rec, o + GAP, raw - 1);
     }
-    p->size[j] = finish(p, o, T_LZA, at, raw, z);
+    p->size[j] = finish(p, o, p->cut && !j ? T_WORDS : T_LZA, at, raw, z);
 }
 
 /* 0: done, 1: does not shrink, 2: no memory. */
@@ -96,6 +98,21 @@ static void region_job(void *v, unsigned j, unsigned w) {
     if (c->use[j]) c->failed[j] = bwt_region(c->p, at, n - at < PACK_REGION ? n - at : PACK_REGION, c->strong, c->threads);
 }
 
+/* x[0..n) as one LZA block of its own at o + GAP: size, 0 if it does not shrink, SIZE_MAX without memory. */
+static size_t lza_alone(const packer *q, const uint8_t *x, uint32_t n, uint8_t *o) {
+    lza_index i;
+    coder c = {0};
+    size_t z = SIZE_MAX;
+    if (lza_index_new(&i, q->a, 1, x, n) && coder_new(&c, q->a)) {
+        i.history = !q->fresh;
+        lza_parse(c.parser, &i, 0, n, (unsigned)q->near, (unsigned)q->far, (unsigned)q->passes, &c.t);
+        z = lza_write(&c.t, 0, n, c.model, c.rec, o + GAP, n - 1);
+    }
+    coder_free(&c, q->a);
+    lza_index_free(&i, q->a);
+    return z;
+}
+
 /* Which coder suits a region: PIECES parts from all over it, coded both ways. Inputs of one block are coded whole, and the result stays. */
 typedef struct { const packer *p; uint32_t len; unsigned pieces; size_t z[PACK_MAX / PACK_REGION * PIECES][2]; uint8_t *out[2]; } sampler;
 static void sample_job(void *v, unsigned j, unsigned w) {
@@ -111,30 +128,85 @@ static void sample_job(void *v, unsigned j, unsigned w) {
     uint8_t *o = aer_alloc(a, n + GAP);
     if (!o) return;
     if (!lza) *z = raw < BWT_MIN_RAW ? 0 : aer_bwt_encode(a, 1, 0, x, n, o + GAP, n - 1);
-    else {
-        lza_index i;
-        coder c = {0};
-        if (lza_index_new(&i, a, 1, x, n) && coder_new(&c, a)) {
-            i.history = !q->fresh;
-            lza_parse(c.parser, &i, 0, n, (unsigned)q->near, (unsigned)q->far, (unsigned)q->passes, &c.t);
-            *z = lza_write(&c.t, 0, n, c.model, c.rec, o + GAP, n - 1);
-        }
-        coder_free(&c, a);
-        lza_index_free(&i, a);
-    }
+    else *z = lza_alone(q, x, n, o);
     if (q->n <= R) s->out[lza] = o;
     else aer_dealloc(a, o);
     if (!*z) *z = n;                                    /* does not shrink */
 }
 
 static pthread_once_t once = PTHREAD_ONCE_INIT;
+/* All blocks that are not done yet. */
+static int lza_stage(packer *p, uint32_t blocks) {
+    unsigned workers = (unsigned)p->threads < blocks ? (unsigned)p->threads : blocks;
+    p->c = aer_alloc(p->a, workers * sizeof *p->c);
+    if (!p->c) return 0;
+    memset(p->c, 0, workers * sizeof *p->c);
+    int ok = lza_index_new(&p->z, p->a, p->threads, p->x, p->n);
+    p->z.history = !p->fresh;
+    for (unsigned w = 0; w < workers && ok; w++) ok = coder_new(&p->c[w], p->a);
+    if (ok) par_for((int)workers, blocks, lza_job, p);
+    for (unsigned w = 0; w < workers; w++) coder_free(&p->c[w], p->a);
+    lza_index_free(&p->z, p->a);
+    aer_dealloc(p->a, p->c);
+    return ok;
+}
+static size_t gather(packer *p, uint32_t blocks) {
+    size_t at = 0;
+    for (uint32_t j = 0; j < blocks; j++) {
+        memmove(p->stage + at, p->stage + (size_t)j * (R + GAP), p->size[j]);
+        at += p->size[j];
+    }
+    return at;
+}
+/* The coded text as LZA blocks. Size, 0 if the dictionary does not shrink, SIZE_MAX without memory. */
+static size_t pack_coded(const packer *q, const coded_text *t, uint8_t **out) {
+    const aer_allocator *a = q->a;
+    packer p = *q;
+    size_t r = SIZE_MAX;
+    p.x = t->y;
+    p.n = t->n;
+    p.cut = t->cut;
+    p.stage = aer_alloc(a, t->blocks * (size_t)(R + GAP));
+    p.size = aer_alloc(a, t->blocks * sizeof *p.size);
+    *out = NULL;
+    if (p.stage && p.size) {
+        for (uint32_t j = 0; j < t->blocks; j++) p.size[j] = SIZE_MAX;
+        if (lza_stage(&p, t->blocks)) r = (p.stage[0] & 7) == T_WORDS ? gather(&p, t->blocks) : 0;
+    }
+    aer_dealloc(a, p.size);
+    if (r && r != SIZE_MAX) *out = p.stage;
+    else aer_dealloc(a, p.stage);
+    return r;
+}
+/* Whether coded text is smaller, from as many pieces as the plain text was judged by (their size: plain), each standing for as much text. */
+typedef struct { const packer *p; uint32_t from, n, len, pieces; size_t z[PACK_MAX / PACK_REGION * PIECES]; } coded_sampler;
+static void coded_job(void *v, unsigned j, unsigned w) {
+    coded_sampler *s = v;
+    const packer *q = s->p;
+    uint8_t *o = aer_alloc(q->a, s->len + GAP);
+    (void)w;
+    s->z[j] = o ? lza_alone(q, q->x + s->from + (uint32_t)((uint64_t)(s->n - s->len) * (2 * j + 1) / (2 * s->pieces)), s->len, o) : SIZE_MAX;
+    aer_dealloc(q->a, o);
+}
+static int prefer_words(const packer *q, const coded_text *t, size_t plain, uint32_t pieces) {
+    packer p = *q;
+    p.x = t->y;
+    uint32_t from = t->cut[1], n = t->n - from;
+    coded_sampler s = {.p = &p, .from = from, .n = n, .pieces = pieces, .len = (uint32_t)((uint64_t)n * PIECE / q->n)};
+    if ((uint64_t)s.len * pieces > n) s.len = n / pieces;
+    par_for(q->threads, pieces, coded_job, &s);
+    uint64_t z = (uint64_t)from * 2 / 5 * s.len * pieces / n;       /* the dictionary shrinks to about that */
+    for (uint32_t j = 0; j < pieces; j++) { if (s.z[j] == SIZE_MAX) return -1; z += s.z[j]; }
+    return z < plain + plain / WORDS_BONUS;
+}
+
 size_t aer_pack(const aer_allocator *a, int threads, int how, int first, int last, const uint8_t *x, uint32_t n, uint8_t **out) {
     uint32_t blocks = (n + R - 1) / R, regions = (n + PACK_REGION - 1) / PACK_REGION;
-    size_t r = SIZE_MAX, at = 0;
+    size_t r = SIZE_MAX;
+    coded_text text = {0};
     pthread_once(&once, lza_parse_init);
     threads = threads < 1 ? 1 : threads > PAR_MAX ? PAR_MAX : threads;
     packer p = {.a = a, .threads = threads, .fresh = first, .last = last, .x = x, .n = n};
-    unsigned workers = (unsigned)threads < blocks ? (unsigned)threads : blocks, lza = 0;
     uint8_t use[PACK_MAX / PACK_REGION] = {0}, failed[PACK_MAX / PACK_REGION] = {0};
     p.near = how == PACK_FAST ? 2 : 8;
     p.far = how == PACK_FAST ? 4 : 32;
@@ -143,10 +215,12 @@ size_t aer_pack(const aer_allocator *a, int threads, int how, int first, int las
     p.size = aer_alloc(a, blocks * sizeof *p.size);
     if (!p.stage || !p.size) goto done;
     for (uint32_t j = 0; j < blocks; j++) p.size[j] = SIZE_MAX;
+    int words = how == PACK_FAST && first ? words_encode(a, threads, x, n, &text) : 0;
+    if (words < 0) goto done;
     int dense = 0;                      /* BWT regions that shrink less than tenfold: sorting on all threads beats regions side by side (R47) */
     if (how == PACK_FAST && (n > R || (n >= 16 && memcmp(x, x + 1, n - 1)))) {
         int whole = n <= R, ok = 1;
-        size_t part = 0, coded = 0;
+        size_t part = 0, coded = 0, plain = 0;
         sampler s = {.p = &p, .len = whole ? R : PIECE, .pieces = whole ? 1 : PIECES};
         par_for(threads, regions * s.pieces * 2, sample_job, &s);
         for (uint32_t j = 0; j < regions; j++) {
@@ -157,6 +231,7 @@ size_t aer_pack(const aer_allocator *a, int threads, int how, int first, int las
                 z[k & 1] += m;
             }
             use[j] = z[0] < z[1] + (whole ? 0 : z[1] / 16);     /* BWT blocks gain more from length than the pieces show (R45) */
+            plain += use[j] ? z[0] - z[0] / 16 : z[1];
             if (use[j]) part += s.pieces * (size_t)s.len, coded += z[0];
         }
         dense = coded > part / 10;
@@ -168,6 +243,21 @@ size_t aer_pack(const aer_allocator *a, int threads, int how, int first, int las
         aer_dealloc(a, s.out[0]);
         aer_dealloc(a, s.out[1]);
         if (!ok) goto done;
+        if (words && !whole && (words = prefer_words(&p, &text, plain, regions * PIECES)) < 0) goto done;
+        if (words) {
+            uint8_t *o;
+            if (!whole) { aer_dealloc(a, p.stage); p.stage = NULL; }
+            size_t z = pack_coded(&p, &text, &o);
+            if (z == SIZE_MAX) goto done;
+            if (z && (!whole || z < p.size[0])) {
+                aer_dealloc(a, p.stage);
+                p.stage = o;
+                r = z;
+                goto done;
+            }
+            aer_dealloc(a, o);
+            if (!whole && !(p.stage = aer_alloc(a, blocks * (size_t)(R + GAP)))) goto done;
+        }
         if (whole) { r = p.size[0]; goto done; }
     }
     unsigned bwt = 0;
@@ -182,26 +272,10 @@ size_t aer_pack(const aer_allocator *a, int threads, int how, int first, int las
         }
         if (bwt < regions && how == PACK_BWT) { r = 0; goto done; }
     }
-    lza = regions - bwt;
-    if (lza) {
-        p.c = aer_alloc(a, workers * sizeof *p.c);
-        if (!p.c) goto done;
-        memset(p.c, 0, workers * sizeof *p.c);
-        int ok = lza_index_new(&p.z, a, threads, x, n);
-        p.z.history = !first;
-        for (unsigned w = 0; w < workers && ok; w++) ok = coder_new(&p.c[w], a);
-        if (ok) par_for((int)workers, blocks, lza_job, &p);
-        for (unsigned w = 0; w < workers; w++) coder_free(&p.c[w], a);
-        if (!ok) goto done;
-    }
-    for (uint32_t j = 0; j < blocks; j++) {
-        memmove(p.stage + at, p.stage + (size_t)j * (R + GAP), p.size[j]);
-        at += p.size[j];
-    }
-    r = at;
+    if (bwt < regions && !lza_stage(&p, blocks)) goto done;
+    r = gather(&p, blocks);
 done:
-    lza_index_free(&p.z, a);
-    aer_dealloc(a, p.c);
+    words_free(a, &text);
     aer_dealloc(a, p.size);
     if (r && r != SIZE_MAX) *out = p.stage;
     else aer_dealloc(a, p.stage);
@@ -216,16 +290,29 @@ size_t aer_pack_memory(uint32_t n, int threads) {
     size_t jobs = n <= R ? 2 : regions * PIECES * 2, part = n <= R ? n : PIECE, job = lza_index_memory((uint32_t)part, 1) + one, bwt1 = aer_bwt_encode_memory((uint32_t)part, 1);
     size_t sample = (t < jobs ? t : jobs) * (part + GAP + (job > bwt1 ? job : bwt1)) + (n <= R ? 2 * (part + GAP) : 0);
     size_t most = lza > bwt ? lza : bwt;
-    return blocks * ((size_t)R + GAP + sizeof(size_t)) + (most > sample ? most : sample);
+    size_t stage = blocks * ((size_t)R + GAP + sizeof(size_t)), words = words_encode_memory(n, threads), text = words_text_memory(n);
+    if (words > text + most) most = words - text;
+    if (most < sample) most = sample;
+    return stage + (n <= R ? stage : 0) + (blocks / 4 + 3) * ((size_t)R + GAP + sizeof(size_t)) + text + most;
 }
 
 /* ---- decoder ---- */
-typedef struct { lza_tokens t; uint8_t *in; aer_lza_job b; aer_status st; int done; } slot;
+typedef struct {
+    lza_tokens t;
+    uint8_t *in;
+    aer_lza_job b;
+    aer_status st;
+    int done;                           /* the tokens are read; for coded text later: the text is expanded, over the tokens */
+    const uint8_t *y;                   /* the block, once rebuilt */
+    size_t text;
+} slot;
 typedef struct { aer_unpack *u; pthread_t id; uint8_t *model; } reader;
 struct aer_unpack {
     aer_allocator a;
     unsigned workers, slots, up;        /* the caller is one of the workers; up: threads started */
     uint64_t taken, claimed, put;       /* blocks so far; they must not wrap: taken <= claimed <= put <= taken + slots */
+    uint64_t built, opened;             /* coded text: blocks rebuilt, and of these claimed for expansion; at least taken when it matters */
+    word_book *book;
     int stop;
     pthread_mutex_t lock;
     pthread_cond_t more, done;
@@ -237,7 +324,7 @@ enum { SEQ = (R / 2 + 1) * sizeof(lza_seq), LIT = R + 16, CLS = 3 * (R / 2 + 1),
 _Static_assert(PAR_MAX >= 16, "worker_count");
 
 static size_t unpack_memory(unsigned workers, unsigned slots) {
-    return sizeof(aer_unpack) + slots * (sizeof(slot) + (size_t)SLOT) + workers * (lza_model_size() + 64);
+    return sizeof(aer_unpack) + sizeof(word_book) + slots * (sizeof(slot) + (size_t)SLOT) + workers * (lza_model_size() + 64);
 }
 static unsigned worker_count(int threads) { return threads < 1 ? 1 : threads > 16 ? 16 : (unsigned)threads; }
 static unsigned slot_count(unsigned workers) { return workers > 1 ? workers + 2 : 1; }
@@ -253,6 +340,7 @@ void aer_unpack_free(aer_unpack *u) {
     pthread_cond_broadcast(&u->more);
     pthread_mutex_unlock(&u->lock);
     for (unsigned i = 0; i < u->up; i++) pthread_join(u->r[i].id, NULL);
+    aer_dealloc(&a, u->book);
     if (u->s) for (unsigned i = 0; i < u->slots; i++) aer_dealloc(&a, u->s[i].t.seq);
     aer_dealloc(&a, u->s);
     aer_dealloc(&a, u->model);
@@ -302,12 +390,25 @@ static void read_next(aer_unpack *u, uint8_t *model) {
     s->done = 1;
     pthread_cond_signal(&u->done);
 }
+/* Expands the first block of coded text nobody has claimed, into the memory of its tokens. Lock as above. */
+_Static_assert((R / 2 + 1) * sizeof(lza_seq) >= WORDS_TEXT + 64, "text over tokens");
+static void open_next(aer_unpack *u) {
+    slot *s = &u->s[u->opened++ % u->slots];
+    pthread_mutex_unlock(&u->lock);
+    size_t n = s->st ? 0 : words_expand(u->book, s->y, s->b.raw, (uint8_t *)s->t.seq);
+    pthread_mutex_lock(&u->lock);
+    if (n == SIZE_MAX) s->st = AER_E_CORRUPT, n = 0;
+    s->text = n;
+    s->done = 2;
+    pthread_cond_signal(&u->done);
+}
 static void *reader_run(void *v) {
     reader *r = v;
     aer_unpack *u = r->u;
     pthread_mutex_lock(&u->lock);
     while (!u->stop)
-        if (u->claimed != u->put) read_next(u, r->model);
+        if (u->opened < u->built) open_next(u);
+        else if (u->claimed != u->put) read_next(u, r->model);
         else pthread_cond_wait(&u->more, &u->lock);
     pthread_mutex_unlock(&u->lock);
     return NULL;
@@ -338,4 +439,41 @@ aer_status aer_unpack_take(aer_unpack *u, uint8_t *base, size_t origin, size_t w
     aer_status st = s->st ? s->st : lza_copy(&s->t, base, (uint32_t)lo, (uint32_t)start, s->b.raw);
     u->taken++;                         /* only the caller reads and writes it */
     return st;
+}
+
+void aer_unpack_drop(aer_unpack *u) { u->taken++; }
+static aer_status open_book(aer_unpack *u, const uint8_t *d, size_t n) {
+    if (!u->book && !(u->book = aer_alloc(&u->a, sizeof *u->book))) return AER_E_NOMEM;
+    return words_open(u->book, d, n) ? AER_OK : AER_E_CORRUPT;
+}
+aer_status aer_unpack_text(aer_unpack *u, uint8_t *base, const uint8_t **x, size_t *n) {
+    slot *want = &u->s[u->taken % u->slots];
+    pthread_mutex_lock(&u->lock);
+    if (u->built < u->taken) u->built = u->opened = u->taken;           /* plain blocks or none since the last coded one */
+    while (want->done < 2) {
+        slot *s = &u->s[u->built % u->slots];
+        if (u->built != u->put && s->done == 1) {                       /* rebuild in order, as far as the tokens are read */
+            pthread_mutex_unlock(&u->lock);
+            aer_status st = s->st ? s->st : lza_copy(&s->t, base, 0, (uint32_t)s->b.at, s->b.raw);
+            s->y = base + s->b.at;
+            if (s->b.kind == JOB_BOOK && !st) st = open_book(u, s->y, s->b.raw);
+            pthread_mutex_lock(&u->lock);
+            s->st = st;
+            if (s->b.kind == JOB_BOOK) s->done = 2, s->text = 0, u->opened++;   /* always the oldest block, so nothing is waiting to be expanded */
+            u->built++;
+            if (u->opened < u->built) pthread_cond_signal(&u->more);
+        } else if (u->opened < u->built) open_next(u);
+        else if (u->claimed != u->put) read_next(u, u->model);
+        else pthread_cond_wait(&u->done, &u->lock);
+    }
+    pthread_mutex_unlock(&u->lock);
+    *x = (const uint8_t *)want->t.seq;
+    *n = want->text;
+    return want->st;
+}
+aer_status aer_unpack_expand(aer_unpack *u, const uint8_t *y, size_t n, const uint8_t **x, size_t *len) {
+    uint8_t *o = (uint8_t *)u->s[0].t.seq;
+    *len = words_expand(u->book, y, n, o);
+    *x = o;
+    return *len == SIZE_MAX ? AER_E_CORRUPT : AER_OK;
 }

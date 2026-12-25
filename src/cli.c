@@ -194,7 +194,7 @@ static int skip(FILE *in, uint32_t n) {
 
 /* Walks headers without decoding payloads. */
 static int do_list(FILE *in, const char *name) {
-    static const char *const types[] = {"raw", "run", "lz", "cm", "lza", "bwt"};
+    static const char *const types[] = {"raw", "run", "lz", "cm", "lza", "bwt", "words"};
     uint8_t h[24];
     size_t have = 0;
     int c;

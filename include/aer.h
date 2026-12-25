@@ -56,9 +56,9 @@ typedef struct {
 } aer_frame_info;
 
 typedef struct {
-    unsigned type;           /* 0 raw, 1 run, 2 lz, 3 cm, 4 lza, 5 bwt */
+    unsigned type;           /* 0 raw, 1 run, 2 lz, 3 cm, 4 lza, 5 bwt, 6 words */
     int reset, last;
-    uint32_t raw_len;
+    uint32_t raw_len;        /* after type 6, up to the next reset, this counts coded text, not content */
     uint32_t payload_len;
     size_t header_size;
 } aer_block_info;

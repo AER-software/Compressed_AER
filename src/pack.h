@@ -3,7 +3,7 @@
 #define AER_PACK_H
 #include "internal.h"
 
-enum { T_RAW, T_RUN, T_LZ, T_CM, T_LZA, T_BWT };
+enum { T_RAW, T_RUN, T_LZ, T_CM, T_LZA, T_BWT, T_WORDS };
 enum { TAG_RESET = 8, TAG_LAST = 128 };
 enum { PACK_BWT,        /* dense BWT blocks; fails if one of them does not shrink */
        PACK_LZA,        /* LZA blocks, slow parser */
@@ -17,9 +17,10 @@ size_t aer_pack(const aer_allocator *a, int threads, int how, int first, int las
 
 size_t aer_pack_memory(uint32_t n, int threads);         /* at most, without *out */
 
-typedef struct { size_t at, len; uint32_t raw; int reset; } aer_lza_job;
+enum { JOB_PLAIN, JOB_BOOK, JOB_CODED };                 /* content; dictionary of word codes; text coded with it */
+typedef struct { size_t at, len; uint32_t raw; int reset, kind; } aer_lza_job;
 
-/* Decoder for LZA blocks: a ring of slots. Threads read the tokens of all blocks in it, the caller takes the blocks out in order. */
+/* Decoder for LZA blocks: a ring of slots. Threads read the tokens of all blocks in it and expand coded text, the caller takes the blocks out in order. */
 typedef struct aer_unpack aer_unpack;
 size_t aer_unpack_memory(int threads);                   /* what aer_unpack_new takes if it gets it */
 /* Uses fewer threads if `room` bytes do not suffice; *used gets the size. NULL: *used is 0 if room is short even for one. */
@@ -31,4 +32,10 @@ void aer_unpack_put(aer_unpack *u, const aer_lza_job *b);
 const aer_lza_job *aer_unpack_next(const aer_unpack *u);  /* the oldest block; there must be one */
 /* Rebuilds it at base + start and frees its slot. origin and window as in internal.h; a block with reset starts its own origin. */
 aer_status aer_unpack_take(aer_unpack *u, uint8_t *base, size_t origin, size_t window, size_t start);
+/* The same for JOB_BOOK and JOB_CODED, where base holds everything since the dictionary and b->at counts from there. *x is the text the block stands for (none for a
+   dictionary), valid until aer_unpack_drop, which frees the slot. */
+aer_status aer_unpack_text(aer_unpack *u, uint8_t *base, const uint8_t **x, size_t *n);
+void aer_unpack_drop(aer_unpack *u);
+/* Expands coded text that is no LZA block. The ring must be empty; *x stays valid until the next slot is used. */
+aer_status aer_unpack_expand(aer_unpack *u, const uint8_t *y, size_t n, const uint8_t **x, size_t *len);
 #endif

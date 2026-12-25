@@ -94,7 +94,7 @@ aer_status aer_read_block_info(const void *src, size_t n, aer_block_info *out) {
     const uint8_t *p = src;
     if (!n) return AER_E_TRUNCATED;
     unsigned type = p[0] & 7;
-    if (type > T_BWT) return AER_E_UNSUPPORTED;
+    if (type > T_WORDS) return AER_E_UNSUPPORTED;
     if (p[0] & 0x70) return AER_E_CORRUPT;
     int last = (p[0] & TAG_LAST) != 0;
     size_t pos = 1;
@@ -108,7 +108,7 @@ aer_status aer_read_block_info(const void *src, size_t n, aer_block_info *out) {
         if (st) return st;
         if (!comp || comp >= raw) return AER_E_CORRUPT;
     }
-    if ((type == T_LZA && raw > LZA_MAX_RAW) || (type == T_BWT && raw < BWT_MIN_RAW)) return AER_E_CORRUPT;
+    if (((type == T_LZA || type == T_WORDS) && raw > LZA_MAX_RAW) || (type == T_WORDS && (last || !(p[0] & TAG_RESET))) || (type == T_BWT && raw < BWT_MIN_RAW)) return AER_E_CORRUPT;
     *out = (aer_block_info){type, (p[0] & TAG_RESET) != 0, last, (uint32_t)raw, (uint32_t)comp, pos};
     return AER_OK;
 }
@@ -701,7 +701,6 @@ struct aer_dec {
     aer_frame_info info;
     aer_block_info b;
     hist h;
-    size_t out;              /* next byte to deliver */
     uint8_t *ibuf;
     size_t icap;
     aer_cm *cm;
@@ -714,6 +713,10 @@ struct aer_dec {
     uint8_t *bwt;            /* work space of BWT blocks */
     size_t bcap;
     size_t ahead;            /* content of the LZA blocks received and not yet rebuilt */
+    int words;               /* since the last RESET blocks hold coded text: h is that text from its dictionary on, positions count from there */
+    const uint8_t *text;     /* next byte to deliver, `left` of them */
+    size_t left;
+    int hold;                /* they lie in a slot of u */
     uint64_t total;
     XXH64_state_t sum;
 };
@@ -790,15 +793,24 @@ static void dec_reserve(aer_dec *d, size_t raw) {
     if (d->cm) aer_cm_slide(d->cm, (uint32_t)moved);
 }
 
+static int in_ring(unsigned type) { return type == T_LZA || type == T_WORDS; }
 static aer_status dec_block_header(aer_dec *d) {
     aer_status st = aer_read_block_info(d->head, d->have, &d->b);
     if (st) return st;
     const aer_block_info *b = &d->b;
-    if (b->raw_len > d->h.window || (!d->total && !d->ahead && !b->reset)) return AER_E_CORRUPT;
-    uint64_t size = d->info.content_size, sum = d->total + d->ahead + b->raw_len;
-    if (size != UNKNOWN && (sum > size || (b->last && sum != size))) return AER_E_CORRUPT;
-    if (sum > d->lim.max_output) return AER_E_OUTPUT_LIMIT;
-    if (b->type == T_LZA) {
+    if (b->raw_len > d->h.window || (!d->total && !d->ahead && !d->words && !b->reset)) return AER_E_CORRUPT;
+    if (b->reset) {                                     /* the ring is empty if this leaves or enters coded text */
+        d->words = b->type == T_WORDS;
+        if (d->words) d->h.start = d->h.origin = 0;
+    }
+    if (d->words) {                                     /* no more of it than of content or window; dec_text counts the content */
+        if (b->raw_len > min_sz(d->h.cap, d->h.window) - d->h.start - d->ahead || (b->type != T_LZA && b->type != T_WORDS && (b->type > T_RUN || b->raw_len > LZA_MAX_RAW))) return AER_E_CORRUPT;
+    } else {
+        uint64_t size = d->info.content_size, sum = d->total + d->ahead + b->raw_len;
+        if (size != UNKNOWN && (sum > size || (b->last && sum != size))) return AER_E_CORRUPT;
+        if (sum > d->lim.max_output) return AER_E_OUTPUT_LIMIT;
+    }
+    if (in_ring(b->type)) {
         if (!d->u) {
             size_t room = dec_make_room(d, aer_unpack_memory(d->lim.threads), 0, 1);
             d->u = aer_unpack_new(&d->lim.allocator, d->lim.threads, room, &d->ucap);
@@ -817,7 +829,7 @@ static aer_status dec_block_header(aer_dec *d) {
         dec_reserve(d, b->raw_len);
     }
     if (b->reset) {
-        if (b->type != T_LZA) d->h.origin = d->h.start;
+        if (!in_ring(b->type)) d->h.origin = d->h.start;
         d->cm_live = 0;
     }
     d->got = 0;
@@ -828,8 +840,21 @@ static aer_status dec_block_header(aer_dec *d) {
 static void dec_done(aer_dec *d, size_t n) {
     if (n) XXH64_update(&d->sum, d->h.p + d->h.start, n);
     d->total += n;
-    d->out = d->h.start;
+    d->text = d->h.p + d->h.start;
+    d->left = n;
     d->h.start += n;
+}
+/* The same for n bytes of coded text at the end of the history, which stand for x[0..len). last: no block follows. */
+static aer_status dec_text(aer_dec *d, size_t n, const uint8_t *x, size_t len, int last) {
+    uint64_t size = d->info.content_size, sum = d->total + len;
+    if (size != UNKNOWN && (sum > size || (last && sum != size))) return AER_E_CORRUPT;
+    if (sum > d->lim.max_output) return AER_E_OUTPUT_LIMIT;
+    if (len) XXH64_update(&d->sum, x, len);
+    d->total = sum;
+    d->text = x;
+    d->left = len;
+    d->h.start += n;
+    return AER_OK;
 }
 
 /* The first CM block after a RESET decides the configuration and starts from the initial state. */
@@ -855,6 +880,15 @@ static aer_status dec_cm_start(aer_dec *d) {
 static aer_status dec_take(aer_dec *d) {
     hist *h = &d->h;
     aer_lza_job b = *aer_unpack_next(d->u);
+    if (b.kind) {
+        const uint8_t *x;
+        size_t n;
+        aer_status st = aer_unpack_text(d->u, h->p, &x, &n);
+        if (st) return st;
+        d->hold = 1;
+        d->ahead -= b.raw;
+        return dec_text(d, b.raw, x, n, d->b.last && !d->ahead);
+    }
     dec_reserve(d, b.raw);
     aer_status st = aer_unpack_take(d->u, h->p, h->origin, h->window, h->start);
     if (st) return st;
@@ -890,6 +924,12 @@ static aer_status dec_payload(aer_dec *d) {
                                       : aer_cm_decode(d->cm, d->ibuf, b->payload_len, h->p, lo, start, end);
         if (st) return st;
     }
+    if (d->words) {
+        size_t n;
+        const uint8_t *y = x;
+        aer_status st = aer_unpack_expand(d->u, y, b->raw_len, &y, &n);
+        return st ? st : dec_text(d, b->raw_len, y, n, b->last);
+    }
     dec_done(d, b->raw_len);
     return AER_OK;
 }
@@ -904,7 +944,7 @@ aer_status aer_dec_update(aer_dec *d, const void *in, size_t in_len, size_t *con
         case S_FRAME:
         case S_BLOCK:
             /* LZA blocks wait until the ring is full, the input at hand ends, or another block follows. */
-            if (d->ahead && !d->have && (d->b.last || ip == in_len || (src[ip] & 7) != T_LZA || !aer_unpack_slot(d->u))) {
+            if (d->ahead && !d->have && (d->b.last || ip == in_len || (src[ip] & 7) != T_LZA || (d->words && src[ip] & TAG_RESET) || !aer_unpack_slot(d->u))) {
                 st = dec_take(d);
                 d->state = S_FLUSH;
                 break;
@@ -918,14 +958,15 @@ aer_status aer_dec_update(aer_dec *d, const void *in, size_t in_len, size_t *con
             d->state = d->state == S_FRAME ? S_BLOCK : S_PAYLOAD;
             break;
         case S_PAYLOAD: {
-            uint8_t *to = d->b.type == T_RAW ? d->h.p + d->h.start : d->b.type == T_RUN ? d->head : d->b.type == T_LZA ? aer_unpack_slot(d->u) : d->ibuf;
+            uint8_t *to = d->b.type == T_RAW ? d->h.p + d->h.start : d->b.type == T_RUN ? d->head : in_ring(d->b.type) ? aer_unpack_slot(d->u) : d->ibuf;
             size_t n = min_sz(d->b.payload_len - d->got, in_len - ip);
             if (n) memcpy(to + d->got, src + ip, n);
             d->got += n;
             ip += n;
             if (d->got < d->b.payload_len) { st = AER_MORE; break; }
-            if (d->b.type == T_LZA) {
-                aer_unpack_put(d->u, &(aer_lza_job){(size_t)d->total + d->ahead, d->b.payload_len, d->b.raw_len, d->b.reset});
+            if (in_ring(d->b.type)) {
+                int kind = !d->words ? JOB_PLAIN : d->b.type == T_WORDS ? JOB_BOOK : JOB_CODED;
+                aer_unpack_put(d->u, &(aer_lza_job){(kind ? d->h.start : (size_t)d->total) + d->ahead, d->b.payload_len, d->b.raw_len, d->b.reset, kind});
                 d->ahead += d->b.raw_len;
                 d->state = S_BLOCK;
                 break;
@@ -935,11 +976,14 @@ aer_status aer_dec_update(aer_dec *d, const void *in, size_t in_len, size_t *con
             break;
         }
         case S_FLUSH: {
-            size_t n = min_sz(d->h.start - d->out, out_cap - op);
-            if (n) memcpy((uint8_t *)out + op, d->h.p + d->out, n);
-            d->out += n;
+            size_t n = min_sz(d->left, out_cap - op);
+            if (n) memcpy((uint8_t *)out + op, d->text, n);
+            d->text += n;
+            d->left -= n;
             op += n;
-            if (d->out < d->h.start) { st = AER_MORE; break; }
+            if (d->left) { st = AER_MORE; break; }
+            if (d->hold) aer_unpack_drop(d->u);
+            d->hold = 0;
             d->state = !d->b.last || d->ahead ? S_BLOCK : d->info.has_checksum ? S_SUM : S_DONE;
             break;
         }
