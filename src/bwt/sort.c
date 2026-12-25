@@ -1,20 +1,27 @@
 /* Suffix order of a block: counting sort by two bytes, then every bucket on its own by 8 bytes at a time. A suffix that is a prefix of
-   another one comes first. The buckets are independent, so they are sorted in parallel. */
+   another one comes first. The buckets are independent, so they are sorted in parallel. When that has taken work for DIRECT * n, or at
+   DEEP bytes, which bounds the recursion, suffixes tied for TEXT bytes are told apart by the ranks of what follows, twice as far in every round (Larsson and Sadakane 2007). */
 #include "sort.h"
 #include "par.h"
 #include <stdatomic.h>
 #include <string.h>
 
+enum { TEXT = 74, DEEP = 1034, DIRECT = 4, ROUNDS = 24, SPANS = 64 };         /* 2 and a multiple of 8 */
+#define TIED (1u << 31)                 /* shares all bytes compared so far with the one before it */
+#define MOVED (1u << 30)                /* needs a new rank */
+#define POS (MOVED - 1)
 typedef struct { uint64_t key; uint32_t pos; } item;
 typedef struct {
     const uint8_t *x;
     uint32_t n, *sa, *start;            /* start: 65537 bucket bounds */
     uint32_t depth, run;                /* bytes to sort by, most positions sorted together */
+    int full;                           /* all bytes count */
+    uint32_t *rank, ahead, span[SPANS + 1];
     uint32_t (*count)[65536];
     unsigned parts, groups, *group;     /* group: bounds of runs of buckets of similar total size */
     const aer_allocator *al;
     atomic_llong budget;
-    atomic_int fail;
+    atomic_int fail, tied;
 } sorter;
 
 /* 8 bytes from i on, zeros past the end; ties with real zeros are broken by length in less(). */
@@ -34,6 +41,11 @@ static void deeper(sorter *s, item *a, uint32_t n, uint32_t depth, long long *wo
     if (*work > 1 << 16) {
         if (atomic_fetch_sub(&s->budget, *work) < *work) { atomic_store(&s->fail, 1); return; }
         *work = 0;
+    }
+    if (s->full && depth >= TEXT && (s->ahead || depth >= DEEP || atomic_load_explicit(&s->budget, memory_order_relaxed) < (long long)s->n * ROUNDS)) {
+        atomic_store_explicit(&s->tied, 1, memory_order_relaxed);
+        for (uint32_t i = 1; i < n; i++) a[i].pos |= TIED;
+        return;
     }
     if (depth >= s->depth) {                            /* equal: by position, as they mostly still are */
         uint32_t i = 1;
@@ -133,8 +145,60 @@ static void sort_group(void *c, unsigned j, unsigned w) {
     if (atomic_fetch_sub(&s->budget, work) < work) atomic_store(&s->fail, 1);
 }
 
-static int sort_by(const aer_allocator *al, int threads, uint32_t depth, uint32_t run, const uint8_t *x, uint32_t n, uint32_t *sa) {
-    sorter s = {.x = x, .n = n, .sa = sa, .depth = depth, .run = run};
+/* The rounds. A span is a part of sa that starts with an untied suffix. */
+static void rank_span(void *c, unsigned j, unsigned w) {
+    sorter *s = c;
+    (void)w;
+    for (uint32_t r = s->span[j], first = r; r < s->span[j + 1]; r++) {
+        uint32_t v = s->sa[r];
+        if (!(v & TIED)) first = r;
+        if (v & MOVED) s->sa[r] = v &= ~MOVED, s->rank[v & POS] = first;
+    }
+}
+static void round_span(void *c, unsigned j, unsigned w) {
+    sorter *s = c;
+    (void)w;
+    item *t = NULL;
+    uint32_t cap = 0;
+    long long work = 0;
+    for (uint32_t r = s->span[j], end = s->span[j + 1], n; r < end; r += n) {
+        for (n = 1; r + n < end && s->sa[r + n] & TIED;) n++;
+        if (n < 2 || atomic_load_explicit(&s->fail, memory_order_relaxed)) continue;
+        if (n > cap) {
+            aer_dealloc(s->al, t);
+            t = aer_alloc(s->al, (cap = n) * sizeof *t);
+            if (!t) { atomic_store(&s->fail, 1); return; }
+        }
+        for (uint32_t i = 0; i < n; i++) {
+            uint32_t v = s->sa[r + i] & POS, q = v + s->ahead;
+            t[i] = (item){q < s->n ? (uint64_t)s->n + s->rank[q] : s->n - v, v};    /* one that ends here comes first, the shortest before all */
+        }
+        sort_items(s, t, n, TEXT, &work);
+        for (uint32_t i = 0; i < n; i++) s->sa[r + i] = t[i].pos | MOVED;
+    }
+    aer_dealloc(s->al, t);
+    if (atomic_fetch_sub(&s->budget, work) < work) atomic_store(&s->fail, 1);
+}
+static void rounds(sorter *s, int threads) {
+    s->rank = aer_alloc(s->al, (size_t)s->n * 4);
+    if (!s->rank) { atomic_store(&s->fail, 1); return; }
+    for (uint32_t i = 0; i < s->n; i++) s->sa[i] |= MOVED;
+    for (s->ahead = TEXT; atomic_load(&s->tied) && !atomic_load(&s->fail); s->ahead *= 2) {
+        atomic_store(&s->tied, 0);
+        for (unsigned j = 0; j <= SPANS; j++) {
+            uint32_t at = (uint32_t)((uint64_t)s->n * j / SPANS);
+            while (at < s->n && s->sa[at] & TIED) at++;
+            s->span[j] = at;
+        }
+        par_for(threads, SPANS, rank_span, s);
+        par_for(threads, SPANS, round_span, s);
+    }
+    for (uint32_t i = 0; i < s->n; i++) s->sa[i] &= POS;
+    aer_dealloc(s->al, s->rank);
+}
+
+static int sort_by(const aer_allocator *al, int threads, int full, uint32_t depth, uint32_t run, const uint8_t *x, uint32_t n, uint32_t *sa) {
+    sorter s = {.x = x, .n = n, .sa = sa, .depth = depth, .run = run, .full = full};
     if (threads < 1) threads = 1;
     if (threads > PAR_MAX) threads = PAR_MAX;
     s.parts = (unsigned)threads < n >> 18 ? (unsigned)threads : (n >> 18) + 1;
@@ -143,8 +207,9 @@ static int sort_by(const aer_allocator *al, int threads, uint32_t depth, uint32_
     int ok = 0;
     if (!s.count || !s.start) goto done;
     s.group = (unsigned *)(s.start + 65537);
-    atomic_init(&s.budget, depth == UINT32_MAX ? (long long)n * 8 : INT64_MAX);
+    atomic_init(&s.budget, full ? (long long)n * (DIRECT + ROUNDS) : INT64_MAX);
     atomic_init(&s.fail, 0);
+    atomic_init(&s.tied, 0);
     par_for(threads, s.parts, count_part, &s);
     uint32_t at = 0, big = 0;
     for (unsigned b = 0; b < 65536; b++) {
@@ -153,25 +218,26 @@ static int sort_by(const aer_allocator *al, int threads, uint32_t depth, uint32_
         if (at - s.start[b] > big) big = at - s.start[b];
     }
     s.start[65536] = at;
-    if (big > n / 8 && depth == UINT32_MAX) goto done;                          /* one bucket would keep one thread busy and the others waiting */
+    if (full && (big > n / 8 || n > POS)) goto done;                          /* one bucket would keep one thread busy and the others waiting */
     par_for(threads, s.parts, place_part, &s);
     s.group[0] = 0;
     for (unsigned b = 0; b < 65536; b++)
         if (b == 65535 || s.start[b + 1] - s.start[s.group[s.groups]] > n / 512 + 64) s.group[++s.groups] = b + 1;
     s.al = al;
     par_for(threads, s.groups, sort_group, &s);
+    if (atomic_load(&s.tied) && !atomic_load(&s.fail)) rounds(&s, threads);
     ok = !atomic_load(&s.fail);
 done:
     aer_dealloc(al, s.start);
     aer_dealloc(al, s.count);
     return ok;
 }
-int aer_suffix_sort(const aer_allocator *a, int threads, const uint8_t *x, uint32_t n, uint32_t *sa) { return sort_by(a, threads, UINT32_MAX, UINT32_MAX, x, n, sa); }
+int aer_suffix_sort(const aer_allocator *a, int threads, const uint8_t *x, uint32_t n, uint32_t *sa) { return sort_by(a, threads, 1, UINT32_MAX, UINT32_MAX, x, n, sa); }
 enum { RUN = 1 << 21 };
-int aer_prefix_sort(const aer_allocator *a, int threads, uint32_t depth, const uint8_t *x, uint32_t n, uint32_t *sa) { return sort_by(a, threads, depth, RUN, x, n, sa); }
+int aer_prefix_sort(const aer_allocator *a, int threads, uint32_t depth, const uint8_t *x, uint32_t n, uint32_t *sa) { return sort_by(a, threads, 0, depth, RUN, x, n, sa); }
 /* Buckets sorted at the same time hold at most n positions together. */
 size_t aer_sort_memory(uint32_t n) {
-    return ((size_t)n + PAR_MAX) * sizeof(item) + (PAR_MAX < (n >> 18) + 1 ? PAR_MAX : (n >> 18) + 1) * sizeof(uint32_t[65536]) + 65537 * 2 * sizeof(uint32_t);
+    return (size_t)n * 4 + ((size_t)n + PAR_MAX) * sizeof(item) + (PAR_MAX < (n >> 18) + 1 ? PAR_MAX : (n >> 18) + 1) * sizeof(uint32_t[65536]) + 65537 * 2 * sizeof(uint32_t);
 }
 size_t aer_prefix_sort_memory(uint32_t n, int threads) {
     size_t t = threads < 1 ? 1 : threads > PAR_MAX ? PAR_MAX : (size_t)threads, run = n < RUN ? n : RUN;

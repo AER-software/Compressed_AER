@@ -7,6 +7,11 @@ Both can lose or lock data at level 10, the default. Found by the audit of candi
 * D1: above 64 MiB of input, the content after the first 64 MiB can be lost. `unpack` reports it (CHECKSUM), but too late. `pack -o` decodes its result before publishing it and would fail instead; `pack` to standard output and `aer_encode` report success. Shown with forced block choices, never yet through the plain command line.
 * D2: a frame packed from a pipe can need more memory than `unpack` allows by default (MEMORY_LIMIT). The data is intact; a higher `-M` gives it back.
 
+## Known defect of `rc2-candidate5` (and 3 and 4): `pack` can crash
+
+Found on 2026-12-25 after the audit, by a new test; the audit missed it. With more than five threads, level 10 (the default) crashes (stack overflow in the suffix sorter) on content that repeats a long incompressible part, for example 90 KB of noise repeated to 3 MB.
+Any level that uses BWT blocks could meet it. No archive is written and the input is not touched; archives that were written are not affected. `-T 5` or fewer avoids it. Fixed on branch `rc2` (src/bwt/sort.c, tests/sort.c, R46), which has not been audited yet.
+
 ## RC2 (2026-12-25, tag `rc2-candidate5`): GOAL NOT MET, documented as unresolved
 
 Goal: files smaller than LZMA2 and faster than Deflate-6 both ways, at the same time, keeping RC1's lead on developer data. Independent verdicts: audit/RC2-candidate5.md. Numbers: bench/results/rc2.md.
