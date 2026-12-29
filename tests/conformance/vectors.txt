@@ -2258,10 +2258,27 @@ frame 0 16
 block L raw 1
 hex 00
 
-vec bad-type-6
-err UNSUPPORTED
+vec bad-words-last          # a dictionary cannot end the frame
+err CORRUPT
 frame 0 16
-block RL 6 1
+block RL 6 100
+varint 1
+hex 00
+
+vec bad-words-no-reset
+err CORRUPT
+frame 0 16
+block R raw 1
+hex 00
+block . 6 100
+varint 1
+hex 00
+
+vec bad-words-length        # more than 2^20 bytes
+err CORRUPT
+frame 0 24
+block R 6 1048577
+varint 1
 hex 00
 
 vec bad-lza-length          # more than 2^20 bytes

@@ -49,9 +49,56 @@ static int add_dense(uint32_t k)
     free(t);
     return 1;
 }
+/* Appends a varint. */
+static size_t number(uint8_t *o, size_t v) { size_t n = 0; for (;; v >>= 7) { o[n++] = (uint8_t)(v & 127) | (v > 127 ? 128 : 0); if (v < 128) return n; } }
+/* A frame of coded text (section 10): a dictionary, sound or not, then raw and run blocks of random items over it, then perhaps plain content. */
+static size_t craft(uint8_t *o)
+{
+    static uint8_t d[1 << 16], y[1 << 12], z[1 << 17];
+    for (;;) {
+        size_t n = 0, k = 3 + rnd(rnd(2) ? 6 : 200), at = 0;
+        int bad = rnd(8) == 0;
+        d[n++] = (uint8_t)k;
+        d[n++] = (uint8_t)rnd((uint32_t)k - 1 + (uint32_t)bad);
+        for (size_t i = 0; i < k; i++) d[n++] = (uint8_t)(i * 255 / k + (bad ? rnd(3) : 0));
+        for (uint32_t words = 20 + rnd(600); words--;) {
+            for (uint32_t l = 1 + rnd(rnd(40) ? 12 : bad ? 60 : 40); l--;) d[n++] = (uint8_t)("etaoin srhldTE\200\377-5"[rnd(18)]);
+            d[n++] = 10;
+        }
+        if (bad && rnd(3) == 0) n--;
+        aer_params p;
+        aer_params_init(&p);
+        p.level = 12;
+        aer_frame_info f;
+        aer_block_info b;
+        if (aer_encode(z, sizeof z, &at, d, n, &p) || aer_read_frame_info(z, at, &f) || aer_read_block_info(z + f.header_size, at, &b) || b.type != 4) continue;
+        static const uint8_t magic[6] = {0x41, 0x45, 0x52, 1, 0, 20};
+        memcpy(o, magic, 6);
+        o[6] = (uint8_t)ref_xxh64(o, 6, 0);
+        size_t h = 7;
+        o[h++] = 6 | 8;
+        h += number(o + h, n);
+        h += number(o + h, b.payload_len);
+        memcpy(o + h, z + f.header_size + b.header_size, b.payload_len);
+        h += b.payload_len;
+        for (uint32_t left = 1 + rnd(4); left--;) {
+            size_t m = 1 + rnd(rnd(3) ? 6 : rnd(9) ? 60 : 3000);
+            int run = rnd(6) == 0, sound = rnd(4) && d[1] > 0;      /* sound: only words that surely exist */
+            for (size_t i = 0; i < m; i++) y[i] = rnd(3) ? d[sound ? 4 + rnd(d[1] < 20 ? d[1] : 20) : 2 + rnd((uint32_t)k)] : (uint8_t)("aeTZ .,\n\200"[rnd(9)]);
+            o[h++] = (uint8_t)(run ? 1 : 0) | (left || rnd(3) == 0 ? 0 : 128);
+            h += number(o + h, m);
+            memcpy(o + h, y, run ? 1 : m);
+            h += run ? 1 : m;
+        }
+        o[h++] = (uint8_t)(rnd(4) ? 8 | 128 : 128);
+        h += number(o + h, 5);
+        memcpy(o + h, "plain", 5);
+        return h + 5 - rnd(40) / 39;
+    }
+}
 int main(int argc, char **argv)
 {
-    uint64_t good = 0, refused = 0, rows = 0, iterations;
+    uint64_t crafted = 0, good = 0, refused = 0, rows = 0, iterations;
     uint32_t nseeds = 0;
     if (argc < 4 || !self_check()) return 2;
     iterations = strtoull(argv[1], NULL, 10);
@@ -72,16 +119,19 @@ int main(int argc, char **argv)
     if (!w) return 2;
     for (uint64_t i = 0; i < iterations; i++) {
         uint32_t s = rnd(nseeds);
-        size_t n = seeds[s].n, m = 0, used = 0;
+        int hand = i % 4 == 3;
+        size_t n = hand ? craft(w) : seeds[s].n, m = 0, used = 0;
         uint8_t *p = malloc(n);
         if (!p) return 2;
-        memcpy(p, seeds[s].p, n);
+        memcpy(p, hand ? w : seeds[s].p, n);
+        if (!hand) {
         /* half of the damage goes to the first bytes, where headers and tables are; the checksum flag is cleared to look behind it */
         for (uint32_t k = i % 16 ? 1 + rnd(3) : 0; k > 0; k--) p[8 + rnd(rnd(2) ? (uint32_t)n - 8 : 120)] ^= (uint8_t)(1u << rnd(8));
         size_t h = 6;
         p[4] &= 1;
         if (p[4] & 1) while (h < n && p[h++] & 0x80) { }
         p[h] = (uint8_t)ref_xxh64(p, h, 0);
+        }
         aer_limits l;
         aer_limits_init(&l);
         l.max_output = MAX_OUTPUT;
@@ -98,10 +148,11 @@ int main(int argc, char **argv)
             if (f) { fwrite(p, 1, n, f); fclose(f); }
             return 1;
         }
-        if (e == OK) good++; else refused++;
+        if (e == OK) good++, crafted += (uint64_t)hand; else refused++;
         free(out.p);
         free(p);
     }
+    if (iterations > 999 && crafted < iterations / 50) { fprintf(stderr, "only %llu crafted frames are sound\n", (unsigned long long)crafted); return 1; }
     printf("fuzz_diff: %llu frames decoded alike, %llu refused by both, %llu with rows only the reference checks\n",
            (unsigned long long)good, (unsigned long long)(refused - rows), (unsigned long long)rows);
     for (uint32_t k = 0; k < nseeds; k++) free(seeds[k].p);

@@ -1,6 +1,6 @@
-# .aer format, draft 0.10 (contract C-0.10)
+# .aer format, draft 0.11 (contract C-0.11)
 
-Experimental. Any change bumps the draft number here. Draft 0.10 adds the block types 4 and 5; every frame of draft 0.9 is unchanged.
+Experimental. Any change bumps the draft number here. Draft 0.10 added the block types 4 and 5, draft 0.11 adds type 6 (word codes); every frame of draft 0.10 is unchanged.
 
 All multi-byte integers are little-endian. `varint` is unsigned LEB128, at most 10 bytes, value < 2^64,
 and must be minimal (a final byte of 0x00 is invalid unless the varint is the single byte 0x00).
@@ -18,7 +18,7 @@ outside its declared output.
     checksum     4 bytes  low 32 bits of XXH64(content, seed 0), present iff CHECKSUM
 
 The frame ends after the checksum (or the last block). One-shot decoding reports consumed bytes;
-the CLI rejects trailing bytes. If SIZE is present the sum of raw_len MUST equal it.
+the CLI rejects trailing bytes. If SIZE is present the content length MUST equal it: the sum of raw_len, except where section 10 applies.
 Input ending before the frame end is TRUNCATED, which is distinct from CORRUPT.
 There are no external dictionaries in v1. A future one needs a new flag bit, which v1 decoders reject.
 
@@ -26,7 +26,7 @@ There are no external dictionaries in v1. A future one needs a new flag bit, whi
 
     tag          1 byte   bits 0..2 type, bit 3 RESET, bits 4..6 MUST be 0, bit 7 LAST
     raw_len      varint   decoded bytes, <= Bmax = min(W, 2^24)
-    comp_len     varint   payload bytes, present only for types 2 to 5,
+    comp_len     varint   payload bytes, present only for types 2 to 6,
                           MUST satisfy 1 <= comp_len < raw_len
     payload
 
@@ -38,7 +38,8 @@ There are no external dictionaries in v1. A future one needs a new flag bit, whi
 | 3 | CM  | section 6 |
 | 4 | LZA | section 8 |
 | 5 | BWT | section 9 |
-| 6, 7 | - | MUST be rejected |
+| 6 | WORDS | section 10; MUST carry RESET and MUST NOT carry LAST |
+| 7 | - | MUST be rejected |
 
 raw_len = 0 is valid only for a RAW block with LAST set. Empty content is exactly that one block.
 
@@ -540,7 +541,7 @@ length from class M, with tables MX instead of LX.
 The literal runs together MUST NOT exceed nlit nor the output raw_len, and raw_len minus the length of all runs and matches MUST be the number of literals left, which end the block.
 extra MUST be used up with less than 8 padding bits, all 0.
 
-**lits.** A list of nlit bytes, high nibble H first, then the low one. Let q be the content offset of the literal, counted from the start of the frame, mod 4. If the
+**lits.** A list of nlit bytes, high nibble H first, then the low one. Let q be the content offset of the literal, counted from the start of the frame (of coded text: section 10), mod 4. If the
 literal is the first of the run before sequence 0, let f = 0; if it is the first of a later run (or of the rest), f = (M > 5) + 2 (O > 2) with the classes of the sequence before the run.
 For a first literal P = 256 + f, Q = 16; otherwise P = previous literal in the lane (0 in the first row), Q = P >> 4.
 
@@ -640,7 +641,37 @@ length(i) is a decision of kind 1 with W = 1024 + 64 S[v] + i, A = 64 S[v] + i, 
 
 Then S2[v] = S[v]; k2 = k1; k1 = S[v] = level(R); v3 = v2; v2 = v1; v1 = v. level(R) is 0, 1, 2, 3, 4, 5, 6, 7 for R up to 1, 2, 4, 8, 16, 64, 1024 and beyond.
 
-## 10. Test-vector convention
+## 10. Word codes (type 6)
+
+A WORDS block begins *coded text*, which lasts until the next block with RESET. Its payload is an LZA payload (section 8, raw_len <= 2^20) with an empty history. The bytes it decodes to are the
+dictionary. They are no content, but the history of the blocks that follow begins with them.
+
+In coded text raw_len, distances and history count coded bytes, from the first byte of the dictionary on; so does the offset q of section 8. Only types 0, 1 and 4 may follow, with raw_len <= 2^20.
+All raw_len since the WORDS block, its own included, MUST NOT add up to more than W, nor to more than `size` if SIZE is present.
+
+    dictionary:  K        1 byte    >= 3
+                 one      1 byte    <= C = K - 2
+                 values   K bytes   strictly ascending
+                 words    each 1 to 40 bytes other than 0x0A, then 0x0A
+
+values[0] is the escape E, values[1] the capital mark U, the other C are code values with the digits 0 to C-1. There MUST NOT be more than one + (C - one) * C words. They are numbered from 0.
+
+Each block of coded text is expanded by itself; its content is the concatenation of what its items stand for:
+
+| item | stands for |
+|---|---|
+| a code value with digit e < one | word e |
+| a code value with digit e >= one, then a code value with digit g | word one + (e - one) * C + g |
+| U before one of these two | the same with bit 5 (0x20) of the first byte of the word inverted |
+| E, then any byte | that byte |
+| any other byte | itself |
+
+One space (0x20) is written between two adjacent items if the first is a word and the second a word or a *letter*, or the first is a letter and the second a word. A letter is an item of the
+last two kinds whose byte is A-Z, a-z or above 0x7F. U counts as part of its word.
+
+CORRUPT: a word number that does not exist; a block that ends inside an item; a second digit that is no code value; U before anything but a code value; a block that stands for more than 2^22 bytes.
+
+## 11. Test-vector convention
 
 `tests/conformance/vectors/NAME.hex` holds a whole frame in hex (whitespace ignored, `#` starts a comment).
 `NAME.out` holds the expected content in the same notation, or `NAME.err` holds one error name from

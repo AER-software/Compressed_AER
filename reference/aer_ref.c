@@ -1511,7 +1511,113 @@ static err get_header(input *in, uint64_t max_output, header *h)
     return OK;
 }
 
-static err decode_blocks(input *in, uint64_t max_output, bytes *out, cm **model)
+/* ---------- section 10: word codes ---------- */
+
+typedef struct {
+    int digit[256];              /* of a code value, else -1 */
+    int escape, capital;
+    size_t one, values, words;
+    uint32_t begin[65536 + 1];   /* word i is letters[begin[i]..begin[i + 1]) */
+    uint8_t letters[1 << 20];
+} dictionary;
+
+static err read_dictionary(const uint8_t *p, size_t n, dictionary *d)
+{
+    REQUIRE(n >= 2, CORRUPT);
+    size_t k = p[0], at = 2 + k, used = 0;
+    REQUIRE(k >= 3 && n >= at, CORRUPT);
+    d->one = p[1];
+    d->values = k - 2;
+    REQUIRE(d->one <= d->values, CORRUPT);
+    for (int c = 0; c < 256; c++) d->digit[c] = -1;
+    for (size_t i = 0; i < k; i++) {
+        REQUIRE(i == 0 || p[2 + i] > p[1 + i], CORRUPT);
+        if (i >= 2) d->digit[p[2 + i]] = (int)i - 2;
+    }
+    d->escape = p[2];
+    d->capital = p[3];
+    d->words = 0;
+    while (at < n) {
+        d->begin[d->words] = (uint32_t)used;
+        while (at < n && p[at] != 0x0A) d->letters[used++] = p[at++];
+        REQUIRE(at < n, CORRUPT);
+        at++;
+        size_t length = used - d->begin[d->words];
+        REQUIRE(length >= 1 && length <= 40, CORRUPT);
+        d->words++;
+        REQUIRE(d->words <= d->one + (d->values - d->one) * d->values, CORRUPT);
+    }
+    d->begin[d->words] = (uint32_t)used;
+    return OK;
+}
+
+/* One block of coded text, item by item. */
+static err expand_words(const dictionary *d, const uint8_t *y, size_t n, bytes *out)
+{
+    enum { START, WORD, LETTER, OTHER } before = START, now;
+    size_t first = out->n, i = 0;
+    while (i < n) {
+        const uint8_t *from = &y[i];
+        size_t length = 1;
+        int invert = 0;
+        if (y[i] == d->capital) {
+            invert = 0x20;
+            i++;
+            REQUIRE(i < n && d->digit[y[i]] >= 0, CORRUPT);
+        }
+        if (d->digit[y[i]] >= 0) {
+            size_t e = (size_t)d->digit[y[i++]];
+            if (e >= d->one) {
+                REQUIRE(i < n && d->digit[y[i]] >= 0, CORRUPT);
+                e = d->one + (e - d->one) * d->values + (size_t)d->digit[y[i++]];
+            }
+            REQUIRE(e < d->words, CORRUPT);
+            from = &d->letters[d->begin[e]];
+            length = d->begin[e + 1] - d->begin[e];
+            now = WORD;
+        } else {
+            if (y[i] == d->escape) {
+                i++;
+                REQUIRE(i < n, CORRUPT);
+            }
+            from = &y[i++];
+            now = (*from >= 'A' && *from <= 'Z') || (*from >= 'a' && *from <= 'z') || *from > 0x7F ? LETTER : OTHER;
+        }
+        TRY(reserve(out, length + 1));
+        if ((before == WORD && now != OTHER) || (before == LETTER && now == WORD)) out->p[out->n++] = 0x20;
+        for (size_t j = 0; j < length; j++) out->p[out->n++] = (uint8_t)(from[j] ^ (j == 0 ? invert : 0));
+        REQUIRE(out->n - first <= (1u << 22), CORRUPT);
+        before = now;
+    }
+    return OK;
+}
+
+/* Appends one block to the coded text; a WORDS block also becomes the dictionary. */
+static err coded_block(input *in, unsigned type, uint64_t raw_len, bytes *text, dictionary *d)
+{
+    input payload;
+    uint64_t comp_len;
+    uint8_t value;
+    TRY(reserve(text, raw_len));
+    if (type == 0) {
+        TRY(get_span(in, raw_len, &payload));
+        if (raw_len) memcpy(text->p + text->n, payload.p, (size_t)raw_len);
+        text->n += (size_t)raw_len;
+    } else if (type == 1) {
+        TRY(get_byte(in, &value));
+        memset(text->p + text->n, value, (size_t)raw_len);
+        text->n += (size_t)raw_len;
+    } else {
+        TRY(get_varint(in, &comp_len));
+        REQUIRE(comp_len >= 1 && comp_len < raw_len, CORRUPT);
+        TRY(get_span(in, comp_len, &payload));
+        TRY(decode_lza(&payload, (uint32_t)raw_len, 0, text));
+        if (type == 6) TRY(read_dictionary(text->p, text->n, d));
+    }
+    return OK;
+}
+
+static err decode_blocks(input *in, uint64_t max_output, bytes *out, cm **model, bytes *text, dictionary *dict)
 {
     header h;
     TRY(get_header(in, max_output, &h));
@@ -1519,6 +1625,7 @@ static err decode_blocks(input *in, uint64_t max_output, bytes *out, cm **model)
     const uint64_t block_max = window < (1u << 24) ? window : 1u << 24;
     size_t reset_at = 0;
     uint64_t cm_earliest = 0;
+    int coded = 0;                           /* since the last RESET: section 10 */
 
     for (int first = 1, last = 0; !last; first = 0) {
         uint8_t tag, value;
@@ -1529,13 +1636,34 @@ static err decode_blocks(input *in, uint64_t max_output, bytes *out, cm **model)
         unsigned type = tag & 7;
         int reset = (tag >> 3) & 1;
         last = tag >> 7;
-        REQUIRE(type <= 5, UNSUPPORTED);
+        REQUIRE(type <= 6, UNSUPPORTED);
         REQUIRE(reset || !first, CORRUPT);
         REQUIRE((tag & 0x70) == 0, CORRUPT);
 
         TRY(get_varint(in, &raw_len));
         REQUIRE(raw_len <= block_max, CORRUPT);
         REQUIRE(raw_len > 0 || (type == 0 && last), CORRUPT);
+        if (type == 6) REQUIRE(reset && !last && raw_len <= ((uint64_t)1 << 20), CORRUPT);
+        if (reset) {
+            coded = type == 6;
+            text->n = 0;
+        }
+        if (coded) {
+            uint64_t most = h.has_size && h.size < window ? h.size : window;
+            REQUIRE(raw_len <= most - text->n, CORRUPT);
+            REQUIRE(type == 6 || type == 4 || (type <= 1 && raw_len <= ((uint64_t)1 << 20)), CORRUPT);
+            if (reset) {
+                cm_free(*model);
+                *model = NULL;
+            }
+            TRY(coded_block(in, type, raw_len, text, dict));
+            if (type != 6) {
+                TRY(expand_words(dict, text->p + (text->n - raw_len), (size_t)raw_len, out));
+                if (h.has_size) REQUIRE(out->n <= h.size && (!last || out->n == h.size), CORRUPT);
+                REQUIRE(out->n <= max_output, OUTPUT_LIMIT);
+            }
+            continue;
+        }
         if (h.has_size) {
             REQUIRE(raw_len <= h.size - out->n, CORRUPT);
             REQUIRE(!last || raw_len == h.size - out->n, CORRUPT);
@@ -1589,7 +1717,11 @@ static err decode_blocks(input *in, uint64_t max_output, bytes *out, cm **model)
 static err decode_frame(input *in, uint64_t max_output, bytes *out)
 {
     cm *model = NULL;
-    err e = decode_blocks(in, max_output, out, &model);
+    bytes text = { 0 };
+    dictionary *dict = malloc(sizeof *dict);
+    err e = dict ? decode_blocks(in, max_output, out, &model, &text, dict) : NOMEM;
+    free(dict);
+    free(text.p);
     cm_free(model);
     return e;
 }

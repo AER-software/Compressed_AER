@@ -13,12 +13,21 @@ static uint32_t rnd(void) { seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed
 static uint8_t *x, *y, *z, *w;
 static unsigned long checks;
 
-/* 0: words, 1: records with noise, 2: long repeats, 3: parts of all, with zeros between */
+/* 0: words, 1: records with noise, 2: long repeats, 3: parts of all, with zeros between, 4: sentences from a large vocabulary, some said before */
 static void fill(int kind, size_t n) {
     static const char *const word[16] = {"the ", "of ", "and ", "a ", "in ", "is ", "it ", "you ", "that ", "he ", "was ", "for ", "on ", "are ", "with ", "as "};
     if (kind == 3) {
         for (int k = 0; k < 3; k++) { fill(k, n / 4); memmove(x + n - (size_t)(3 - k) * (n / 4), x, n / 4); }
         memset(x, 0, n / 4);
+        return;
+    }
+    if (kind == 4) {
+        for (size_t i = 0; i < n;) {
+            if (i > 3000 && rnd() % 9 == 0) { size_t d = 1 + rnd() % (i < 60000 ? i : 60000), l = 20 + rnd() % 200; while (l-- && i < n) x[i] = x[i - d], i++; continue; }
+            uint32_t v = (rnd() % 4000 * (rnd() % 1000)) / 1000, h = (v + 3) * 2654435761u;
+            for (unsigned k = 3 + (h >> 28) % 9; k-- && i < n; h = h * 69069 + 1) x[i++] = (uint8_t)('a' + (h >> 24) % 26);
+            if (i < n) x[i++] = (uint8_t)(rnd() % 14 ? ' ' : ",.\n;"[rnd() % 4]);
+        }
         return;
     }
     for (size_t i = 0; i < n;) {
@@ -115,7 +124,7 @@ int main(void) {
     aer_limits l;
     x = malloc(N); y = malloc(cap); z = malloc(cap); w = malloc(N);
     CHECK(x && y && z && w);
-    for (int kind = 0; kind < 4; kind++)
+    for (int kind = 0; kind < 5; kind++)
         for (int i = 0; i < 5; i++)
             for (int level = 10; level <= 12; level += 2) {
                 size_t n = len[i];
@@ -128,6 +137,7 @@ int main(void) {
                 p.threads = 5;
                 CHECK(!aer_encode(z, cap, &b, x, n, &p) && a == b && !memcmp(y, z, a));
                 seen |= types(a);
+                if (kind == 4 && level == 12 && n > 70001) CHECK(types(a) & 0x40);
                 for (int t = 0; t < 12; t += 3) {
                     aer_limits_init(&l);
                     l.threads = t;
@@ -155,7 +165,7 @@ int main(void) {
                 }
                 for (size_t k = 0; k < a; k += a / 97 + 1) CHECK(aer_decode(w, n, &m, y, k, NULL, &l) == AER_E_TRUNCATED);
             }
-    CHECK((seen & 0x38) == 0x38);
+    CHECK((seen & 0x78) == 0x78);
     mixed();
     border();
     free(x); free(y); free(z); free(w);
